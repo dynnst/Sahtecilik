@@ -1,0 +1,98 @@
+﻿@model IEnumerable<Sahtecilik.ViewModels.OfflineReferencePackageViewModel>
+@{
+    ViewBag.Title = "Offline Referans Paketleri";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div>
+        <h3 class="mb-1"><i class="bi bi-box-seam text-warning me-2"></i>Offline Referans Paketleri</h3>
+        <div class="text-muted small">EdisonTD gibi kaynaklardan önceden indirilen görselleri internetsiz referans belgeye aktarın.</div>
+    </div>
+    <div class="d-flex gap-2">
+        @Html.ActionLink("Yeni Offline Paket Oluştur", "CreateOfflinePackage", null, new { @class = "btn btn-warning fw-bold" })
+        @Html.ActionLink("Referans Belgeler", "Index", null, new { @class = "btn btn-outline-secondary" })
+    </div>
+</div>
+
+@if (!Model.Any())
+{
+    <div class="alert alert-info">
+        Manifest içeren offline paket bulunamadı. Paketler şu yapı altında olmalıdır:
+        <code>@ViewBag.OfflinePackageRoot\...\manifest.json</code>
+    </div>
+}
+else
+{
+    <div class="row row-cols-1 row-cols-lg-2 g-3">
+        @foreach (var pkg in Model)
+        {
+            <div class="col">
+                <div class="card h-100 shadow-sm">
+                    <div class="row g-0 h-100">
+                        <div class="col-md-4 bg-dark d-flex align-items-center justify-content-center">
+                            @if (!string.IsNullOrWhiteSpace(pkg.PreviewUrl))
+                            {
+                                <img src="@pkg.PreviewUrl" alt="@pkg.DocumentTypeTr" class="img-fluid" style="max-height:210px;object-fit:contain;" />
+                            }
+                            else
+                            {
+                                <i class="bi bi-image text-white-50" style="font-size:3rem;"></i>
+                            }
+                        </div>
+                        <div class="col-md-8">
+                            <div class="card-body">
+                                <div class="d-flex justify-content-between gap-2 align-items-start">
+                                    <div>
+                                        <h5 class="card-title mb-1">@pkg.DocumentTypeTr</h5>
+                                        <div class="text-muted small"><i class="bi bi-flag"></i> @pkg.CountryTr</div>
+                                    </div>
+                                    <span class="badge bg-secondary">@pkg.Source #@pkg.SourceDocumentDetailsId</span>
+                                </div>
+
+                                <p class="small mt-2 mb-2">@pkg.Note</p>
+                                <div class="small text-muted mb-2">
+                                    <div><strong>Paket:</strong> @pkg.PackageId</div>
+                                    <div><strong>Görsel:</strong> @pkg.ImageCount</div>
+                                    <div><strong>VIS:</strong> @(pkg.VisibleImageFile ?? "-")</div>
+                                    <div><strong>UV:</strong> @(pkg.UvImageFile ?? "-")</div>
+                                    <div><strong>Mikro:</strong> @(pkg.MicroPrintImageFile ?? "-")</div>
+                                </div>
+
+                                @if (pkg.AlreadyImported)
+                                {
+                                    <div class="alert alert-success py-2 mb-0 small">
+                                        <i class="bi bi-check-circle"></i> Bu paket daha önce referans belgeye aktarılmış görünüyor.
+                                    </div>
+                                }
+                                <div class="d-flex gap-2 flex-wrap mt-2">
+                                    @if (!pkg.AlreadyImported)
+                                    {
+                                        using (Html.BeginForm("ImportOfflinePackage", "ReferenceDocument", FormMethod.Post))
+                                        {
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="packageKey" value="@pkg.PackageKey" />
+                                            <button type="submit" class="btn btn-warning fw-bold">
+                                                <i class="bi bi-download"></i> Aktar
+                                            </button>
+                                        }
+                                    }
+
+                                    @Html.ActionLink("Düzenle", "EditOfflinePackage", new { packageKey = pkg.PackageKey }, new { @class = "btn btn-outline-secondary" })
+
+                                    @using (Html.BeginForm("DeleteOfflinePackage", "ReferenceDocument", FormMethod.Post, new { onsubmit = "return confirm('Bu offline paket klasörü silinecek. Devam edilsin mi?');" }))
+                                    {
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="packageKey" value="@pkg.PackageKey" />
+                                        <button type="submit" class="btn btn-outline-danger">
+                                            <i class="bi bi-trash"></i> Sil
+                                        </button>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}

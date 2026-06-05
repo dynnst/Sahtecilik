@@ -1,0 +1,139 @@
+﻿﻿@{
+    ViewBag.Title = "Pasaport İnceleme Sistemi";
+    Layout = null;
+    var isAuthenticated = Request.IsAuthenticated;
+    var primaryUrl = isAuthenticated
+        ? Url.Action("Dashboard", "Home")
+        : Url.Action("Login", "Account");
+    var primaryText = isAuthenticated ? "Kontrol Paneline Git" : "Sisteme Giriş Yap";
+    var displayName = "Kullanıcı";
+    if (Session["UserFullName"] != null)
+    {
+        displayName = Session["UserFullName"].ToString();
+    }
+}
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewBag.Title</title>
+    <link rel="stylesheet" href="@Url.Content("~/Content/bootstrap.min.css")" />
+    <link rel="stylesheet" href="@Url.Content("~/Content/bootstrap-icons.min.css")" />
+    <link rel="stylesheet" href="@Url.Content("~/Content/home-landing.css")" />
+</head>
+<body class="landing-body">
+    <main class="landing-page">
+        <section class="landing-hero">
+            <canvas id="landing-motion" class="landing-motion" aria-hidden="true"></canvas>
+
+            <nav class="landing-nav" aria-label="Ana menü">
+                <a class="landing-brand" href="@Url.Action("Index", "Home")">
+                    <span class="brand-mark"><i class="bi bi-shield-lock"></i></span>
+                    <span>Pasaport İnceleme Sistemi</span>
+                </a>
+                <div class="landing-nav-actions">
+                    @if (isAuthenticated)
+                    {
+                        <span class="landing-user-pill">
+                            <i class="bi bi-person-check"></i>
+                            Hoş geldiniz, @displayName
+                        </span>
+                        <a href="@Url.Action("Dashboard", "Home")" class="nav-link-strong">Kontrol Paneli</a>
+                    }
+                    else
+                    {
+                        <a href="@Url.Action("Login", "Account")" class="nav-link-strong">Giriş</a>
+                    }
+                </div>
+            </nav>
+
+            <div class="landing-hero-content">
+                <div class="landing-eyebrow">
+                    <i class="bi bi-hdd-network"></i>
+                    İnternetsiz ortam için yerel çalışma
+                </div>
+                <h1>Pasaport İnceleme Sistemi</h1>
+                <p class="landing-lead">
+                    Referans belgeler, şüpheli belge karşılaştırması, MRZ kontrol hanesi doğrulaması ve bulgu yönetimini tek bir kapalı ağ iş istasyonunda toplar.
+                </p>
+                <div class="landing-actions">
+                    <a href="@primaryUrl" class="btn-landing-primary">
+                        <i class="bi bi-box-arrow-in-right"></i>
+                        @primaryText
+                    </a>
+                    <a href="#tanitim" class="btn-landing-secondary">
+                        <i class="bi bi-play-circle"></i>
+                        Tanıtımı Gör
+                    </a>
+                </div>
+                <div class="landing-trust-row" aria-label="Sistem özellikleri">
+                    <span><i class="bi bi-wifi-off"></i> Dış bağlantısız</span>
+                    <span><i class="bi bi-file-earmark-lock"></i> Yerel veri</span>
+                    <span><i class="bi bi-upc-scan"></i> MRZ kontrolü</span>
+                </div>
+            </div>
+        </section>
+
+        <section class="landing-section intro-strip" id="tanitim">
+            <div class="section-heading">
+                <span class="section-kicker">Süreç akışı</span>
+                <h2>Belge incelemesini eğitim ve operasyon için görünür hale getirir.</h2>
+            </div>
+            <div class="workflow-grid">
+                <article class="workflow-card">
+                    <div class="workflow-media media-reference">
+                        <span></span><span></span><span></span>
+                    </div>
+                    <h3>Referans Belge</h3>
+                    <p>Eğitmen veya admin pasaport, kimlik ve kritik bölge kayıtlarını hazırlar.</p>
+                </article>
+                <article class="workflow-card">
+                    <div class="workflow-media media-compare">
+                        <span></span><span></span><span></span>
+                    </div>
+                    <h3>Karşılaştırma</h3>
+                    <p>Kullanıcı şüpheli belgeyi referansla yan yana inceler ve seçili alanları analiz eder.</p>
+                </article>
+                <article class="workflow-card">
+                    <div class="workflow-media media-report">
+                        <span></span><span></span><span></span>
+                    </div>
+                    <h3>Bulgular</h3>
+                    <p>ROI sonuçları, annotation notları ve karar süreci raporlanabilir hale gelir.</p>
+                </article>
+            </div>
+        </section>
+
+        <section class="landing-section feature-band">
+            <div class="feature-copy">
+                <span class="section-kicker">Kapalı ağ uyumlu</span>
+                <h2>İnternet yokken de tanıtım, giriş ve inceleme akışı çalışır.</h2>
+                <p>
+                    Bu anasayfa uzak video, CDN, online font veya dış görsel çağırmaz. Hareketli tanıtım sahnesi proje içindeki CSS ve JavaScript ile üretilir.
+                </p>
+            </div>
+            <div class="offline-stack" aria-hidden="true">
+                <div class="offline-row active"><i class="bi bi-check-circle"></i><span>Yerel Bootstrap</span></div>
+                <div class="offline-row active"><i class="bi bi-check-circle"></i><span>Yerel ikonlar</span></div>
+                <div class="offline-row active"><i class="bi bi-check-circle"></i><span>Canvas animasyon</span></div>
+                <div class="offline-row muted"><i class="bi bi-x-circle"></i><span>Harici CDN yok</span></div>
+            </div>
+        </section>
+
+        <footer class="landing-footer">
+            <span>Pasaport Belge İnceleme Sistemi</span>
+            @if (isAuthenticated)
+            {
+                <a href="@Url.Action("Dashboard", "Home")">Kontrol paneline dön</a>
+            }
+            else
+            {
+                <a href="@Url.Action("Login", "Account")">Yetkili giriş</a>
+            }
+        </footer>
+    </main>
+
+    <script src="@Url.Content("~/Scripts/home-landing.js")"></script>
+</body>
+</html>

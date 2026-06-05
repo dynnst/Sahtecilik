@@ -1,0 +1,235 @@
+@{
+    ViewBag.Title = "Admin Paneli - Kullanýcý Rol Kontrolü";
+}
+
+<div class="container-fluid py-4">
+    <h1 class="mb-4">
+        <i class="bi bi-shield-check text-primary"></i> Admin Paneli
+    </h1>
+
+    <!-- Ýstatistikler -->
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="card bg-primary text-white">
+                <div class="card-body">
+                    <h6 class="card-title text-uppercase small">Toplam Kullanýcýlar</h6>
+                    <h2>@ViewBag.TotalUsers</h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card bg-danger text-white">
+                <div class="card-body">
+                    <h6 class="card-title text-uppercase small">Adminler</h6>
+                    <h2>@ViewBag.AdminCount</h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card bg-warning text-white">
+                <div class="card-body">
+                    <h6 class="card-title text-uppercase small">Öðretmenler</h6>
+                    <h2>@ViewBag.TeacherCount</h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card bg-info text-white">
+                <div class="card-body">
+                    <h6 class="card-title text-uppercase small">Öðrenciler</h6>
+                    <h2>@ViewBag.StudentCount</h2>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Kullanýcý Sorgu Paneli -->
+    <div class="card mb-4">
+        <div class="card-header bg-dark text-white">
+            <i class="bi bi-search"></i> Kullanýcý Rol Kontrolü
+        </div>
+        <div class="card-body">
+            <div class="row align-items-end">
+                <div class="col-md-8">
+                    <label class="form-label fw-semibold">Sicil Numarasýný Gir</label>
+                    <input type="text" id="sicilInput" class="form-control form-control-lg" 
+                           placeholder="Örn: 852313" />
+                </div>
+                <div class="col-md-4">
+                    <button id="checkButton" class="btn btn-primary btn-lg w-100">
+                        <i class="bi bi-check-circle me-2"></i> Kontrol Et
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sonuç Paneli -->
+    <div id="resultPanel" class="card d-none">
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-6">
+                    <h5>?? Kullanýcý Bilgileri</h5>
+                    <table class="table table-sm">
+                        <tr>
+                            <th>Sicil:</th>
+                            <td><strong id="resultSicil">-</strong></td>
+                        </tr>
+                        <tr>
+                            <th>Ad Soyad:</th>
+                            <td id="resultFullName">-</td>
+                        </tr>
+                        <tr>
+                            <th>Rol:</th>
+                            <td><span class="badge" id="resultRoleBadge">-</span></td>
+                        </tr>
+                        <tr>
+                            <th>Durum:</th>
+                            <td id="resultStatus">-</td>
+                        </tr>
+                        <tr>
+                            <th>Son Giriþ:</th>
+                            <td id="resultLastLogin">-</td>
+                        </tr>
+                    </table>
+                </div>
+
+                <div class="col-md-6">
+                    <h5>?? Yetkiler</h5>
+                    <ul id="permissionsList" class="list-unstyled">
+                    </ul>
+                </div>
+            </div>
+
+            <hr />
+
+            <div class="alert alert-info" id="roleDescriptionBox">
+                <i class="bi bi-info-circle me-2"></i>
+                <span id="roleDescription"></span>
+            </div>
+
+            <button id="backButton" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left me-2"></i> Geri
+            </button>
+        </div>
+    </div>
+
+    <!-- Hata Paneli -->
+    <div id="errorPanel" class="alert alert-danger d-none" role="alert">
+        <i class="bi bi-exclamation-triangle me-2"></i>
+        <span id="errorMessage"></span>
+    </div>
+</div>
+
+<script>
+    const sicilInput = document.getElementById('sicilInput');
+    const checkButton = document.getElementById('checkButton');
+    const backButton = document.getElementById('backButton');
+    const resultPanel = document.getElementById('resultPanel');
+    const errorPanel = document.getElementById('errorPanel');
+
+    checkButton.addEventListener('click', function() {
+        const sicil = sicilInput.value.trim();
+        
+        if (!sicil) {
+            showError('Lütfen sicil numarasýný girin!');
+            return;
+        }
+
+        errorPanel.classList.add('d-none');
+        resultPanel.classList.add('d-none');
+
+        fetch('@Url.Action("UserQuickCheck", "Admin")' + '?sicil=' + encodeURIComponent(sicil))
+            .then(r => r.json())
+            .then(data => {
+                if (!data.success) {
+                    showError(data.message);
+                    return;
+                }
+
+                displayUserInfo(data);
+                resultPanel.classList.remove('d-none');
+            })
+            .catch(err => showError('Baðlantý hatasý: ' + err.message));
+    });
+
+    backButton.addEventListener('click', function() {
+        resultPanel.classList.add('d-none');
+        sicilInput.focus();
+    });
+
+    sicilInput.addEventListener('keypress', function(e) {
+        if (e.key === 'Enter') checkButton.click();
+    });
+
+    function displayUserInfo(data) {
+        document.getElementById('resultSicil').textContent = data.sicil;
+        document.getElementById('resultFullName').textContent = data.fullName;
+        document.getElementById('resultStatus').textContent = data.isActive 
+            ? '? Aktif' 
+            : '? Pasif';
+        document.getElementById('resultLastLogin').textContent = data.lastLogin || 'Henüz giriþ yapmamýþ';
+        document.getElementById('roleDescription').textContent = data.roleDescription;
+
+        // Rol badge renkleri
+        const roleBadge = document.getElementById('resultRoleBadge');
+        roleBadge.textContent = data.role;
+        roleBadge.className = 'badge';
+        
+        switch(data.role) {
+            case 'Admin':
+                roleBadge.classList.add('bg-danger');
+                break;
+            case 'Teacher':
+                roleBadge.classList.add('bg-warning');
+                break;
+            case 'Student':
+                roleBadge.classList.add('bg-info');
+                break;
+        }
+
+        // Yetkiler listesi
+        const permissions = data.permissions;
+        const permissionsList = document.getElementById('permissionsList');
+        permissionsList.innerHTML = '';
+
+        const permissionItems = [
+            { name: 'Referans Oluþtur', key: 'createDocument' },
+            { name: 'Tüm Belgeleri Düzenle', key: 'editAllDocuments' },
+            { name: 'Kendi Belgelerini Düzenle', key: 'editOwnDocuments' },
+            { name: 'Tüm Belgeleri Sil', key: 'deleteAllDocuments' },
+            { name: 'Kendi Belgelerini Sil', key: 'deleteOwnDocuments' },
+            { name: 'Bölge Ekle/Sil', key: 'addRegions' },
+            { name: 'Detay Görüntüle', key: 'viewDetails' }
+        ];
+
+        permissionItems.forEach(item => {
+            const icon = permissions[item.key] ? '?' : '?';
+            const li = document.createElement('li');
+            li.innerHTML = `<span class="me-2">${icon}</span>${item.name}`;
+            permissionsList.appendChild(li);
+        });
+    }
+
+    function showError(message) {
+        errorPanel.classList.remove('d-none');
+        document.getElementById('errorMessage').textContent = message;
+        resultPanel.classList.add('d-none');
+    }
+</script>
+
+<style>
+    .card {
+        box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+    }
+
+    .badge {
+        padding: 0.5rem 1rem;
+        font-size: 0.875rem;
+    }
+
+    #permissionsList li {
+        padding: 0.5rem 0;
+        font-size: 0.95rem;
+    }
+</style>

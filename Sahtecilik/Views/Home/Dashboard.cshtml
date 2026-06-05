@@ -1,0 +1,192 @@
+﻿@using Sahtecilik.Models
+@{
+    ViewBag.Title = "Kontrol Paneli";
+    var recentCases = ViewBag.RecentCases as IEnumerable<InspectionCase> ?? new List<InspectionCase>();
+
+    // C# 5 uyumlu null kontrolü
+    string loginUser = "Personel";
+    if (Session["UserFullName"] != null)
+    {
+        loginUser = Session["UserFullName"].ToString();
+    }
+}
+
+<head>
+    <link href="~/Content/dashboard.css" rel="stylesheet" />
+</head>
+
+
+
+<div class="dashboard-container">
+    <!-- Hoş geldin kartı -->
+    <div class="welcome-card d-flex justify-content-between align-items-center flex-wrap">
+        <div>
+            <h5 class="mb-1 text-secondary">Hoş Geldiniz, <strong>@loginUser</strong></h5>
+            <small class="text-muted"><i class="bi bi-shield-check"></i> Havalimanı Sahtecilik İnceleme Otomasyonu Yetkili Oturumu</small>
+        </div>
+        <div class="text-end small text-muted">
+            <strong>Sicil:</strong> @User.Identity.Name <br />
+            <strong>Tarih:</strong> @DateTime.Now.ToString("dd.MM.yyyy")
+        </div>
+    </div>
+
+    <!-- Başlık ve butonlar -->
+    <div class="page-header">
+        <h2><i class="bi bi-speedometer2 me-2"></i> Kontrol Paneli</h2>
+        <div class="d-flex gap-2">
+            @Html.ActionLink("+ Yeni İnceleme", "Create", "Inspection", null, new { @class = "btn-primary-custom" })
+            @Html.ActionLink("+ Referans Ekle", "Create", "ReferenceDocument", null, new { @class = "btn-outline-custom" })
+        </div>
+    </div>
+
+    <!-- İstatistik Kartları -->
+    <div class="stats-grid">
+        <div class="stat-card dark">
+            <div class="stat-icon"><i class="bi bi-archive"></i></div>
+            <div class="stat-number">@ViewBag.TotalReferences</div>
+            <div class="stat-label">Referans Belge</div>
+            <div class="stat-footer">@Html.ActionLink("Görüntüle", "Index", "ReferenceDocument", null, new { @class = "text-muted small text-decoration-none" })</div>
+        </div>
+        <div class="stat-card primary">
+            <div class="stat-icon"><i class="bi bi-search"></i></div>
+            <div class="stat-number">@ViewBag.TotalInspections</div>
+            <div class="stat-label">Toplam İnceleme</div>
+            <div class="stat-footer">@Html.ActionLink("Görüntüle", "History", "Inspection", null, new { @class = "text-muted small text-decoration-none" })</div>
+        </div>
+        <div class="stat-card success">
+            <div class="stat-icon"><i class="bi bi-check-circle"></i></div>
+            <div class="stat-number">@ViewBag.Approved</div>
+            <div class="stat-label">Uygun</div>
+        </div>
+        <div class="stat-card danger">
+            <div class="stat-icon"><i class="bi bi-exclamation-triangle"></i></div>
+            <div class="stat-number">@ViewBag.Suspicious</div>
+            <div class="stat-label">Şüpheli</div>
+        </div>
+        <div class="stat-card warning">
+            <div class="stat-icon"><i class="bi bi-eye"></i></div>
+            <div class="stat-number">@ViewBag.ManualReview</div>
+            <div class="stat-label">Manuel İnceleme</div>
+        </div>
+        <div class="stat-card secondary">
+            <div class="stat-icon"><i class="bi bi-hourglass-split"></i></div>
+            <div class="stat-number">@ViewBag.Pending</div>
+            <div class="stat-label">Bekleyen</div>
+        </div>
+    </div>
+
+    <!-- Son İncelemeler Tablosu (Arama + Sıralama) -->
+    <div class="card shadow-sm border-0 rounded-4 overflow-hidden">
+        <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+            <span><i class="bi bi-clock-history me-2"></i> Son İncelemeler</span>
+            @Html.ActionLink("Tümünü Gör", "History", "Inspection", null, new { @class = "btn-sm-custom" })
+        </div>
+        <div class="card-body p-3">
+            @if (recentCases == null || !recentCases.Any())
+            {
+                <p class="text-muted p-3 mb-0">Henüz inceleme yapılmamış.</p>
+            }
+            else
+            {
+                <!-- ARAMA PANELİ -->
+                <div class="search-panel">
+                    <div class="filter-input-group">
+                        <div class="filter-group" style="flex:2;">
+                            <label><i class="bi bi-search"></i> Metin ara</label>
+                            <input type="text" id="searchTextDashboard" placeholder="ID, belge tipi, ülke, operatör...">
+                        </div>
+                        <div class="filter-group">
+                            <label><i class="bi bi-tag"></i> Karar</label>
+                            <select id="filterDecisionDashboard">
+                                <option value="">Tümü</option>
+                                <option value="Uygun">Uygun</option>
+                                <option value="Şüpheli">Şüpheli</option>
+                                <option value="Manuel İnceleme">Manuel İnceleme</option>
+                                <option value="Bekliyor">Bekliyor</option>
+                            </select>
+                        </div>
+                        <div class="filter-group">
+                            <label><i class="bi bi-calendar"></i> Başlangıç</label>
+                            <input type="date" id="startDateDashboard">
+                        </div>
+                        <div class="filter-group">
+                            <label><i class="bi bi-calendar"></i> Bitiş</label>
+                            <input type="date" id="endDateDashboard">
+                        </div>
+                        <div class="filter-group">
+                            <label>&nbsp;</label>
+                            <button class="btn-reset" id="resetFiltersDashboard"><i class="bi bi-arrow-repeat"></i> Sıfırla</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="table-wrapper">
+                    <table class="inspection-table" id="dashboardTable">
+                        <thead>
+                            <tr>
+                                <th data-sort="id"># <i class="bi bi-arrow-down-up"></i></th>
+                                <th data-sort="date">Tarih <i class="bi bi-arrow-down-up"></i></th>
+                                <th data-sort="doc">Referans Belge <i class="bi bi-arrow-down-up"></i></th>
+                                <th data-sort="decision">Karar <i class="bi bi-arrow-down-up"></i></th>
+                                <th data-sort="operator">Operatör <i class="bi bi-arrow-down-up"></i></th>
+                                <th>İşlem</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dashboardTableBody">
+                            @foreach (var item in recentCases)
+                            {
+                                string badgeClass = "";
+                                string decisionText = "";
+                                switch (item.Decision)
+                                {
+                                    case InspectionDecision.Approved:
+                                        badgeClass = "badge-approved-sm";
+                                        decisionText = "Uygun";
+                                        break;
+                                    case InspectionDecision.Suspicious:
+                                        badgeClass = "badge-suspicious-sm";
+                                        decisionText = "Şüpheli";
+                                        break;
+                                    case InspectionDecision.ManualReview:
+                                        badgeClass = "badge-manual-sm";
+                                        decisionText = "Manuel İnceleme";
+                                        break;
+                                    default:
+                                        badgeClass = "badge-pending-sm";
+                                        decisionText = "Bekliyor";
+                                        break;
+                                }
+                                <tr data-id="@item.Id" data-decision="@decisionText" data-date="@item.InspectedAt.ToString("yyyy-MM-dd")"
+                                    data-operator="@item.OperatorName" data-doc="@(item.ReferenceDocument != null ? item.ReferenceDocument.DocumentType + " " + item.ReferenceDocument.Country : "")">
+                                    <td class="fw-semibold">#@item.Id</td>
+                                    <td class="text-nowrap">@item.InspectedAt.ToString("dd.MM.yyyy HH:mm")</td>
+                                    <td>
+                                        @if (item.ReferenceDocument != null)
+                                        {
+                                            <span class="fw-semibold">@item.ReferenceDocument.DocumentType</span>
+                                            <div class="text-muted-small" style="font-size:0.65rem;">@item.ReferenceDocument.Country</div>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">-</span>
+                                        }
+                                    </td>
+                                    <td><span class="badge-custom-sm @badgeClass">@decisionText</span></td>
+                                    <td>@item.OperatorName</td>
+                                    <td>
+                                        @Html.ActionLink("Görüntüle", "Details", "Inspection", new { id = item.Id }, new { @class = "btn-view" })
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    <div id="noResultDashboard" class="no-result d-none">🔍 Arama kriterlerine uygun kayıt bulunamadı.</div>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@section scripts {
+    <script src="~/Scripts/dashboard.js"></script>
+}

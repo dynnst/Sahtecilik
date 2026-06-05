@@ -1,0 +1,488 @@
+﻿:root {
+    --login-paper: #fffaf0;
+    --login-ink: #f8fafc;
+    --login-muted: #c9d3de;
+    --login-panel: rgba(18, 24, 33, .82);
+    --login-line: rgba(255, 250, 240, .18);
+    --login-teal: #37d6c5;
+    --login-green: #79d894;
+    --login-amber: #f0b84c;
+    --login-red: #d86b6b;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    min-height: 100%;
+}
+
+.login-body {
+    background: #10131a;
+    color: var(--login-ink);
+    font-family: "Segoe UI", Arial, sans-serif;
+    margin: 0;
+    min-width: 320px;
+    overflow-x: hidden;
+}
+
+.login-cyber-canvas {
+    height: 100%;
+    inset: 0;
+    position: fixed;
+    width: 100%;
+    z-index: 0;
+}
+
+.login-body::after {
+    background:
+        radial-gradient(circle at 72% 18%, rgba(55, 214, 197, .18), transparent 30%),
+        radial-gradient(circle at 26% 76%, rgba(240, 184, 76, .18), transparent 28%),
+        linear-gradient(90deg, rgba(8, 10, 14, .42), rgba(8, 10, 14, .78));
+    content: "";
+    inset: 0;
+    pointer-events: none;
+    position: fixed;
+    z-index: 1;
+}
+
+.login-page {
+    align-items: stretch;
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(390px, .9fr);
+    min-height: 100vh;
+    position: relative;
+    z-index: 2;
+}
+
+.login-visual {
+    align-items: center;
+    display: flex;
+    min-height: 100vh;
+    padding: clamp(24px, 5vw, 72px);
+}
+
+.visual-console {
+    background: rgba(11, 16, 24, .68);
+    border: 1px solid rgba(255, 250, 240, .15);
+    border-radius: 8px;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, .34);
+    max-width: 680px;
+    overflow: hidden;
+    width: min(100%, 680px);
+}
+
+.console-toolbar {
+    align-items: center;
+    background: rgba(255, 250, 240, .08);
+    border-bottom: 1px solid rgba(255, 250, 240, .12);
+    display: flex;
+    gap: 8px;
+    min-height: 46px;
+    padding: 12px 14px;
+}
+
+.console-toolbar span {
+    border-radius: 999px;
+    display: inline-block;
+    height: 10px;
+    width: 10px;
+}
+
+.console-toolbar span:nth-child(1) { background: var(--login-red); }
+.console-toolbar span:nth-child(2) { background: var(--login-amber); }
+.console-toolbar span:nth-child(3) { background: var(--login-green); }
+
+.console-toolbar strong {
+    color: #e8f7f4;
+    font-size: 12px;
+    font-weight: 900;
+    letter-spacing: .06em;
+    margin-left: 6px;
+}
+
+.console-grid {
+    display: grid;
+    gap: 18px;
+    grid-template-columns: minmax(240px, 1fr) minmax(210px, .8fr);
+    padding: 18px;
+}
+
+.passport-preview {
+    aspect-ratio: 1.42 / 1;
+    background: linear-gradient(135deg, #f8edd0, #fffaf0 58%, #eadbb7);
+    border: 1px solid rgba(255, 250, 240, .30);
+    border-radius: 8px;
+    box-shadow: inset 0 0 0 1px rgba(23, 32, 51, .10);
+    min-height: 260px;
+    overflow: hidden;
+    position: relative;
+}
+
+.passport-preview::before {
+    background:
+        repeating-linear-gradient(35deg, rgba(55, 214, 197, .08) 0 2px, transparent 2px 13px),
+        repeating-linear-gradient(-35deg, rgba(240, 184, 76, .10) 0 2px, transparent 2px 15px);
+    content: "";
+    inset: 0;
+    position: absolute;
+}
+
+.passport-chip {
+    background: linear-gradient(135deg, #d89a2b, #ffe6a9);
+    border: 1px solid rgba(23, 32, 51, .20);
+    border-radius: 8px;
+    height: 54px;
+    left: 28px;
+    position: absolute;
+    top: 30px;
+    width: 68px;
+}
+
+.passport-face {
+    background: rgba(23, 32, 51, .18);
+    border: 1px solid rgba(23, 32, 51, .20);
+    border-radius: 8px;
+    height: 122px;
+    left: 28px;
+    position: absolute;
+    top: 104px;
+    width: 98px;
+}
+
+.passport-face::before {
+    background: rgba(23, 32, 51, .28);
+    border-radius: 999px;
+    content: "";
+    height: 38px;
+    left: 30px;
+    position: absolute;
+    top: 24px;
+    width: 38px;
+}
+
+.passport-face::after {
+    background: rgba(23, 32, 51, .25);
+    border-radius: 999px 999px 20px 20px;
+    content: "";
+    height: 42px;
+    left: 20px;
+    position: absolute;
+    top: 68px;
+    width: 58px;
+}
+
+.passport-line {
+    background: rgba(23, 32, 51, .24);
+    border-radius: 999px;
+    height: 10px;
+    left: 154px;
+    position: absolute;
+    width: calc(100% - 188px);
+}
+
+.passport-line.one { top: 118px; }
+.passport-line.two { top: 146px; width: calc(100% - 230px); }
+
+.passport-mrz {
+    background: rgba(23, 32, 51, .88);
+    border-radius: 6px;
+    bottom: 24px;
+    color: #e9f8f6;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 11px;
+    left: 24px;
+    letter-spacing: .04em;
+    overflow: hidden;
+    padding: 10px;
+    position: absolute;
+    right: 24px;
+    white-space: nowrap;
+}
+
+.passport-scan {
+    animation: loginPassportScan 3.2s ease-in-out infinite;
+    background: rgba(55, 214, 197, .34);
+    box-shadow: 0 0 24px rgba(55, 214, 197, .50);
+    height: 8px;
+    left: 18px;
+    position: absolute;
+    right: 18px;
+    top: 36px;
+}
+
+.analysis-stack {
+    display: grid;
+    gap: 10px;
+}
+
+.metric-row {
+    align-items: center;
+    background: rgba(255, 250, 240, .08);
+    border: 1px solid rgba(255, 250, 240, .13);
+    border-radius: 8px;
+    color: #edf7f4;
+    display: grid;
+    gap: 10px;
+    grid-template-columns: 26px 1fr auto;
+    min-height: 58px;
+    padding: 12px;
+}
+
+.metric-row i {
+    color: var(--login-teal);
+    font-size: 18px;
+}
+
+.metric-row span {
+    font-size: 12px;
+    font-weight: 900;
+}
+
+.metric-row b {
+    color: var(--login-green);
+    font-size: 12px;
+}
+
+.metric-row.warn b,
+.metric-row.warn i {
+    color: var(--login-amber);
+}
+
+.login-panel-wrap {
+    align-items: center;
+    display: flex;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 28px;
+    position: relative;
+}
+
+.login-home-link {
+    align-items: center;
+    background: rgba(255, 250, 240, .08);
+    border: 1px solid rgba(255, 250, 240, .18);
+    border-radius: 999px;
+    color: #fffaf0;
+    display: inline-flex;
+    font-size: 13px;
+    font-weight: 800;
+    gap: 8px;
+    left: 28px;
+    min-height: 38px;
+    padding: 8px 13px;
+    position: absolute;
+    text-decoration: none;
+    top: 24px;
+}
+
+.login-home-link:hover {
+    background: rgba(255, 250, 240, .15);
+    color: #fffaf0;
+}
+
+.login-card {
+    backdrop-filter: blur(18px);
+    background: var(--login-panel);
+    border: 1px solid var(--login-line);
+    border-radius: 8px;
+    box-shadow: 0 28px 90px rgba(0, 0, 0, .42);
+    max-width: 430px;
+    padding: 28px;
+    width: 100%;
+}
+
+.login-brand {
+    align-items: center;
+    display: flex;
+    gap: 14px;
+    margin-bottom: 18px;
+}
+
+.login-brand-icon {
+    align-items: center;
+    background: var(--login-amber);
+    border-radius: 8px;
+    color: #161a20;
+    display: inline-flex;
+    flex: 0 0 48px;
+    font-size: 24px;
+    height: 48px;
+    justify-content: center;
+    width: 48px;
+}
+
+.login-brand h1 {
+    color: #fffaf0;
+    font-size: 25px;
+    font-weight: 900;
+    line-height: 1;
+    margin: 0;
+}
+
+.login-brand p {
+    color: var(--login-muted);
+    font-size: 13px;
+    font-weight: 700;
+    margin: 5px 0 0;
+}
+
+.login-status {
+    align-items: center;
+    background: rgba(55, 214, 197, .10);
+    border: 1px solid rgba(55, 214, 197, .26);
+    border-radius: 8px;
+    color: #dffcf8;
+    display: flex;
+    font-size: 13px;
+    font-weight: 800;
+    gap: 9px;
+    margin-bottom: 22px;
+    padding: 11px 12px;
+}
+
+.login-form {
+    margin: 0;
+}
+
+.login-field {
+    margin-bottom: 16px;
+}
+
+.login-field label {
+    color: #e8f2f0;
+    display: block;
+    font-size: 13px;
+    font-weight: 800;
+    margin-bottom: 7px;
+}
+
+.input-shell {
+    align-items: center;
+    background: rgba(255, 250, 240, .08);
+    border: 1px solid rgba(255, 250, 240, .17);
+    border-radius: 8px;
+    display: flex;
+    min-height: 48px;
+    overflow: hidden;
+}
+
+.input-shell:focus-within {
+    border-color: rgba(55, 214, 197, .72);
+    box-shadow: 0 0 0 3px rgba(55, 214, 197, .13);
+}
+
+.input-shell i {
+    color: var(--login-teal);
+    flex: 0 0 46px;
+    text-align: center;
+}
+
+.input-shell .form-control {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    color: #fffaf0;
+    font-size: 15px;
+    min-height: 48px;
+    padding-left: 0;
+}
+
+.input-shell .form-control::placeholder {
+    color: rgba(233, 242, 240, .50);
+}
+
+.login-options {
+    align-items: center;
+    display: flex;
+    justify-content: space-between;
+    margin: 8px 0 20px;
+}
+
+.remember-line {
+    align-items: center;
+    color: var(--login-muted);
+    display: inline-flex;
+    font-size: 13px;
+    font-weight: 700;
+    gap: 9px;
+}
+
+.remember-line input {
+    accent-color: var(--login-teal);
+    height: 16px;
+    width: 16px;
+}
+
+.login-submit {
+    align-items: center;
+    background: linear-gradient(135deg, var(--login-amber), #ffd36c);
+    border: 0;
+    border-radius: 8px;
+    color: #15171d;
+    display: inline-flex;
+    font-size: 15px;
+    font-weight: 900;
+    gap: 9px;
+    justify-content: center;
+    min-height: 50px;
+    padding: 12px 16px;
+    width: 100%;
+}
+
+.login-submit:hover {
+    filter: brightness(1.04);
+}
+
+.alert-danger {
+    background: rgba(184, 74, 74, .16);
+    border-color: rgba(216, 107, 107, .36);
+    color: #ffd8d8;
+}
+
+@keyframes loginPassportScan {
+    0%, 100% { transform: translateY(0); opacity: .45; }
+    50% { transform: translateY(198px); opacity: .92; }
+}
+
+@media (max-width: 1020px) {
+    .login-page {
+        grid-template-columns: 1fr;
+    }
+
+    .login-visual {
+        display: none;
+    }
+
+    .login-panel-wrap {
+        min-height: 100vh;
+    }
+}
+
+@media (max-width: 560px) {
+    .login-panel-wrap {
+        padding: 78px 16px 22px;
+    }
+
+    .login-home-link {
+        left: 16px;
+        top: 18px;
+    }
+
+    .login-card {
+        padding: 22px;
+    }
+
+    .login-brand h1 {
+        font-size: 22px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .passport-scan {
+        animation: none;
+        opacity: .62;
+    }
+}

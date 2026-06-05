@@ -1,0 +1,96 @@
+@model Sahtecilik.ViewModels.ReferenceDocumentEditViewModel
+@{
+    ViewBag.Title = "Referans Belge Düzenle";
+    Func<string, string> imageUrl = p => string.IsNullOrWhiteSpace(p)
+        ? string.Empty
+        : Url.Action("Image", "ReferenceDocument", new { path = p });
+}
+
+<h2><i class="bi bi-pencil-square"></i> Referans Belge Düzenle</h2>
+<hr />
+
+@Html.ValidationSummary(true, "", new { @class = "alert alert-danger" })
+
+@using (Html.BeginForm("Edit", "ReferenceDocument", FormMethod.Post, new { enctype = "multipart/form-data" }))
+{
+    @Html.AntiForgeryToken()
+    @Html.HiddenFor(m => m.Id)
+
+    <div class="row">
+        <div class="col-md-6">
+            <div class="card shadow-sm mb-4">
+                <div class="card-header bg-primary text-white">Belge Bilgileri</div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        @Html.LabelFor(m => m.DocumentType, new { @class = "form-label fw-semibold" })
+                        @Html.DropDownListFor(m => m.DocumentType,
+                            new SelectList(Model.DocumentTypeList, "Value", "Text", Model.DocumentType),
+                            "Lütfen Seçiniz",
+                            new { @class = "form-select" })
+                        @Html.ValidationMessageFor(m => m.DocumentType, "", new { @class = "text-danger small" })
+                    </div>
+                    <div class="mb-3">
+                        @Html.LabelFor(m => m.Country, new { @class = "form-label fw-semibold" })
+                        @Html.DropDownListFor(m => m.Country,
+                            new SelectList(Model.CountryList, "Value", "Text", Model.Country),
+                            "Lütfen Seçiniz",
+                            new { @class = "form-select" })
+                        @Html.ValidationMessageFor(m => m.Country, "", new { @class = "text-danger small" })
+                    </div>
+                    <div class="mb-3">
+                        @Html.LabelFor(m => m.Description, new { @class = "form-label fw-semibold" })
+                        @Html.TextAreaFor(m => m.Description, 4, 0, new { @class = "form-control", placeholder = "Opsiyonel açıklama..." })
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <div class="card shadow-sm mb-4">
+                <div class="card-header bg-secondary text-white">Görseller</div>
+                <div class="card-body">
+                    <div class="alert alert-info small">
+                        <i class="bi bi-info-circle"></i> Yeni dosya veya URL girmezseniz mevcut görsel korunur.
+                    </div>
+
+                    @foreach (var item in new[] {
+                        new { Label = "Görünür Işık Görseli", Name = "VisibleImage", UrlName = "VisibleImageUrl", Existing = Model.ExistingVisibleImagePath, Badge = "info", BadgeText = "VIS" },
+                        new { Label = "UV Görsel", Name = "UvImage", UrlName = "UvImageUrl", Existing = Model.ExistingUvImagePath, Badge = "warning text-dark", BadgeText = "UV" },
+                        new { Label = "IR Görsel", Name = "IrImage", UrlName = "IrImageUrl", Existing = Model.ExistingIrImagePath, Badge = "danger", BadgeText = "IR" },
+                        new { Label = "Filigran Görseli", Name = "WatermarkImage", UrlName = "WatermarkImageUrl", Existing = Model.ExistingWatermarkImagePath, Badge = "secondary", BadgeText = "FİLİGRAN" },
+                        new { Label = "Mikrobaskı Görseli", Name = "MicroPrintImage", UrlName = "MicroPrintImageUrl", Existing = Model.ExistingMicroPrintImagePath, Badge = "dark", BadgeText = "MİKROBASKI" }
+                    })
+                    {
+                        var src = imageUrl(item.Existing);
+                        <div class="mb-3 pb-3 border-bottom">
+                            <label class="form-label fw-semibold">
+                                @item.Label <span class="badge bg-@item.Badge ms-1">@item.BadgeText</span>
+                            </label>
+                            @if (!string.IsNullOrWhiteSpace(src))
+                            {
+                                <div class="d-flex align-items-center gap-2 mb-2">
+                                    <img src="@src" style="height:72px;max-width:130px;object-fit:contain;border-radius:4px;" class="border bg-light" />
+                                    <div class="small text-muted">
+                                        <div>Mevcut görsel korunacak.</div>
+                                        <code>@item.Existing</code>
+                                    </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="small text-muted mb-2">Bu alan için kayıtlı görsel yok.</div>
+                            }
+                            <input type="file" name="@item.Name" class="form-control mb-1" accept="image/*" />
+                            <input type="text" name="@item.UrlName" class="form-control" placeholder="veya URL'den otomatik çek (Link yapıştırın)" />
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-success"><i class="bi bi-check-circle"></i> Güncelle</button>
+        @Html.ActionLink("İptal", "Details", new { id = Model.Id }, new { @class = "btn btn-outline-secondary" })
+    </div>
+}

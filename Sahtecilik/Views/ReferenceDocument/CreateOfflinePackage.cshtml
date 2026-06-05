@@ -1,0 +1,334 @@
+﻿@model Sahtecilik.ViewModels.OfflineReferencePackageCreateViewModel
+@{
+    ViewBag.Title = "Offline Paket Oluştur";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div>
+        <h3 class="mb-1"><i class="bi bi-folder-plus text-warning me-2"></i>Offline Referans Paketi Oluştur</h3>
+        <div class="text-muted small">Kullanıcı sadece resimleri seçer; klasör, dosya adları ve manifest sistem tarafından otomatik oluşturulur.</div>
+    </div>
+    @Html.ActionLink("Offline Paketler", "OfflinePackages", null, new { @class = "btn btn-outline-secondary" })
+</div>
+
+@using (Html.BeginForm("CreateOfflinePackage", "ReferenceDocument", FormMethod.Post, new { enctype = "multipart/form-data", @class = "needs-validation" }))
+{
+    @Html.AntiForgeryToken()
+    @Html.ValidationSummary(true, "", new { @class = "alert alert-danger" })
+
+    <div class="card shadow-sm mb-3">
+        <div class="card-header bg-dark text-white">
+            <i class="bi bi-info-circle me-1"></i> Belge Bilgileri
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold">Kaynak</label>
+                    @Html.TextBoxFor(m => m.Source, new { @class = "form-control", placeholder = "EdisonTD", id = "offline-source" })
+                    @Html.ValidationMessageFor(m => m.Source, "", new { @class = "text-danger small" })
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold">Kaynak Belge ID</label>
+                    @Html.TextBoxFor(m => m.SourceDocumentDetailsId, new { @class = "form-control", id = "offline-source-id", @readonly = "readonly" })
+                    <div class="form-text">Mevcut offline paketlere göre otomatik verilir.</div>
+                    @Html.ValidationMessageFor(m => m.SourceDocumentDetailsId, "", new { @class = "text-danger small" })
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold">Ülke</label>
+                    @Html.DropDownListFor(m => m.CountryTr,
+                        new SelectList(Model.CountryList, "Value", "Text", Model.CountryTr),
+                        "Lütfen Seçiniz",
+                        new { @class = "form-select" })
+                    @Html.ValidationMessageFor(m => m.CountryTr, "", new { @class = "text-danger small" })
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold">Belge Tipi</label>
+                    @Html.DropDownListFor(m => m.DocumentTypeTr,
+                        new SelectList(Model.DocumentTypeList, "Value", "Text", Model.DocumentTypeTr),
+                        "Lütfen Seçiniz",
+                        new { @class = "form-select" })
+                    @Html.ValidationMessageFor(m => m.DocumentTypeTr, "", new { @class = "text-danger small" })
+                </div>
+                <div class="col-12">
+                    <label class="form-label fw-semibold">Not</label>
+                    @Html.TextAreaFor(m => m.Note, 2, 80, new { @class = "form-control", placeholder = "İsteğe bağlı açıklama..." })
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm mb-3">
+        <div class="card-header bg-warning text-dark d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span><i class="bi bi-images me-1"></i> Görseller</span>
+            <span class="badge bg-dark">Tüm resimleri tek seferde seç</span>
+        </div>
+        <div class="card-body">
+            <div class="alert alert-info">
+                <strong>Kolay akış:</strong> EdisonTD'den indirdiğin tüm resimleri aynı anda seç. Sistem ön yüz, arka yüz, UV, portre detay ve veri alanı detayını otomatik ayırır.
+            </div>
+            <div class="mb-4 p-3 border rounded bg-light">
+                <label class="form-label fw-bold fs-5"><i class="bi bi-files me-1 text-primary"></i>Tüm resimleri seç</label>
+                <input type="file" name="AutoImages" class="form-control form-control-lg offline-img-input" accept="image/*" multiple />
+                @Html.HiddenFor(m => m.AutoImageAssignmentsJson, new { id = "AutoImageAssignmentsJson" })
+                @Html.ValidationMessageFor(m => m.AutoImages, "", new { @class = "text-danger small" })
+                <div class="form-text">Birden fazla dosya seçebilirsin. Sistem dosyaları otomatik sınıflandırır.</div>
+                <div id="auto-image-preview" class="d-flex flex-wrap gap-2 mt-3"></div>
+            </div>
+
+            <details>
+                <summary class="fw-semibold mb-3">İsteğe bağlı manuel düzeltme alanları</summary>
+                <p class="small text-muted">Sistem yanlış ayırırsa veya belirli bir katmanı özellikle vermek istersen bu alanları doldur. Buraya eklenen dosyalar otomatik tahmini geçersiz kılar.</p>
+            <div class="row g-3">
+                <div class="col-md-6 col-lg-4">
+                    <label class="form-label fw-semibold">Ön yüz VIS</label>
+                    <input type="file" name="VisibleFrontImage" class="form-control offline-img-input manual-img-input" accept="image/*" />
+                    @Html.ValidationMessageFor(m => m.VisibleFrontImage, "", new { @class = "text-danger small" })
+                    <img class="offline-preview mt-2 d-none" alt="Önizleme" />
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <label class="form-label fw-semibold">Arka yüz / MRZ / Barkod</label>
+                    <input type="file" name="VisibleBackImage" class="form-control offline-img-input manual-img-input" accept="image/*" />
+                    <img class="offline-preview mt-2 d-none" alt="Önizleme" />
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <label class="form-label fw-semibold">UV ön yüz</label>
+                    <input type="file" name="UvFrontImage" class="form-control offline-img-input manual-img-input" accept="image/*" />
+                    <img class="offline-preview mt-2 d-none" alt="Önizleme" />
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <label class="form-label fw-semibold">IR görsel</label>
+                    <input type="file" name="IrImage" class="form-control offline-img-input manual-img-input" accept="image/*" />
+                    <img class="offline-preview mt-2 d-none" alt="Önizleme" />
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <label class="form-label fw-semibold">Filigran görseli</label>
+                    <input type="file" name="WatermarkImage" class="form-control offline-img-input manual-img-input" accept="image/*" />
+                    <img class="offline-preview mt-2 d-none" alt="Önizleme" />
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <label class="form-label fw-semibold">Mikrobaskı görseli</label>
+                    <input type="file" name="MicroPrintImage" class="form-control offline-img-input manual-img-input" accept="image/*" />
+                    <img class="offline-preview mt-2 d-none" alt="Önizleme" />
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <label class="form-label fw-semibold">Veri alanı yakın detay</label>
+                    <input type="file" name="DetailDataAreaImage" class="form-control offline-img-input manual-img-input" accept="image/*" />
+                    <div class="form-text">Mikrobaskı yoksa sistem bunu mikro detay olarak da kullanır.</div>
+                    <img class="offline-preview mt-2 d-none" alt="Önizleme" />
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <label class="form-label fw-semibold">Portre / arka plan detay</label>
+                    <input type="file" name="DetailPortraitImage" class="form-control offline-img-input manual-img-input" accept="image/*" />
+                    <img class="offline-preview mt-2 d-none" alt="Önizleme" />
+                </div>
+            </div>
+            </details>
+        </div>
+    </div>
+
+    <div class="d-grid">
+        <button type="submit" class="btn btn-warning btn-lg fw-bold">
+            <i class="bi bi-box-arrow-in-down"></i> Offline Paketi Oluştur
+        </button>
+    </div>
+}
+
+@section styles {
+    <style>
+        .offline-preview {
+            width: 100%;
+            max-height: 150px;
+            object-fit: contain;
+            background: #111;
+            border: 1px solid #dee2e6;
+            border-radius: 6px;
+        }
+
+        .auto-preview-thumb {
+            width: 100%;
+            height: 110px;
+            object-fit: contain;
+            background: #111;
+            border: 1px solid #dee2e6;
+            border-radius: 6px 6px 0 0;
+        }
+
+        .auto-assignment-card {
+            width: 230px;
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            background: #fff;
+            overflow: hidden;
+        }
+
+        .auto-assignment-card.ignored {
+            opacity: .55;
+        }
+
+        .auto-file-name {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 100%;
+        }
+    </style>
+}
+
+@section scripts {
+    <script>
+        var roleOptions = [
+            { value: 'visible_front', label: 'Ön yüz VIS' },
+            { value: 'visible_back', label: 'Arka yüz / MRZ / Barkod' },
+            { value: 'uv_front', label: 'UV ön yüz' },
+            { value: 'ir', label: 'IR görsel' },
+            { value: 'watermark', label: 'Filigran' },
+            { value: 'microprint', label: 'Mikrobaskı' },
+            { value: 'detail_data_area', label: 'Veri alanı yakın detay' },
+            { value: 'detail_portrait', label: 'Portre / arka plan detay' },
+            { value: 'ignore', label: 'Kullanma' }
+        ];
+
+        var autoInput = document.querySelector('input[name="AutoImages"]');
+        var autoPreview = document.getElementById('auto-image-preview');
+        var assignmentsInput = document.getElementById('AutoImageAssignmentsJson');
+        var sourceInput = document.getElementById('offline-source');
+        var sourceIdInput = document.getElementById('offline-source-id');
+
+        function refreshSourceId() {
+            if (!sourceInput || !sourceIdInput) return;
+            var source = (sourceInput.value || 'EdisonTD').trim();
+            fetch('@Url.Action("NextOfflinePackageSourceId", "ReferenceDocument")?source=' + encodeURIComponent(source), {
+                credentials: 'same-origin'
+            })
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    if (data && data.nextId) sourceIdInput.value = data.nextId;
+                });
+        }
+
+        if (sourceInput) {
+            sourceInput.addEventListener('change', refreshSourceId);
+            sourceInput.addEventListener('blur', refreshSourceId);
+        }
+
+        function updateAssignmentsJson() {
+            var rows = [];
+            document.querySelectorAll('.auto-assignment-card').forEach(function (card) {
+                var select = card.querySelector('select');
+                rows.push({
+                    name: card.getAttribute('data-name'),
+                    size: Number(card.getAttribute('data-size') || 0),
+                    role: select ? select.value : 'auto'
+                });
+                card.classList.toggle('ignored', select && select.value === 'ignore');
+            });
+            if (assignmentsInput) assignmentsInput.value = JSON.stringify(rows);
+        }
+
+        function estimateRole(file, img, metrics) {
+            var name = (file.name || '').toLowerCase();
+            if (file.size < 30000) return 'ignore';
+            if (metrics.brightness < 115 && metrics.greenDominance > 18) return 'uv_front';
+            if (img.naturalHeight > img.naturalWidth * 1.15) return 'detail_portrait';
+            if (name.indexOf('back') >= 0 || name.indexOf('mrz') >= 0 || name.indexOf('barcode') >= 0 || name.indexOf('code') >= 0) return 'visible_back';
+            if (img.naturalWidth > img.naturalHeight * 1.2) return 'visible_front';
+            return 'detail_data_area';
+        }
+
+        function getMetrics(img) {
+            var canvas = document.createElement('canvas');
+            canvas.width = 80;
+            canvas.height = 80;
+            var ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, 80, 80);
+            var data = ctx.getImageData(0, 0, 80, 80).data;
+            var bright = 0, green = 0, count = 0;
+            for (var i = 0; i < data.length; i += 16) {
+                var r = data[i], g = data[i + 1], b = data[i + 2];
+                bright += r * .299 + g * .587 + b * .114;
+                green += g - ((r + b) / 2);
+                count++;
+            }
+            return {
+                brightness: count ? bright / count : 0,
+                greenDominance: count ? green / count : 0
+            };
+        }
+
+        function makeRoleSelect(selected) {
+            var select = document.createElement('select');
+            select.className = 'form-select form-select-sm mt-2';
+            roleOptions.forEach(function (opt) {
+                var o = document.createElement('option');
+                o.value = opt.value;
+                o.textContent = opt.label;
+                if (opt.value === selected) o.selected = true;
+                select.appendChild(o);
+            });
+            select.addEventListener('change', updateAssignmentsJson);
+            return select;
+        }
+
+        if (autoInput && autoPreview) {
+            autoInput.addEventListener('change', function () {
+                autoPreview.innerHTML = '';
+                Array.prototype.slice.call(autoInput.files || []).forEach(function (file) {
+                    if (!file.type || file.type.indexOf('image/') !== 0) return;
+                    var card = document.createElement('div');
+                    card.className = 'auto-assignment-card';
+                    card.setAttribute('data-name', file.name);
+                    card.setAttribute('data-size', file.size);
+                    var img = document.createElement('img');
+                    img.className = 'auto-preview-thumb d-block';
+                    var body = document.createElement('div');
+                    body.className = 'p-2';
+                    var cap = document.createElement('div');
+                    cap.className = 'auto-file-name text-muted small';
+                    cap.title = file.name;
+                    cap.textContent = file.name;
+                    var hint = document.createElement('div');
+                    hint.className = 'small fw-semibold text-primary mt-1';
+                    hint.textContent = 'Sistem önerisi hazırlanıyor...';
+                    body.appendChild(cap);
+                    body.appendChild(hint);
+                    card.appendChild(img);
+                    card.appendChild(body);
+                    autoPreview.appendChild(card);
+
+                    var reader = new FileReader();
+                    reader.onload = function (e) {
+                        img.onload = function () {
+                            var role = estimateRole(file, img, getMetrics(img));
+                            hint.textContent = 'Sistem önerisi';
+                            body.appendChild(makeRoleSelect(role));
+                            updateAssignmentsJson();
+                        };
+                        img.src = e.target.result;
+                    };
+                    reader.readAsDataURL(file);
+                });
+                updateAssignmentsJson();
+            });
+        }
+
+        document.querySelectorAll('.offline-img-input').forEach(function (input) {
+            if (input.name === 'AutoImages') return;
+            input.addEventListener('change', function () {
+                var preview = input.parentElement.querySelector('.offline-preview');
+                if (!preview) return;
+                var file = input.files && input.files[0];
+                if (!file || !file.type || file.type.indexOf('image/') !== 0) {
+                    preview.classList.add('d-none');
+                    preview.src = '';
+                    return;
+                }
+                var reader = new FileReader();
+                reader.onload = function (e) {
+                    preview.src = e.target.result;
+                    preview.classList.remove('d-none');
+                };
+                reader.readAsDataURL(file);
+            });
+        });
+    </script>
+}

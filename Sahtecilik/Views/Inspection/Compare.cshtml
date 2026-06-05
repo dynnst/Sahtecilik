@@ -1,0 +1,1037 @@
+﻿@model Sahtecilik.ViewModels.ComparisonViewModel
+@using Sahtecilik.Models
+@using Sahtecilik.Services
+@using System.Collections.Generic
+@using System.Linq
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewBag.Title = "Belge Karşılaştırma ve Analiz";
+    Func<string, string> imageUrl = p => string.IsNullOrWhiteSpace(p)
+        ? string.Empty
+        : Url.Action("Image", "Inspection", new { path = p });
+    bool isReadOnly = Model.Inspection.Decision.HasValue;
+    var regionList = Model.Regions != null ? Model.Regions.ToList() : new List<DocumentRegion>();
+    var report = Model.AnalysisReport;
+    var forensic = Model.ForensicReport;
+    string topBadge = null, topIcon = null, topVerdict = null;
+    if (report != null)
+    {
+        topBadge = forensic != null ? forensic.CombinedBadge : report.OverallBadge;
+        topIcon = forensic != null
+            ? (forensic.CombinedOverallScore >= 80 ? "bi-shield-check" : forensic.CombinedOverallScore >= 55 ? "bi-shield-exclamation" : "bi-shield-x")
+            : report.OverallIcon;
+        topVerdict = forensic != null ? forensic.CombinedVerdict : report.OverallVerdict;
+    }
+    var forensicBundles = forensic != null
+        ? forensic.ForensicByChannel.Where(c => c.Available && c.Techniques.Any()).ToList()
+        : null;
+}
+
+@section styles {
+    <link href="~/Content/compare.css" rel="stylesheet" />
+    <style>
+        .security-term-toolbar {
+            display: grid;
+            grid-template-columns: minmax(220px, 1fr) minmax(180px, 260px);
+            gap: 8px;
+        }
+
+        .security-term-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+            gap: 6px;
+            max-height: 260px;
+            overflow-y: auto;
+            padding: 8px;
+            border: 1px solid #dee2e6;
+            border-radius: 6px;
+            background: #fff;
+        }
+
+        .security-term-btn {
+            min-height: 34px;
+            text-align: left;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-size: 12px;
+        }
+
+        .security-term-btn.is-hidden {
+            display: none;
+        }
+
+        .security-analysis-cta {
+            border: 2px solid #facc15;
+            background: linear-gradient(90deg, #111827, #78350f);
+            color: #fff;
+            box-shadow: 0 0 0 rgba(250, 204, 21, .55);
+            animation: securityCtaPulse 1.35s infinite;
+        }
+
+        .security-analysis-cta .btn {
+            font-weight: 800;
+            letter-spacing: .2px;
+        }
+
+        @@keyframes securityCtaPulse {
+            0% { box-shadow: 0 0 0 0 rgba(250, 204, 21, .65); }
+            70% { box-shadow: 0 0 0 12px rgba(250, 204, 21, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0); }
+        }
+
+        .zoom-modal-stage {
+            height: 82vh;
+            overflow: hidden;
+            background: #05070c;
+            cursor: grab;
+            user-select: none;
+            touch-action: none;
+        }
+
+        .zoom-modal-stage.is-dragging {
+            cursor: grabbing;
+        }
+
+        .zoom-modal-stage img {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+            transform-origin: center center;
+            transition: transform .08s ease-out;
+            will-change: transform;
+        }
+
+        @@media (max-width: 768px) {
+            .security-term-toolbar {
+                grid-template-columns: 1fr;
+            }
+
+            .security-term-grid {
+                grid-template-columns: 1fr;
+                max-height: 320px;
+            }
+        }
+    </style>
+}
+
+<!-- Data attributes for JavaScript -->
+<div class="d-none"
+     data-inspection-id="@Model.Inspection.Id"
+     data-reanalyze-url="@Url.Action("ReanalyzeRegion", "Inspection")"
+     data-term-analyze-url="@Url.Action("AnalyzeSecurityTerm", "Inspection")">
+</div>
+
+<!-- Başlık -->
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <h4 class="mb-0"><i class="bi bi-layout-split"></i> Belge Karşılaştırma & Analiz</h4>
+    <div>
+        <span class="badge bg-secondary me-1">İnceleme #@Model.Inspection.Id</span>
+        <span class="badge bg-info me-1">@Model.ReferenceDocument.DocumentType — @Model.ReferenceDocument.Country</span>
+        @if (!string.IsNullOrEmpty(Model.Inspection.ImageSource) && Model.Inspection.ImageSource != "upload")
+        {
+            <span class="badge bg-dark me-1"><i class="bi bi-cpu"></i> @Model.Inspection.ImageSource</span>
+        }
+        @Html.ActionLink("↩ Geçmiş", "History", null, new { @class = "btn btn-sm btn-outline-secondary" })
+        <a href="@Url.Action("ForensicWorkstation","Inspection")?id=@Model.Inspection.Id" class="btn btn-sm btn-warning ms-1">
+            <i class="bi bi-cpu"></i> Forensic Workstation
+        </a>
+        <a href="@Url.Action("SecurityTermAnalysis","Inspection", new { id = Model.Inspection.Id })" class="btn btn-sm btn-outline-dark ms-1">
+            <i class="bi bi-shield-lock"></i> Tekil Terim Analizi
+        </a>
+    </div>
+</div>
+
+<div class="alert security-analysis-cta d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3">
+    <div>
+        <div class="fw-bold fs-5"><i class="bi bi-lightning-charge-fill text-warning me-2"></i>İnce güvenlik terimi analizi için özel sayfayı kullanın</div>
+        <div class="small text-white-50">Belge Güvenliği Terimleri sayfasında tek tek özellik seçip sadece o özelliği görüntü üzerinden analiz edebilirsiniz.</div>
+    </div>
+    <a href="@Url.Action("SecurityTermAnalysis","Inspection", new { id = Model.Inspection.Id })" class="btn btn-warning btn-lg">
+        <i class="bi bi-shield-lock"></i> İnce analiz için buraya tıkla
+    </a>
+</div>
+
+@if (forensic != null && forensic.Geometry != null)
+{
+    if (!forensic.Geometry.IsValid)
+    {
+        <div class="alert alert-danger shadow-sm mb-3">
+            <h6 class="alert-heading mb-2"><i class="bi bi-exclamation-octagon"></i> Analiz yapılamadı</h6>
+            <ul class="mb-0 small ps-3">
+                @foreach (var err in forensic.Geometry.Errors)
+                {
+                    <li>@err</li>
+                }
+            </ul>
+        </div>
+    }
+    else if (forensic.Geometry.AutoAligned)
+    {
+        <div class="alert alert-info shadow-sm mb-3">
+            <h6 class="alert-heading mb-2"><i class="bi bi-aspect-ratio"></i> Otomatik boyut hizalama</h6>
+            <p class="mb-2 small">@forensic.Geometry.Summary</p>
+            @if (forensic.Geometry.Warnings.Any())
+            {
+                <ul class="mb-0 small ps-3">
+                    @foreach (var w in forensic.Geometry.Warnings)
+                    {
+                        <li>@w</li>
+                    }
+                </ul>
+            }
+        </div>
+    }
+}
+
+@if (isReadOnly)
+{
+    var bc = Model.Inspection.Decision == InspectionDecision.Approved ? "success"
+           : Model.Inspection.Decision == InspectionDecision.Suspicious ? "danger" : "warning";
+    <div class="alert alert-secondary py-2 mb-3">
+        <div class="d-flex align-items-center flex-wrap gap-2 small">
+            <div>
+                <i class="bi bi-person-badge text-info me-1"></i>
+                <strong>Operatör:</strong>
+                <span class="fw-semibold ms-1">@(!string.IsNullOrEmpty(Model.Inspection.OperatorName) ? Model.Inspection.OperatorName : "Sistem Operatörü")</span>
+            </div>
+            <span class="text-muted d-none d-sm-inline">|</span>
+            <div>
+                <strong>Karar:</strong>
+                <span class="badge bg-@bc ms-1">
+                    @(Model.Inspection.Decision == InspectionDecision.Approved ? "Uygun"
+                      : Model.Inspection.Decision == InspectionDecision.Suspicious ? "Şüpheli" : "Manuel İnceleme")
+                </span>
+            </div>
+            @if (!string.IsNullOrEmpty(Model.Inspection.OperatorNote))
+            {
+                <span class="text-muted d-none d-sm-inline">|</span>
+                <span class="text-muted fst-italic">"@Model.Inspection.OperatorNote"</span>
+            }
+            <span class="text-muted d-none d-sm-inline">|</span>
+            <small class="text-muted"><i class="bi bi-clock me-1"></i>@Model.Inspection.InspectedAt.ToString("dd.MM.yyyy HH:mm")</small>
+        </div>
+    </div>
+}
+
+@if (forensic != null && forensic.ForensicByChannel.Any(c => c.Available && c.Techniques.Any()))
+{
+    <div class="card shadow-sm mb-3 border-info">
+        <div class="card-header bg-info text-dark d-flex align-items-center gap-2">
+            <i class="bi bi-microscope"></i>
+            <span>Çoklu adli teknik analiz — bütün belge (VIS / UV / IR)</span>
+        </div>
+        <div class="card-body p-2">
+            <p class="small text-muted mb-2">
+                Aşağıdaki teknikler referans ve incelenen görüntü çifti üzerinde otomatik çalıştırılmıştır: renk dağılımı, yapısal benzerlik (SSIM), kenar tutarlılığı, doku/gürültü, blok artefaktı, yüksek frekans, baskı deseni, yönsel analiz; UV ve IR için ek floresan / emilim vekilleri.
+                Bölge seçerek yaptığınız yeniden analizde aynı teknik seti ilgili kırpıntılar üzerinde tekrarlanır.
+            </p>
+            <div class="accordion accordion-flush" id="forensicAccordion">
+                @if (forensicBundles != null)
+                {
+                    foreach (var tpl in forensicBundles.Select((b, ix) => Tuple.Create(b, ix + 1)))
+                    {
+                        var bundle = tpl.Item1;
+                        var fi = tpl.Item2;
+                        var chLabel = bundle.Channel == ImageChannel.UV ? "UV" : bundle.Channel == ImageChannel.IR ? "IR" : "VIS";
+                        var chCls = bundle.Channel == ImageChannel.UV ? "warning" : bundle.Channel == ImageChannel.IR ? "danger" : "primary";
+                        var avg = bundle.ChannelForensicScore;
+                        var headBadge = avg >= 80 ? "success" : avg >= 55 ? "warning text-dark" : "danger";
+                    <div class="accordion-item">
+                        <h2 class="accordion-header" id="fh@(fi)">
+                            <button class="accordion-button collapsed py-2" type="button" data-bs-toggle="collapse" data-bs-target="#fc@(fi)">
+                                <span class="badge bg-@chCls me-2">@chLabel</span>
+                                <span class="me-2">@bundle.Techniques.Count teknik</span>
+                                <span class="badge bg-@headBadge">Ort. @avg.ToString("F1")%</span>
+                            </button>
+                        </h2>
+                        <div id="fc@(fi)" class="accordion-collapse collapse" data-bs-parent="#forensicAccordion">
+                            <div class="accordion-body p-2">
+                                <div class="table-responsive">
+                                    <table class="table table-sm table-bordered mb-0 align-middle">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th>Teknik</th>
+                                                <th style="width:90px;">Skor</th>
+                                                <th>Bulgular</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var t in bundle.Techniques)
+                                            {
+                                                <tr>
+                                                    <td>
+                                                        <div class="fw-semibold small">@t.Title</div>
+                                                        <div class="text-muted" style="font-size:11px;">@t.Description</div>
+                                                    </td>
+                                                    <td><span class="badge bg-@t.BadgeClass @(t.BadgeClass == "warning" ? "text-dark" : "")">@t.ScorePercent.ToString("F1")%</span></td>
+                                                    <td class="small">
+                                                        <ul class="mb-0 ps-3">
+                                                            @foreach (var f in t.Findings ?? Enumerable.Empty<string>())
+                                                            {
+                                                                <li>@f</li>
+                                                            }
+                                                        </ul>
+                                                    </td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@if (forensic != null && forensic.PriorityTechniques.Any())
+{
+    <div class="card shadow-sm mb-3 border-primary">
+        <div class="card-header bg-primary text-white d-flex align-items-center justify-content-between flex-wrap gap-2">
+            <span><i class="bi bi-shield-lock"></i> Öncelikli güvenlik teknikleri (Faz-1)</span>
+            <span class="badge bg-light text-dark">Filigran · Hologram · OVI · İplik · Mikrobaskı</span>
+        </div>
+        <div class="card-body p-2">
+            <p class="small text-muted mb-2">
+                Farklı tarama boyutları otomatik hizalanır. Açıklamalar offline sözlükten gelir (Regula terminolojisiyle hizalı).
+            </p>
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered mb-0 align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Teknik</th>
+                            <th style="width:90px;">Skor</th>
+                            <th>Bulgular</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var t in forensic.PriorityTechniques)
+                        {
+                            <tr>
+                                <td>
+                                    <div class="fw-semibold small">@t.Title</div>
+                                    <div class="text-muted" style="font-size:11px;">@t.Description</div>
+                                </td>
+                                <td><span class="badge bg-@t.BadgeClass @(t.BadgeClass == "warning" ? "text-dark" : "")">@t.ScorePercent.ToString("F1")%</span></td>
+                                <td class="small">
+                                    <ul class="mb-0 ps-3">
+                                        @foreach (var f in t.Findings ?? Enumerable.Empty<string>())
+                                        {
+                                            <li>@f</li>
+                                        }
+                                    </ul>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+}
+
+@if (forensic != null && forensic.SemanticTechniques.Any())
+{
+    <div class="card shadow-sm mb-3 border-secondary">
+        <div class="card-header bg-secondary text-white d-flex align-items-center justify-content-between flex-wrap gap-2">
+            <span><i class="bi bi-diagram-3"></i> Belge anlamı: portre, laminasyon, arka plan, metin, UV/IR alan</span>
+            <a href="#" onclick="alert('İnternetsiz ortam çalıştığı için Regula belge sözlüğüne ulaşılamıyor.'); return false;" class="btn btn-sm btn-outline-light">Regula belge sözlüğü</a>
+        </div>
+        <div class="card-body p-2">
+            <p class="small text-muted mb-2">
+                Bu satırlar operatör kontrol listeleriyle hizalanır: foto kenarı parlama, laminat bandı, yüz çevresi doku, UV’de portre–alan ayrımı, IR kontrast, lif/arka plan sürekliliği, aynı satırda karakter yoğunluğu, UV düzensizliği, IR lokal tonal fark.
+                Terimler (guilloche, UV fluorescent ink, laminate vb.) için sözlüğe bakın.
+            </p>
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered mb-0 align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Teknik</th>
+                            <th style="width:90px;">Skor</th>
+                            <th>Bulgular</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var t in forensic.SemanticTechniques)
+                        {
+                            <tr>
+                                <td>
+                                    <div class="fw-semibold small">@t.Title</div>
+                                    <div class="text-muted" style="font-size:11px;">@t.Description</div>
+                                </td>
+                                <td><span class="badge bg-@t.BadgeClass @(t.BadgeClass == "warning" ? "text-dark" : "")">@t.ScorePercent.ToString("F1")%</span></td>
+                                <td class="small">
+                                    <ul class="mb-0 ps-3">
+                                        @foreach (var f in t.Findings ?? Enumerable.Empty<string>())
+                                        {
+                                            <li>@f</li>
+                                        }
+                                    </ul>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- ??????????????????????????????????????????????????????????
+     GÖRSEL VE GÜVENLİK ANALİZİ DETAYLI RAPOR
+?????????????????????????????????????????????????????????? -->
+@if (report != null && report.Results.Count > 0)
+{
+    <div class="card shadow-sm mb-3">
+        <div class="card-header bg-dark text-white d-flex align-items-center gap-2">
+            <i class="bi bi-clipboard-data"></i>
+            <span>Detaylı Güvenlik Analizi Raporu</span>
+        </div>
+        <div class="card-body p-2">
+            <div class="row g-2">
+                @foreach (var r in report.Results)
+                {
+                    string channelBadge = r.RequiredChannel == ImageChannel.UV ? "warning text-dark"
+                                          : r.RequiredChannel == ImageChannel.IR ? "danger" : "info";
+                    string channelLabel = r.RequiredChannel == ImageChannel.UV ? "UV"
+                                          : r.RequiredChannel == ImageChannel.IR ? "IR" : "VIS";
+                    string headerExtra = r.BadgeClass == "warning" ? "text-dark" : "text-white";
+                    string scoreDisplay = r.ChannelAvailable ? "%" + r.SimilarityPercent.ToString("F1") : "—";
+                    <div class="col-md-6 col-lg-4">
+                        <div class="card h-100 border-@r.BadgeClass">
+                            <div class="card-header py-1 d-flex justify-content-between align-items-center bg-@r.BadgeClass @headerExtra">
+                                <span class="fw-semibold small">
+                                    <span class="badge bg-@channelBadge me-1">@channelLabel</span>
+                                    @r.TypeLabel
+                                </span>
+                                <span class="fw-bold small">@scoreDisplay</span>
+                            </div>
+                            <div class="card-body p-2">
+                                <div class="text-muted small mb-1">@r.TypeDescription</div>
+                                @if (r.ChannelAvailable)
+                                {
+                                    <div class="progress mb-2" style="height:8px;">
+                                        <div class="progress-bar bg-@r.BadgeClass"
+                                             style="width:@r.SimilarityPercent%"></div>
+                                    </div>
+                                    <span class="badge bg-@r.BadgeClass @(r.BadgeClass == "warning" ? "text-dark" : "")">@r.StatusLabel</span>
+                                    <ul class="list-unstyled mt-2 mb-0">
+                                        @foreach (var finding in r.Findings ?? Enumerable.Empty<string>())
+                                        {
+                                            string icon = r.BadgeClass == "success"
+                                                ? "bi-check-circle text-success"
+                                                : r.BadgeClass == "warning"
+                                                    ? "bi-exclamation-circle text-warning"
+                                                    : "bi-x-circle text-danger";
+                                            <li class="small text-muted"><i class="bi @icon"></i> @finding</li>
+                                        }
+                                    </ul>
+                                }
+                                else
+                                {
+                                    string missingCh = r.RequiredChannel == ImageChannel.UV ? "UV" : "IR";
+                                    <div class="text-muted small">
+                                        <i class="bi bi-image"></i>
+                                        @missingCh görsel yüklenmedi — bu analiz için @missingCh çekim gerekli.
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+<div class="card shadow-sm mb-3 border-warning">
+    <div class="card-header bg-warning text-dark d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <span><i class="bi bi-shield-lock"></i> Belge Güvenliği Terimleri - Tekil Görsel Analiz</span>
+        <span class="badge bg-dark">Sadece seçilen terim analiz edilir</span>
+    </div>
+    <div class="card-body">
+        <div class="small text-muted mb-3">
+            Bu panel internetsiz kullanım için yerel sözlükten beslenir. Her buton yalnızca yüklenmiş görseller üzerinden çalışır; fiziksel temas, çip okuma veya harici cihaz sonucu varsayılmaz.
+        </div>
+        <div class="security-term-toolbar mb-2">
+            <div class="input-group input-group-sm">
+                <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+                <input type="search" id="security-term-search" class="form-control" placeholder="Terim ara..." autocomplete="off" />
+            </div>
+            <select id="security-term-category" class="form-select form-select-sm">
+                <option value="">Tüm kategoriler</option>
+                @foreach (var category in DocumentSecurityGlossary.AllTerms.Select(t => t.CategoryTr).Distinct().OrderBy(c => c))
+                {
+                    <option value="@category">@category</option>
+                }
+            </select>
+        </div>
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <small class="text-muted"><span id="security-term-count">@DocumentSecurityGlossary.AllTerms.Count</span> terim gösteriliyor</small>
+            <small class="text-muted">Tam ad için butonun üzerinde bekleyin</small>
+        </div>
+        <div class="security-term-grid mb-3" id="security-term-buttons">
+            @foreach (var term in DocumentSecurityGlossary.AllTerms)
+            {
+                var layerText = term.RequiredLayers != null ? string.Join(",", term.RequiredLayers) : "vis";
+                <button type="button"
+                        class="btn btn-sm btn-outline-dark security-term-btn"
+                        data-term-id="@term.TechniqueId"
+                        data-layers="@layerText"
+                        data-category="@term.CategoryTr"
+                        title="@term.TitleTr">
+                    @term.TitleTr
+                </button>
+            }
+        </div>
+        <div id="security-term-result" class="border rounded p-3 bg-light small">
+            <span class="text-muted"><i class="bi bi-cursor"></i> Analiz için bir güvenlik terimi seçin.</span>
+        </div>
+    </div>
+</div>
+
+<!-- ??????????????????????????????????????????????????????????
+     GÖRSEL KARŞILAŞTIRMA PANELİ (ZOOM DESTEKLİ)
+?????????????????????????????????????????????????????????? -->
+<div class="card shadow-sm mb-3">
+    <div class="card-header bg-secondary text-white d-flex justify-content-between align-items-center py-1">
+        <span><i class="bi bi-layout-split"></i> Görsel Karşılaştırma</span>
+
+        <div class="btn-group btn-group-sm" role="group" id="channel-tabs">
+            <button type="button" class="btn btn-light" data-channel="vis">VIS</button>
+            <button type="button" class="btn btn-outline-light" data-channel="uv">UV</button>
+            <button type="button" class="btn btn-outline-light" data-channel="ir">IR</button>
+            <button type="button" class="btn btn-outline-light" data-channel="watermark">FİLİGRAN</button>
+            <button type="button" class="btn btn-outline-light" data-channel="micro">MİKROBASKI</button>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            <label class="text-white small mb-0">Zoom:</label>
+            <input type="range" id="zoom-slider" min="1" max="5" step="0.1" value="1"
+                   class="form-range" style="width:120px;" />
+            <span id="zoom-val" class="text-white small">1×</span>
+            <button class="btn btn-sm btn-outline-light" id="btn-reset-zoom">Sıfırla</button>
+            <button class="btn btn-sm btn-outline-light" id="btn-forensic-overlay" title="Adli analiz bulgularını görsel üzerinde göster">
+                <i class="bi bi-layers"></i> Analiz Katmanı
+            </button>
+        </div>
+    </div>
+    <div class="card-body p-0">
+        <div class="row g-0">
+            <div class="col-md-6 border-end">
+                <div class="bg-success text-white text-center py-1 small">
+                    <i class="bi bi-check-circle"></i> Referans Belge (<span class="lblTitle">VIS</span>)
+                </div>
+
+                <div class="overflow-hidden" style="max-height:480px;" id="ref-container">
+                    <div id="ref-zoom-wrapper" style="transform-origin:50% 50%; transition: transform-origin 0.1s ease-out;">
+                        <div class="position-relative">
+
+                            <img id="refImage"
+                                 src="@imageUrl(Model.ReferenceVisibleImageUrl)"
+                                 data-vis="@imageUrl(Model.ReferenceVisibleImageUrl)"
+                                 data-uv="@imageUrl(Model.ReferenceUvImageUrl)"
+                                 data-ir="@imageUrl(Model.ReferenceIrImageUrl)"
+                                 data-watermark="@imageUrl(Model.ReferenceWatermarkImageUrl)"
+                                 data-micro="@imageUrl(Model.ReferenceMicroPrintImageUrl)"
+                                 data-image-popup="Referans Belge"
+                                 class="d-block w-100"
+                                 alt="Referans"
+                                 style="max-height:480px;object-fit:contain;background:#111;transition: opacity 0.2s;cursor:pointer;" />
+
+                            <svg id="refOverlay"
+                                 class="position-absolute top-0 start-0 w-100 h-100"
+                                 style="pointer-events:none;">
+                            </svg>
+
+                            <svg id="refForensicOverlay"
+                                 class="position-absolute top-0 start-0 w-100 h-100"
+                                 style="pointer-events:none;">
+                            </svg>
+
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-6">
+                <div class="bg-primary text-white text-center py-1 small">
+                    <i class="bi bi-question-circle"></i> İncelenen Belge (<span class="lblTitle">VIS</span>)
+                </div>
+
+                <div class="overflow-hidden" style="max-height:480px;" id="sub-container">
+                    <div id="sub-zoom-wrapper" style="transform-origin:50% 50%; transition: transform-origin 0.1s ease-out;">
+                        <div class="position-relative">
+
+                            <img id="submittedImage"
+                                 src="@imageUrl(Model.SubmittedImageUrl)"
+                                 data-vis="@imageUrl(Model.SubmittedImageUrl)"
+                                 data-uv="@imageUrl(Model.SubmittedUvImageUrl)"
+                                 data-ir="@imageUrl(Model.SubmittedIrImageUrl)"
+                                 data-watermark="@imageUrl(Model.SubmittedWatermarkImageUrl)"
+                                 data-micro="@imageUrl(Model.SubmittedMicroPrintImageUrl)"
+                                 data-image-popup="İncelenen Belge"
+                                 class="d-block w-100"
+                                 alt="İncelenen"
+                                 style="max-height:480px;object-fit:contain;background:#111;transition: opacity 0.2s;cursor:pointer;" />
+
+                            <svg id="submittedOverlay"
+                                 class="position-absolute top-0 start-0 w-100 h-100"
+                                 style="pointer-events:none;">
+                            </svg>
+
+                            <svg id="submittedForensicOverlay"
+                                 class="position-absolute top-0 start-0 w-100 h-100"
+                                 style="pointer-events:none;">
+                            </svg>
+
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ??????????????????????????????????????????????????????????
+     BÖLGE BAZLI CROP KARŞILAŞTIRMA
+?????????????????????????????????????????????????????????? -->
+@if (regionList.Any())
+{
+    <div class="card shadow-sm mb-3">
+        <div class="card-header bg-dark text-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span><i class="bi bi-crop"></i> Bölge Bazlı Karşılaştırma</span>
+            <small class="text-white-50">Otomatik ön analiz + isteğe bağlı manuel seçim (aktif kanal: <span id="region-channel-hint">VIS</span>)</small>
+        </div>
+        <div class="card-body">
+            <p class="small text-muted mb-3">
+                Referans bölgeleri sayfa açıldığında orantılı eşleme ile analiz edilir. Farklı konumda olduğunu düşünüyorsanız
+                <strong>«Bölgeyi İncelenen Görselde Seç»</strong> ile aktif kanalda (VIS/UV/IR/Filigran/Mikrobaskı) yeniden işaretleyin.
+            </p>
+            <div class="row g-3">
+                @foreach (var region in regionList)
+                {
+                    var regionLabel = !string.IsNullOrWhiteSpace(region.CustomRegionName) ? region.CustomRegionName
+                                    : region.RegionType == RegionType.Photo ? "Fotoğraf"
+                                    : region.RegionType == RegionType.PassportNumber ? "Pasaport No"
+                                    : region.RegionType == RegionType.BirthDate ? "Doğum Tarihi"
+                                    : region.RegionType == RegionType.ExpiryDate ? "Son Kullanma"
+                                    : region.RegionType == RegionType.SewingThread ? "Dikiş İpliği"
+                                    : region.RegionType == RegionType.MrzLine ? "MRZ"
+                                    : region.RegionType == RegionType.FullPage ? "Tüm Sayfa"
+                                    : region.RegionType.ToString();
+                    var badgeCls = region.RegionType == RegionType.Photo ? "primary"
+                                 : region.RegionType == RegionType.PassportNumber ? "success"
+                                 : region.RegionType == RegionType.BirthDate ? "warning"
+                                 : region.RegionType == RegionType.ExpiryDate ? "danger"
+                                 : region.RegionType == RegionType.SewingThread ? "info"
+                                 : region.RegionType == RegionType.MrzLine ? "dark"
+                                 : "secondary";
+                    var regionResult = Model.RegionResults != null ? Model.RegionResults.FirstOrDefault(r => r.RegionId == region.Id) : null;
+                    <div class="col-md-6 col-lg-3">
+                        <div class="card border-@badgeCls">
+                            <div class="card-header bg-@badgeCls @(badgeCls == "warning" ? "text-dark" : "text-white") py-1 d-flex justify-content-between">
+                                <small>@regionLabel</small>
+                                @if (regionResult != null)
+                                {
+                                    <small class="badge bg-@(regionResult.BadgeClass) region-similarity-badge" data-region-id="@region.Id">@String.Format("{0:F1}%", regionResult.SimilarityPercent)</small>
+                                }
+                                else
+                                {
+                                    <small class="badge bg-secondary region-similarity-badge" data-region-id="@region.Id">—</small>
+                                }
+                            </div>
+                            <div class="card-body p-2">
+                                <div class="row g-1">
+                                    <div class="col-6">
+                                        <p class="text-center mb-1"><small class="text-muted">Referans</small></p>
+                                        @if (regionResult != null && !string.IsNullOrEmpty(regionResult.RefCropBase64))
+                                        {
+                                            <img src="@regionResult.RefCropBase64" class="w-100 rounded border ref-crop-img" data-region-id="@region.Id" data-image-popup="Referans Bölge" style="object-fit: contain; max-height:100px; background:#111; cursor:pointer;" />
+                                        }
+                                        else
+                                        {
+                                            <canvas class="region-canvas ref-crop-canvas w-100 rounded border" data-region-id="@region.Id"
+                                                    data-src="@imageUrl(Model.ReferenceVisibleImageUrl)"
+                                                    data-x="@region.X" data-y="@region.Y"
+                                                    data-w="@region.Width" data-h="@region.Height"
+                                                    style="image-rendering:pixelated;"></canvas>
+                                        }
+                                    </div>
+                                    <div class="col-6">
+                                        <p class="text-center mb-1"><small class="text-muted">İncelenen</small></p>
+                                        @if (regionResult != null && !string.IsNullOrEmpty(regionResult.SubCropBase64))
+                                        {
+                                            <img id="sub-crop-img-@region.Id" src="@regionResult.SubCropBase64" class="w-100 rounded border" data-image-popup="İncelenen Bölge" style="object-fit: contain; max-height:100px; background:#111; cursor:pointer;" />
+                                            <div class="text-center"><small class="text-muted" style="font-size:10px;">Orantılı eşleme (ön analiz)</small></div>
+                                        }
+                                        else
+                                        {
+                                            <div id="sub-crop-placeholder-@region.Id" class="w-100 rounded border d-flex align-items-center justify-content-center text-muted" style="min-height:80px;background:#1a1a1a;font-size:11px;text-align:center;padding:4px;">
+                                                <span><i class="bi bi-cursor"></i><br />Aşağıdaki butona<br />tıklayın ve seçin</span>
+                                            </div>
+                                        }
+                                        <canvas id="sub-crop-canvas-@region.Id" class="region-canvas w-100 rounded border" data-region-id="@region.Id" style="display:none;"></canvas>
+                                    </div>
+                                </div>
+                                @if (!isReadOnly)
+                                {
+                                    <div class="mt-2 d-flex justify-content-between align-items-center">
+                                        <button type="button" class="btn btn-sm btn-outline-primary select-region" data-region-id="@region.Id">Bölgeyi İncelenen Görselde Seç</button>
+                                        <small class="text-muted mapped-indicator" data-region-id="@region.Id" style="display:none;">Seçildi</small>
+                                    </div>
+                                }
+                                @if (regionResult != null)
+                                {
+                                    <div id="region-progress-@region.Id" class="progress mt-1" style="height:5px;">
+                                        <div class="progress-bar bg-@(regionResult.BadgeClass)"
+                                             style="width:@(regionResult.SimilarityPercent)%"></div>
+                                    </div>
+                                    <ul class="list-unstyled mt-2 mb-0">
+                                        @foreach (var finding in regionResult.Findings ?? Enumerable.Empty<string>())
+                                        {
+                                            string fIcon = regionResult.BadgeClass == "success"
+                                                ? "bi-check-circle text-success"
+                                                : regionResult.BadgeClass == "warning"
+                                                    ? "bi-exclamation-circle text-warning"
+                                                    : "bi-x-circle text-danger";
+                                            <li class="small text-muted"><i class="bi @fIcon"></i> @finding</li>
+                                        }
+                                    </ul>
+                                    <div class="region-forensic-panel mt-2 border rounded p-2 bg-light" data-region-id="@region.Id">
+                                        <div class="small mb-0">
+                                            <strong>Ön analiz (VIS)</strong>
+                                            <span class="badge bg-@regionResult.BadgeClass @(regionResult.BadgeClass == "warning" ? "text-dark" : "")">
+                                                @regionResult.SimilarityPercent.ToString("F1")% — @regionResult.StatusLabel
+                                            </span>
+                                        </div>
+                                        <div class="text-muted" style="font-size:10px;">Manuel seçim ile aktif kanalda yeniden analiz edebilirsiniz.</div>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="region-forensic-panel mt-2 border rounded p-2 bg-light" data-region-id="@region.Id" style="display:none;"></div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+<!-- ??????????????????????????????????????????????????????????
+     OPERATÖR KARAR PANELİ
+?????????????????????????????????????????????????????????? -->
+@if (!isReadOnly)
+{
+    <div class="card shadow border-warning">
+        <div class="card-header bg-warning text-dark">
+            <i class="bi bi-person-check"></i> Operatör Kararı
+        </div>
+        <div class="card-body">
+            @using (Html.BeginForm("SaveDecision", "Inspection", FormMethod.Post))
+            {
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@Model.Inspection.Id" />
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold">Karar</label>
+                        <select name="decision" class="form-select" required>
+                            <option value="">-- Seçin --</option>
+                            <option value="0">? Uygun</option>
+                            <option value="1">?? Manual İnceleme</option>
+                            <option value="2">?? Şüpheli</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold">Operatör Adı</label>
+                        <input type="text" name="operatorName" class="form-control" placeholder="Ad Soyad" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Not</label>
+                        <input type="text" name="operatorNote" class="form-control" placeholder="Gözlemler, açıklama..." />
+                    </div>
+                    <div class="col-md-2">
+                        <button type="submit" class="btn btn-warning w-100 fw-bold">
+                            <i class="bi bi-check2-all"></i> Kaydet
+                        </button>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+<script id="regionsData" type="application/json">
+@Html.Raw(Newtonsoft.Json.JsonConvert.SerializeObject(new {
+    refWidth = (int)(ViewBag.RefImageWidth ?? 0),
+    refHeight = (int)(ViewBag.RefImageHeight ?? 0),
+    regions = regionList.Select(r => new {
+        id = r.Id, x = r.X, y = r.Y, w = r.Width, h = r.Height, type = r.RegionType.ToString(), label = string.IsNullOrWhiteSpace(r.CustomRegionName) ? r.RegionType.ToString() : r.CustomRegionName
+    })
+}))
+</script>
+
+<!-- Forensic data for JavaScript -->
+<script type="application/json" data-forensic-data>
+@Html.Raw(forensic != null ? Newtonsoft.Json.JsonConvert.SerializeObject(new {
+    techniques = forensicBundles != null
+        ? (object)forensicBundles.SelectMany(b => b.Techniques.Select(t => new {
+            channel = b.Channel.ToString(), title = t.Title,
+            score = t.ScorePercent, badge = t.BadgeClass
+          })).ToList()
+        : new List<object>(),
+    priority = forensic.PriorityTechniques != null
+        ? (object)forensic.PriorityTechniques.Select(t => new {
+            id = t.TechniqueId, title = t.Title, score = t.ScorePercent, badge = t.BadgeClass
+        }).ToList()
+        : new List<object>(),
+    geometryValid = forensic.GeometryValid,
+    semantic = forensic.SemanticTechniques != null
+        ? (object)forensic.SemanticTechniques.Select(t => new {
+            title = t.Title, score = t.ScorePercent, badge = t.BadgeClass
+        }).ToList()
+        : new List<object>()
+}) : "null")
+</script>
+
+<div class="modal fade" id="imagePreviewModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content bg-dark text-white">
+            <div class="modal-header border-secondary py-2">
+                <h6 class="modal-title" id="imagePreviewTitle">Görsel</h6>
+                <div class="ms-auto me-3 d-flex align-items-center gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-light" id="imageZoomOut" title="Uzaklaştır"><i class="bi bi-zoom-out"></i></button>
+                    <span class="badge bg-secondary" id="imageZoomLabel">100%</span>
+                    <button type="button" class="btn btn-sm btn-outline-light" id="imageZoomIn" title="Yakınlaştır"><i class="bi bi-zoom-in"></i></button>
+                    <button type="button" class="btn btn-sm btn-outline-warning" id="imageZoomReset" title="Sıfırla">Sıfırla</button>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+            </div>
+            <div class="modal-body p-2">
+                <div class="zoom-modal-stage d-flex align-items-center justify-content-center" id="imagePreviewStage">
+                    <img id="imagePreviewLarge" src="" alt="Büyük görsel" />
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@Html.AntiForgeryToken()
+
+@section scripts {
+    <script src="~/Scripts/compare.js"></script>
+    <script src="~/Scripts/compare-forensic.js"></script>
+    <script src="~/Scripts/compare-region-select.js"></script>
+    <script>
+        (function () {
+            'use strict';
+
+            var pageData = document.querySelector('[data-inspection-id]');
+            var tokenInput = document.querySelector('input[name="__RequestVerificationToken"]');
+            var resultBox = document.getElementById('security-term-result');
+            var buttonsWrap = document.getElementById('security-term-buttons');
+            var termSearch = document.getElementById('security-term-search');
+            var termCategory = document.getElementById('security-term-category');
+            var termCount = document.getElementById('security-term-count');
+
+            function esc(s) {
+                return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            }
+
+            function scoreBar(score, badge) {
+                var pct = Math.max(0, Math.min(100, Number(score) || 0));
+                var cls = badge === 'warning' ? 'warning' : badge === 'danger' ? 'danger' : badge === 'success' ? 'success' : 'secondary';
+                return '<div class="progress my-2" style="height:7px"><div class="progress-bar bg-' + cls + '" style="width:' + pct + '%"></div></div>';
+            }
+
+            function setActive(btn) {
+                document.querySelectorAll('.security-term-btn').forEach(function (b) {
+                    b.classList.remove('btn-dark');
+                    b.classList.add('btn-outline-dark');
+                });
+                btn.classList.remove('btn-outline-dark');
+                btn.classList.add('btn-dark');
+            }
+
+            function renderTermResult(data) {
+                if (!data.available) {
+                    resultBox.innerHTML = '<div class="alert alert-secondary mb-0">'
+                        + '<div class="fw-semibold mb-1">' + esc(data.term && data.term.title) + '</div>'
+                        + '<div>' + esc(data.message) + '</div>'
+                        + '<div class="mt-2 text-muted">Gerekli katman: ' + esc((data.term && data.term.requiredLayers || []).join(', ')) + '</div>'
+                        + '</div>';
+                    return;
+                }
+
+                var badge = data.badge || 'secondary';
+                var techRows = (data.techniques || []).map(function (t) {
+                    return '<div class="border rounded p-2 mb-2 bg-white">'
+                        + '<div class="d-flex justify-content-between gap-2 align-items-center">'
+                        + '<div><div class="fw-semibold">' + esc(t.title) + '</div><div class="text-muted" style="font-size:11px">' + esc(t.description) + '</div></div>'
+                        + '<span class="badge bg-' + esc(t.badge) + (t.badge === 'warning' ? ' text-dark' : '') + '">' + (Number(t.score) || 0).toFixed(1) + '%</span>'
+                        + '</div>'
+                        + scoreBar(t.score, t.badge)
+                        + '<ul class="mb-0 ps-3">' + (t.findings || []).map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul>'
+                        + '</div>';
+                }).join('');
+
+                resultBox.innerHTML = '<div class="d-flex flex-wrap justify-content-between gap-2 align-items-start mb-2">'
+                    + '<div><div class="fw-bold">' + esc(data.term.title) + '</div><div class="text-muted">' + esc(data.term.category) + ' · Katman: ' + esc(data.layer).toUpperCase() + '</div></div>'
+                    + '<span class="badge bg-' + esc(badge) + (badge === 'warning' ? ' text-dark' : '') + ' fs-6">' + (Number(data.score) || 0).toFixed(1) + '%</span>'
+                    + '</div>'
+                    + scoreBar(data.score, badge)
+                    + '<p class="mb-2">' + esc(data.term.description) + '</p>'
+                    + '<div class="row g-2 mb-2">'
+                    + '<div class="col-md-6"><div class="border rounded bg-white p-2 h-100"><strong>Beklenen</strong><br />' + esc(data.term.expected) + '</div></div>'
+                    + '<div class="col-md-6"><div class="border rounded bg-white p-2 h-100"><strong>Risk belirtisi</strong><br />' + esc(data.term.risk) + '</div></div>'
+                    + '</div>'
+                    + '<div class="mb-2"><span class="badge bg-secondary">Gerekli görüntü</span> ' + esc(data.term.requiredDevice) + '</div>'
+                    + '<div class="fw-semibold mb-2">Seçilen terime ait görüntü analizi</div>'
+                    + techRows;
+            }
+
+            if (buttonsWrap && pageData && resultBox) {
+                function filterTerms() {
+                    var q = (termSearch && termSearch.value || '').toLocaleLowerCase('tr-TR').trim();
+                    var cat = termCategory && termCategory.value || '';
+                    var visible = 0;
+
+                    document.querySelectorAll('.security-term-btn').forEach(function (btn) {
+                        var text = (btn.textContent || '').toLocaleLowerCase('tr-TR');
+                        var btnCat = btn.getAttribute('data-category') || '';
+                        var ok = (!q || text.indexOf(q) >= 0) && (!cat || btnCat === cat);
+                        btn.classList.toggle('is-hidden', !ok);
+                        if (ok) visible++;
+                    });
+
+                    if (termCount) termCount.textContent = visible;
+                }
+
+                if (termSearch) termSearch.addEventListener('input', filterTerms);
+                if (termCategory) termCategory.addEventListener('change', filterTerms);
+                filterTerms();
+
+                buttonsWrap.addEventListener('click', function (e) {
+                    var btn = e.target.closest('.security-term-btn');
+                    if (!btn) return;
+
+                    setActive(btn);
+                    resultBox.innerHTML = '<div class="text-muted"><span class="spinner-border spinner-border-sm me-2"></span>Seçilen terim analiz ediliyor...</div>';
+
+                    var form = new FormData();
+                    form.append('__RequestVerificationToken', tokenInput ? tokenInput.value : '');
+                    form.append('inspectionId', pageData.getAttribute('data-inspection-id'));
+                    form.append('termId', btn.getAttribute('data-term-id'));
+
+                    fetch(pageData.getAttribute('data-term-analyze-url'), {
+                        method: 'POST',
+                        body: form,
+                        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                    })
+                    .then(function (r) { return r.json(); })
+                    .then(function (d) {
+                        if (!d.success) {
+                            resultBox.innerHTML = '<div class="alert alert-danger mb-0">' + esc(d.error || 'Analiz çalıştırılamadı.') + '</div>';
+                            return;
+                        }
+                        renderTermResult(d);
+                    })
+                    .catch(function (err) {
+                        resultBox.innerHTML = '<div class="alert alert-danger mb-0">' + esc(err.message) + '</div>';
+                    });
+                });
+            }
+
+            var zoomState = { scale: 1, x: 0, y: 0, dragging: false, sx: 0, sy: 0, ox: 0, oy: 0 };
+            var zoomImg = document.getElementById('imagePreviewLarge');
+            var zoomStage = document.getElementById('imagePreviewStage');
+            var zoomLabel = document.getElementById('imageZoomLabel');
+
+            function applyImageZoom() {
+                if (!zoomImg) return;
+                zoomImg.style.transform = 'translate(' + zoomState.x + 'px,' + zoomState.y + 'px) scale(' + zoomState.scale + ')';
+                if (zoomLabel) zoomLabel.textContent = Math.round(zoomState.scale * 100) + '%';
+            }
+
+            function resetImageZoom() {
+                zoomState.scale = 1;
+                zoomState.x = 0;
+                zoomState.y = 0;
+                applyImageZoom();
+            }
+
+            function changeImageZoom(delta) {
+                var next = Math.max(1, Math.min(8, zoomState.scale + delta));
+                if (next === 1) {
+                    zoomState.x = 0;
+                    zoomState.y = 0;
+                }
+                zoomState.scale = next;
+                applyImageZoom();
+            }
+
+            var zoomInBtn = document.getElementById('imageZoomIn');
+            var zoomOutBtn = document.getElementById('imageZoomOut');
+            var zoomResetBtn = document.getElementById('imageZoomReset');
+            if (zoomInBtn) zoomInBtn.addEventListener('click', function () { changeImageZoom(0.25); });
+            if (zoomOutBtn) zoomOutBtn.addEventListener('click', function () { changeImageZoom(-0.25); });
+            if (zoomResetBtn) zoomResetBtn.addEventListener('click', resetImageZoom);
+
+            if (zoomStage) {
+                zoomStage.addEventListener('wheel', function (e) {
+                    e.preventDefault();
+                    changeImageZoom(e.deltaY < 0 ? 0.25 : -0.25);
+                }, { passive: false });
+
+                zoomStage.addEventListener('pointerdown', function (e) {
+                    if (zoomState.scale <= 1) return;
+                    zoomState.dragging = true;
+                    zoomState.sx = e.clientX;
+                    zoomState.sy = e.clientY;
+                    zoomState.ox = zoomState.x;
+                    zoomState.oy = zoomState.y;
+                    zoomStage.classList.add('is-dragging');
+                    zoomStage.setPointerCapture(e.pointerId);
+                });
+
+                zoomStage.addEventListener('pointermove', function (e) {
+                    if (!zoomState.dragging) return;
+                    zoomState.x = zoomState.ox + (e.clientX - zoomState.sx);
+                    zoomState.y = zoomState.oy + (e.clientY - zoomState.sy);
+                    applyImageZoom();
+                });
+
+                zoomStage.addEventListener('pointerup', function (e) {
+                    zoomState.dragging = false;
+                    zoomStage.classList.remove('is-dragging');
+                    try { zoomStage.releasePointerCapture(e.pointerId); } catch (_) { }
+                });
+
+                zoomStage.addEventListener('dblclick', function () {
+                    if (zoomState.scale === 1) changeImageZoom(1);
+                    else resetImageZoom();
+                });
+            }
+
+            document.addEventListener('click', function (e) {
+                var img = e.target.closest('img[data-image-popup]');
+                if (!img || !img.getAttribute('src')) return;
+                var modalEl = document.getElementById('imagePreviewModal');
+                var large = document.getElementById('imagePreviewLarge');
+                var title = document.getElementById('imagePreviewTitle');
+                if (!modalEl || !large || !window.bootstrap) return;
+                large.src = img.getAttribute('src');
+                title.textContent = img.getAttribute('data-image-popup') || img.getAttribute('alt') || 'Görsel';
+                resetImageZoom();
+                window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            });
+        })();
+    </script>
+}

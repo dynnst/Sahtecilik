@@ -1,0 +1,451 @@
+﻿@model Sahtecilik.Models.InspectionCase
+
+@{
+    ViewBag.Title = "Forensic Workstation";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    int? inspId = Model != null ? Model.Id : (int?)null;
+}
+
+@section styles {
+    <link href="~/Content/forensic/forensic-workstation.css?v=20260603-annotation-help" rel="stylesheet" />
+    <link href="~/Content/forensic/analysis-panel.css?v=20260603-annotation-help" rel="stylesheet" />
+    <style>
+        #ws-layout .text-muted,
+        #ws-layout .text-body-secondary {
+            color: var(--ws-muted, #c4cce4) !important;
+        }
+
+        #analysis-panel,
+        #forensic-panel,
+        #roi-panel {
+            color: var(--ws-text-soft, #d7def5);
+        }
+
+        #analysis-panel ul li::before,
+        #roi-panel ul li::before {
+            content: "•" !important;
+        }
+
+        #ws-layout .ws-annotation-help,
+        #ws-layout .ws-annotation-help *,
+        #ws-layout .ws-annotation-help li,
+        #ws-layout .ws-annotation-help div,
+        #ws-layout .ws-annotation-help span,
+        #ws-layout .ws-annotation-help strong {
+            color: #f8fbff !important;
+        }
+
+        #ws-layout .ws-annotation-help {
+            background: #111827 !important;
+            border: 1px solid #60a5fa !important;
+            box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .04);
+        }
+
+        #ws-layout .ws-annotation-help .fw-semibold,
+        #ws-layout .ws-annotation-help strong {
+            color: #bfdbfe !important;
+        }
+
+        #ws-layout .ws-annotation-help li::marker {
+            color: #93c5fd !important;
+        }
+
+        .security-floating-cta {
+            position: fixed;
+            top: 58px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1060;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            max-width: min(920px, calc(100vw - 28px));
+            padding: 12px 16px;
+            border-radius: 8px;
+            border: 2px solid #facc15;
+            background: linear-gradient(90deg, rgba(17, 24, 39, .96), rgba(120, 53, 15, .96));
+            color: #fff;
+            box-shadow: 0 0 0 rgba(250, 204, 21, .65);
+            animation: securityFloatingPulse 1.35s infinite;
+        }
+
+        .security-floating-cta .btn {
+            font-weight: 800;
+            white-space: nowrap;
+        }
+
+        @@keyframes securityFloatingPulse {
+            0% { box-shadow: 0 0 0 0 rgba(250, 204, 21, .68); }
+            70% { box-shadow: 0 0 0 14px rgba(250, 204, 21, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0); }
+        }
+
+        @@media (max-width: 720px) {
+            .security-floating-cta {
+                top: 48px;
+                align-items: stretch;
+                flex-direction: column;
+            }
+        }
+    </style>
+}
+
+@if (inspId.HasValue)
+{
+    <div class="security-floating-cta">
+        <div>
+            <div class="fw-bold"><i class="bi bi-lightning-charge-fill text-warning me-1"></i> İnce güvenlik terimi analizi önerilir</div>
+            <div class="small text-white-50">Tek tek belge güvenlik özelliklerini yalnızca yüklenen görseller üzerinden analiz etmek için özel sayfaya geçin.</div>
+        </div>
+        <a href="@Url.Action("SecurityTermAnalysis", "Inspection", new { id = inspId.Value })" class="btn btn-warning btn-lg">
+            <i class="bi bi-shield-lock"></i> İnce analiz için buraya tıkla
+        </a>
+    </div>
+}
+
+<div id="ws-layout">
+    <!-- ══════ TOOLBAR ══════════════════════════════════════════════════ -->
+    <div id="ws-toolbar">
+        @if (Model == null)
+        {
+            <span class="text-warning small">
+                <i class="bi bi-exclamation-triangle me-1"></i>
+                Bir inceleme seçin: <a href="@Url.Action("History","Inspection")" class="text-info">İnceleme Geçmişi</a>
+            </span>
+        }
+        else
+        {
+            <span class="badge bg-primary me-1 ws-id-badge">ID: @Model.Id</span>
+            <span id="tb-refdoc-name" class="text-muted small me-1">Yükleniyor…</span>
+            <span class="text-muted small">— Op: @Model.OperatorName</span>
+        }
+
+        <div class="ws-vr"></div>
+
+        <select id="tb-layer" class="form-select form-select-sm ws-select" title="Her iki panel için katman">
+            <option value="vis" selected>VIS (Görünür)</option>
+            <option value="uv">UV</option>
+            <option value="ir">IR</option>
+            <option value="watermark">Filigran</option>
+            <option value="micro">Mikrobaskı</option>
+        </select>
+
+        <div class="ws-vr"></div>
+
+        <button id="btn-sync-lock" class="btn btn-sm btn-outline-secondary active" title="Senkron Kilidi">
+            <i class="bi bi-lock-fill"></i> Senkron
+        </button>
+        <span class="text-muted small">Overlay:</span>
+        <div class="btn-group btn-group-sm">
+            <button class="btn btn-outline-secondary active" data-mode="normal" title="[N]">Normal</button>
+            <button class="btn btn-outline-secondary" data-mode="diff" title="[D]">Fark</button>
+        </div>
+
+        <div class="ws-vr"></div>
+
+        <div class="form-check form-check-inline mb-0">
+            <input class="form-check-input" type="checkbox" id="chk-heatmap" checked>
+            <label class="form-check-label small" for="chk-heatmap">Isı haritası</label>
+        </div>
+        <div class="form-check form-check-inline mb-0">
+            <input class="form-check-input" type="checkbox" id="chk-ann" checked>
+            <label class="form-check-label small" for="chk-ann">Dipnot</label>
+        </div>
+        <!-- KALDIRILDI: chk-ocr -->
+        <input type="range" id="sl-heat-opacity" min="0" max="100" value="50" class="ws-range-xs" title="Heatmap opaklık">
+
+        <div class="ws-vr"></div>
+
+        <button id="btn-zoom-out" class="btn btn-sm btn-outline-secondary"><i class="bi bi-zoom-out"></i></button>
+        <span id="tb-zoom-val" class="ws-zoom-val">100%</span>
+        <button id="btn-zoom-in" class="btn btn-sm btn-outline-secondary"><i class="bi bi-zoom-in"></i></button>
+        <button id="btn-zoom-fit" class="btn btn-sm btn-outline-secondary">Sığdır</button>
+
+        <div class="ms-auto d-flex gap-2">
+            <a href="@Url.Action("DocumentTextValidation", "Inspection")" class="btn btn-sm btn-outline-light" target="_blank">
+                <i class="bi bi-calculator"></i> Kontrol Hesapla
+            </a>
+            <button id="btn-forensics" class="btn btn-sm btn-warning fw-bold"><i class="bi bi-cpu"></i> Detaylı Analiz</button>
+            <div class="btn-group">
+                <button type="button" class="btn btn-sm btn-success dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                    <i class="bi bi-download"></i> İndir
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end ws-dropdown">
+                    <li><a class="dropdown-item" href="#" id="btn-export-json"><i class="bi bi-filetype-json me-2 text-info"></i>JSON</a></li>
+                    <li><a class="dropdown-item" href="#" id="btn-export-jpeg"><i class="bi bi-file-image me-2 text-warning"></i>JPEG</a></li>
+                    <li><a class="dropdown-item" href="#" id="btn-export-pdf"><i class="bi bi-file-pdf me-2 text-danger"></i>PDF Rapor</a></li>
+                </ul>
+            </div>
+            <button id="btn-analyze" class="btn btn-sm btn-info fw-bold"><i class="bi bi-microscope"></i> Analiz</button>
+        </div>
+    </div>
+
+    <!-- ══════ LEFT PANEL ═══════════════════════════════════════════════ -->
+    <div id="ws-left">
+        <div class="mb-2">
+            <div class="ws-panel-label"><i class="bi bi-map"></i> Minimap</div>
+            <div id="minimap-wrap"><img id="minimap-img" src="" alt="" /><div id="minimap-vp"></div></div>
+        </div>
+
+        <div class="card mb-2">
+            <div class="card-header py-1 small"><i class="bi bi-pencil-square"></i> Çizim Araçları</div>
+            <div class="card-body p-2">
+                <div class="d-flex gap-1 flex-wrap mb-2">
+                    <button class="tool-btn active" data-tool="rectangle" title="Dikdörtgen [R]"><i class="bi bi-square"></i></button>
+                    <button class="tool-btn" data-tool="polygon" title="Poligon [P]"><i class="bi bi-pentagon"></i></button>
+                    <button class="tool-btn" data-tool="arrow" title="Ok [W]"><i class="bi bi-arrow-up-right"></i></button>
+                    <button class="tool-btn" data-tool="freehand" title="Serbest [H]"><i class="bi bi-brush"></i></button>
+                    <!-- text ve highlight butonları KALDIRILDI -->
+                </div>
+                <input id="ann-label" type="text" class="form-control form-control-sm mb-1" placeholder="Etiket…" />
+                <textarea id="ann-desc" class="form-control form-control-sm mb-1" rows="2" placeholder="Açıklama…"></textarea>
+                <div class="row g-1 mb-1">
+                    <div class="col-6">
+                        <select id="ann-risk" class="form-select form-select-sm">
+                            <option value="low">Düşük</option>
+                            <option value="medium" selected>Orta</option>
+                            <option value="high">Yüksek</option>
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <select id="ann-cat" class="form-select form-select-sm">
+                            <option value="suspicious" selected>Şüpheli</option>
+                            <option value="forgery">Sahtecilik</option>
+                            <option value="normal">Normal</option>
+                            <option value="review">İnceleme</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-check mb-1">
+                    <input class="form-check-input" type="checkbox" id="chk-mirror">
+                    <label class="form-check-label small" for="chk-mirror">Tüm katmanlara yansıt</label>
+                </div>
+                <div class="d-flex gap-1">
+                    <button id="btn-ann-add" class="btn btn-sm btn-primary flex-fill" disabled>
+                        <i class="bi bi-plus-circle"></i> Ekle
+                    </button>
+                    <button id="btn-ann-undo" class="btn btn-sm btn-outline-secondary" title="Geri Al (Ctrl+Z)">
+                        <i class="bi bi-arrow-counterclockwise"></i>
+                    </button>
+                    <button id="btn-ann-redo" class="btn btn-sm btn-outline-secondary" title="İleri Al (Ctrl+Y)">
+                        <i class="bi bi-arrow-clockwise"></i>
+                    </button>
+                </div>
+                <button id="btn-roi-analyze" class="btn btn-sm btn-info w-100 mt-1" disabled>
+                    <i class="bi bi-crop"></i> Seçili Alanı Analiz Et
+                </button>
+                <div class="ws-help-note ws-annotation-help mt-2">
+                    <div class="fw-semibold mb-1"><i class="bi bi-info-circle"></i> Annotation kullanımı</div>
+                    <ol class="mb-0 ps-3">
+                        <li>Araç seçin ve referans ya da şüpheli belge üzerinde alan çizin.</li>
+                        <li>Etiket, açıklama, risk ve kategori bilgilerini doldurun.</li>
+                        <li><strong>Ekle</strong> ile kaydedin veya <strong>Seçili Alanı Analiz Et</strong> ile ROI analizi çalıştırın.</li>
+                    </ol>
+                    <div class="mt-1">Boşluk tuşuna basılı tutarak görüntüyü kaydırabilirsiniz.</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-2">
+            <div class="card-header py-1 small d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-list-check"></i> Açıklamalar</span>
+                <div class="d-flex gap-1 align-items-center">
+                    <span id="ann-count" class="badge bg-secondary">0</span>
+                    <button id="btn-ann-export" class="btn btn-link btn-sm p-0 text-info" title="JSON İndir">
+                        <i class="bi bi-download"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="card-body p-1">
+                <div id="ann-list"></div>
+                <div class="ws-help-note ws-annotation-help m-1">
+                    Listedeki açıklamaya tıklayarak düzenleyebilir, kilitleyebilir veya silebilirsiniz.
+                    JSON indir düğmesi o oturumdaki annotation kayıtlarını dışa aktarır.
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header py-1 small"><i class="bi bi-keyboard"></i> Kısayollar</div>
+            <div class="card-body p-2 ws-shortcuts">
+                <span class="kbd">+/-</span> Zoom &nbsp;<span class="kbd">F</span> Sığdır &nbsp;<span class="kbd">A</span> Analiz<br />
+                <span class="kbd">N/S/B/O/D</span> Mod &nbsp;<span class="kbd">L</span> Sync Kilidi<br />
+                <span class="kbd">←/→</span> Sayfa &nbsp;<span class="kbd">Esc</span> İptal<br />
+                <span class="kbd">Ctrl+Z/Y</span> Geri/İleri &nbsp;<span class="kbd">Del</span> Seç. Sil<br />
+                <span class="kbd">R/P/W/H</span> Araçlar
+            </div>
+        </div>
+    </div>
+
+    <!-- ══════ PANEL A — ORİJİNAL (REFERANS) ══════════════════════════ -->
+    <div id="ws-center-a">
+        <div class="panel-hdr panel-hdr-ref">
+            <i class="bi bi-shield-check text-success"></i>
+            <span class="panel-title panel-title-ref">ORİJİNAL (Referans)</span>
+            <span class="ms-auto badge bg-success ws-panel-badge">REF</span>
+        </div>
+        <div id="loading-a" class="ws-loading d-none">
+            <div class="spinner-border spinner-border-sm text-primary"></div>
+            <span class="ms-2 small">Yükleniyor…</span>
+        </div>
+        <div id="error-a" class="alert alert-danger m-2 d-none py-1 small"></div>
+        <div class="viewer-wrap" id="vwrap-a">
+            <img class="viewer-img" id="vimg-a" src="" alt="" draggable="false" />
+            <canvas class="layer-canvas" id="heat-a"></canvas>
+            <canvas class="layer-canvas" id="over-a"></canvas>
+            <canvas class="ann-canvas" id="ann-a"></canvas>
+            <div class="cmp-overlay" id="cmp-a">
+                <img class="cmp-img-b" id="cmp-img-a" src="" alt="" draggable="false" />
+                <div class="slider-line" id="slider-a">
+                    <div class="slider-handle"><i class="bi bi-arrows-expand"></i></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ══════ PANEL B — ŞÜPHELİ BELGE ════════════════════════════════ -->
+    <div id="ws-center-b">
+        <div class="panel-hdr panel-hdr-sub">
+            <i class="bi bi-exclamation-triangle-fill text-danger"></i>
+            <span class="panel-title panel-title-sub">ŞÜPHELİ Belge</span>
+            <span class="ms-auto badge bg-danger ws-panel-badge">SUB</span>
+        </div>
+        <div id="loading-b" class="ws-loading d-none">
+            <div class="spinner-border spinner-border-sm text-primary"></div>
+            <span class="ms-2 small">Yükleniyor…</span>
+        </div>
+        <div id="error-b" class="alert alert-danger m-2 d-none py-1 small"></div>
+        <div class="viewer-wrap" id="vwrap-b">
+            <img class="viewer-img" id="vimg-b" src="" alt="" draggable="false" />
+            <canvas class="layer-canvas" id="heat-b"></canvas>
+            <canvas class="layer-canvas" id="over-b"></canvas>
+            <canvas class="ann-canvas" id="ann-b"></canvas>
+        </div>
+    </div>
+
+    <!-- ══════ RIGHT PANEL ═════════════════════════════════════════════= -->
+    <div id="ws-right">
+        <div class="card mb-2">
+            <div class="card-header py-1 small d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-bar-chart-line"></i> Analiz Sonucu</span>
+                <span id="risk-badge" class="badge">–</span>
+            </div>
+            <div class="card-body p-2" id="analysis-panel">
+                <p class="text-muted small mb-0">"Analiz" butonuna basın.</p>
+            </div>
+        </div>
+
+        <div class="card mb-2">
+            <div class="card-header py-1 small d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-cpu"></i> PDF Detay</span>
+                <span id="forensic-badge" class="badge">–</span>
+            </div>
+            <div class="card-body p-2" id="forensic-panel">
+                <p class="text-muted small mb-0">"Forensics" butonuna basın.</p>
+            </div>
+        </div>
+
+        <div class="card mb-2 d-none" id="roi-result-card">
+            <div class="card-header py-1 small d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-crop"></i> Alan Analizi</span>
+                <span id="roi-badge" class="badge">–</span>
+            </div>
+            <div class="card-body p-2" id="roi-panel"></div>
+        </div>
+
+        <div class="card mb-2 d-none" id="ann-edit-card">
+            <div class="card-header py-1 small"><i class="bi bi-pencil"></i> Annotation Düzenle</div>
+            <div class="card-body p-2">
+                <input type="hidden" id="edit-ann-id" />
+                <input type="text" id="edit-label" class="form-control form-control-sm mb-1" placeholder="Etiket" />
+                <textarea id="edit-desc" class="form-control form-control-sm mb-1" rows="2" placeholder="Açıklama"></textarea>
+                <div class="row g-1 mb-1">
+                    <div class="col-6">
+                        <select id="edit-risk" class="form-select form-select-sm">
+                            <option value="low">Düşük</option>
+                            <option value="medium">Orta</option>
+                            <option value="high">Yüksek</option>
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <select id="edit-cat" class="form-select form-select-sm">
+                            <option value="suspicious">Şüpheli</option>
+                            <option value="forgery">Sahtecilik</option>
+                            <option value="normal">Normal</option>
+                            <option value="review">İnceleme</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="d-flex gap-1">
+                    <button id="btn-ann-update" class="btn btn-sm btn-primary flex-fill"><i class="bi bi-check2"></i> Kaydet</button>
+                    <button id="btn-ann-lock" class="btn btn-sm btn-outline-secondary" title="Kilitle"><i class="bi bi-lock"></i></button>
+                    <button id="btn-ann-del" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header py-1 small"><i class="bi bi-clock-history"></i> Zaman çizelgesi</div>
+            <div class="card-body p-1 ws-timeline-body">
+                <div id="timeline-list"><p class="text-muted small p-2 mb-0">Henüz kayıt yok.</p></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade ws-image-modal" id="roi-image-modal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-xl">
+            <div class="modal-content">
+                <div class="modal-header py-2">
+                    <h5 class="modal-title" id="roi-image-modal-title">Seçilen Alan</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+                </div>
+                <div class="modal-body">
+                    <img id="roi-image-modal-img" src="" alt="Seçilen alan büyük görüntü" />
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ══════ STATUS BAR ═══════════════════════════════════════════════ -->
+    <div id="ws-status">
+        <span id="st-session">Oturum: –</span>
+        <span id="st-layer">Katman: VIS</span>
+        <span id="st-page">Sayfa: –</span>
+        <span id="st-zoom">Zoom: 100%</span>
+        <span id="st-coords">Koordinat: –</span>
+        <span id="st-mode">Mod: Normal</span>
+        <span id="st-tool">Araç: rectangle</span>
+        <span id="st-msg" class="ms-auto text-info"></span>
+    </div>
+</div>
+
+@section scripts {
+    <script>
+   window.__forensicConfig = {
+    inspectionId: @(inspId.HasValue ? inspId.Value.ToString() : "null"),
+    urls: {
+        getWsData:      '@Url.Action("GetWorkstationData",        "Inspection")',
+        getWsImage:     '@Url.Action("GetWorkstationImage",       "Inspection")',
+        analyze:        '@Url.Action("AnalyzePdfPage",            "Inspection")',
+        reanalyzeRegion: '@Url.Action("ReanalyzeRegion",         "Inspection")',
+        forensics:      '@Url.Action("RunPdfForensics",           "Inspection")',
+        exportReport:   '@Url.Action("ExportForensicReport",      "Inspection")',
+        timeline:       '@Url.Action("GetTimeline",               "Inspection")',
+        exportAnns:     '@Url.Action("ExportAnnotations",         "Inspection")',
+        syncZoom:       '@Url.Action("SyncZoom",                  "Inspection")',
+        syncFit:        '@Url.Action("SyncFitToView",             "Inspection")',
+        syncLayer:      '@Url.Action("SyncSwitchLayer",           "Inspection")',
+        setSyncLock:    '@Url.Action("SetSyncLock",               "Inspection")',
+        addAnn:         '@Url.Action("AddAdvancedAnnotation",     "Inspection")',
+        updateAnn:      '@Url.Action("UpdateAdvancedAnnotation",  "Inspection")',
+        deleteAnn:      '@Url.Action("DeleteAdvancedAnnotation",  "Inspection")',
+        getAnns:        '@Url.Action("GetAdvancedAnnotations",    "Inspection")',
+        undoAnn:        '@Url.Action("UndoAnnotation",            "Inspection")',
+        redoAnn:        '@Url.Action("RedoAnnotation",            "Inspection")',
+        resizeAnn:      '@Url.Action("ResizeAdvancedAnnotation",  "Inspection")',
+        lockAnn:        '@Url.Action("ToggleAnnotationLock",      "Inspection")'
+    }
+};
+    </script>
+    <script src="~/Scripts/forensic/forensic-workstation.js"></script>
+}

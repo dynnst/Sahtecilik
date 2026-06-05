@@ -1,0 +1,1538 @@
+﻿using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Web;
+using System.Web.Mvc;
+using Newtonsoft.Json.Linq;
+using Sahtecilik.Data;
+using Sahtecilik.Models;
+using Sahtecilik.Services;
+using Sahtecilik.ViewModels;
+
+namespace Sahtecilik.Controllers
+{
+    [Authorize]
+    public class ReferenceDocumentController : Controller
+    {
+        private readonly IReferenceDocumentService _service;
+
+        public ReferenceDocumentController()
+        {
+            _service = new ReferenceDocumentService(new AppDbContext());
+        }
+
+        private bool IsAdmin => User.IsInRole("Admin");
+        private bool IsTeacher => User.IsInRole("Teacher");
+        private bool IsStudent => User.IsInRole("Student");
+        private string CurrentUserName => User?.Identity?.Name ?? string.Empty;
+        private string CurrentUserFullName => (Session["UserFullName"] ?? CurrentUserName ?? string.Empty).ToString();
+
+        private bool CanEditDocument(ReferenceDocument doc)
+        {
+            if (doc == null) return false;
+            if (IsAdmin) return true;
+            if (!IsTeacher) return false;
+
+            return string.Equals(doc.CreatedBy, CurrentUserFullName, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(doc.CreatedBy, CurrentUserName, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // GET: ReferenceDocument
+        public ActionResult Index()
+        {
+            var documents = _service.GetAll();
+            ViewBag.UserRole = Session["UserRole"];
+            ViewBag.IsAdmin = IsAdmin;
+            ViewBag.IsTeacher = IsTeacher;
+            ViewBag.IsStudent = IsStudent;
+            ViewBag.CurrentUserFullName = CurrentUserFullName;
+            ViewBag.CurrentUserName = CurrentUserName;
+            return View(documents);
+        }
+
+        [Authorize(Roles = "Admin,Teacher")]
+        public ActionResult OfflinePackages()
+        {
+            ViewBag.OfflinePackageRoot = UploadStorage.GetAppDataDirectory("OfflineReferenceImages");
+
+            var imported = _service.GetAll()
+                .Where(d => !string.IsNullOrWhiteSpace(d.Description) && d.Description.Contains("Offline package:"))
+                .Select(d => d.Description)
+                .ToList();
+
+            var packages = LoadOfflinePackages()
+                .Select(p =>
+                {
+                    p.AlreadyImported = imported.Any(d => d.Contains("Offline package: " + p.PackageId));
+                    return p;
+                })
+                .ToList();
+
+            return View(packages);
+        }
+
+        [Authorize(Roles = "Admin,Teacher")]
+        public ActionResult CreateOfflinePackage()
+        {
+            var vm = new OfflineReferencePackageCreateViewModel();
+            vm.SourceDocumentDetailsId = GetNextOfflinePackageSourceId(vm.Source);
+            return View(PrepareOfflinePackageCreateViewModel(vm));
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Admin,Teacher")]
+        public ActionResult CreateOfflinePackage(OfflineReferencePackageCreateViewModel vm)
+        {
+            if (vm == null)
+                vm = new OfflineReferencePackageCreateViewModel();
+
+            if (string.IsNullOrWhiteSpace(vm.SourceDocumentDetailsId))
+            {
+                vm.SourceDocumentDetailsId = GetNextOfflinePackageSourceId(vm.Source);
+                ModelState.Remove(nameof(vm.SourceDocumentDetailsId));
+            }
+
+            if (vm.AutoImages == null || !vm.AutoImages.Any(f => f != null && f.ContentLength > 0))
+                vm.AutoImages = GetUploadedFiles("AutoImages").ToArray();
+
+            var hasAutoImages = vm.AutoImages != null && vm.AutoImages.Any(f => f != null && f.ContentLength > 0);
+            if (!hasAutoImages && (vm.VisibleFrontImage == null || vm.VisibleFrontImage.ContentLength == 0))
+                ModelState.AddModelError(nameof(vm.AutoImages), "En az bir görsel seçin veya ön yüz VIS görselini manuel ekleyin.");
+
+            if (!ModelState.IsValid)
+            {
+                PrepareOfflinePackageCreateViewModel(vm);
+                return View(vm);
+            }
+
+            try
+            {
+                var packageId = BuildPackageId(vm.Source, vm.SourceDocumentDetailsId, vm.CountryTr, vm.DocumentTypeTr);
+                var root = UploadStorage.GetAppDataDirectory("OfflineReferenceImages");
+                var packageDir = Path.Combine(root, vm.Source.Trim(), packageId);
+                Directory.CreateDirectory(packageDir);
+
+                var auto = ClassifyAndSaveAutoImages(packageDir, vm.AutoImages, vm.AutoImageAssignmentsJson);
+
+                var visibleFront = SaveOfflinePackageUpload(packageDir, vm.VisibleFrontImage, "vis_front") ?? auto.VisibleFront;
+                var visibleBack = SaveOfflinePackageUpload(packageDir, vm.VisibleBackImage, "vis_back_mrz_barcode") ?? auto.VisibleBack;
+                var uvFront = SaveOfflinePackageUpload(packageDir, vm.UvFrontImage, "uv_front") ?? auto.UvFront;
+                var ir = SaveOfflinePackageUpload(packageDir, vm.IrImage, "ir") ?? auto.Ir;
+                var watermark = SaveOfflinePackageUpload(packageDir, vm.WatermarkImage, "watermark") ?? auto.Watermark;
+                var micro = SaveOfflinePackageUpload(packageDir, vm.MicroPrintImage, "microprint") ?? auto.MicroPrint;
+                var detailData = SaveOfflinePackageUpload(packageDir, vm.DetailDataAreaImage, "detail_data_area") ?? auto.DetailData;
+                var detailPortrait = SaveOfflinePackageUpload(packageDir, vm.DetailPortraitImage, "detail_portrait_security_pattern") ?? auto.DetailPortrait;
+
+                if (string.IsNullOrWhiteSpace(micro) && !string.IsNullOrWhiteSpace(detailData))
+                    micro = detailData;
+
+                if (string.IsNullOrWhiteSpace(visibleFront))
+                    throw new InvalidOperationException("Sistem ön yüz VIS görselini otomatik belirleyemedi. Lütfen ön yüz VIS alanını manuel doldurun.");
+
+                WriteOfflineManifest(packageDir, packageId, vm, visibleFront, visibleBack, uvFront, ir, watermark, micro, detailData, detailPortrait);
+
+                TempData["SuccessMessage"] = "Offline paket oluşturuldu. Artık referans belgeye aktarabilirsiniz.";
+                return RedirectToAction("OfflinePackages");
+            }
+            catch (Exception ex)
+            {
+                ModelState.AddModelError(string.Empty, "Paket oluşturulamadı: " + ex.Message);
+                PrepareOfflinePackageCreateViewModel(vm);
+                return View(vm);
+            }
+        }
+
+        [Authorize(Roles = "Admin,Teacher")]
+        public JsonResult NextOfflinePackageSourceId(string source)
+        {
+            return Json(new { nextId = GetNextOfflinePackageSourceId(source) }, JsonRequestBehavior.AllowGet);
+        }
+
+        [Authorize(Roles = "Admin,Teacher")]
+        public ActionResult OfflinePackageImage(string packageKey, string file)
+        {
+            var packageDir = ResolveOfflinePackageDir(packageKey);
+            if (packageDir == null || string.IsNullOrWhiteSpace(file))
+                return HttpNotFound();
+
+            var path = Path.GetFullPath(Path.Combine(packageDir, file));
+            if (!path.StartsWith(Path.GetFullPath(packageDir), StringComparison.OrdinalIgnoreCase)
+                || !System.IO.File.Exists(path))
+                return HttpNotFound();
+
+            var ext = Path.GetExtension(path).ToLowerInvariant();
+            if (!IsAllowedImageExtension(ext))
+                return HttpNotFound();
+
+            var mime = ext == ".png" ? "image/png" : "image/jpeg";
+            return File(path, mime);
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Admin,Teacher")]
+        public ActionResult ImportOfflinePackage(string packageKey)
+        {
+            var packageDir = ResolveOfflinePackageDir(packageKey);
+            if (packageDir == null)
+            {
+                TempData["ErrorMessage"] = "Offline paket bulunamadı veya güvenli klasör dışında.";
+                return RedirectToAction("OfflinePackages");
+            }
+
+            var manifestPath = Path.Combine(packageDir, "manifest.json");
+            if (!System.IO.File.Exists(manifestPath))
+            {
+                TempData["ErrorMessage"] = "Manifest dosyası bulunamadı.";
+                return RedirectToAction("OfflinePackages");
+            }
+
+            var json = JObject.Parse(System.IO.File.ReadAllText(manifestPath, System.Text.Encoding.UTF8));
+            var packageId = (string)json["packageId"] ?? packageKey;
+            var doc = new ReferenceDocument
+            {
+                DocumentType = (string)json["documentTypeTr"] ?? (string)json["documentType"] ?? "Offline Referans Belge",
+                Country = (string)json["countryTr"] ?? (string)json["country"] ?? "Bilinmiyor",
+                Description = BuildOfflineDescription(json),
+                CreatedBy = CurrentUserFullName,
+                CreatedAt = DateTime.Now,
+                VisibleImagePath = CopyOfflinePackageImage(packageDir, ResolveManifestImage(json, "visibleImage", "visible_front"), "visible"),
+                UvImagePath = CopyOfflinePackageImage(packageDir, ResolveManifestImage(json, "uvImage", "uv_front"), "uv"),
+                IrImagePath = CopyOfflinePackageImage(packageDir, ResolveManifestImage(json, "irImage", "ir"), "ir"),
+                WatermarkImagePath = CopyOfflinePackageImage(packageDir, ResolveManifestImage(json, "watermarkImage", "watermark"), "watermark"),
+                MicroPrintImagePath = CopyOfflinePackageImage(packageDir, ResolveManifestImage(json, "microPrintImage", "microprint"), "microprint")
+            };
+
+            if (doc.VisibleImagePath == null && doc.UvImagePath == null && doc.IrImagePath == null
+                && doc.WatermarkImagePath == null && doc.MicroPrintImagePath == null)
+            {
+                TempData["ErrorMessage"] = "Pakette referans belgeye aktarılacak görsel bulunamadı.";
+                return RedirectToAction("OfflinePackages");
+            }
+
+            _service.Create(doc);
+            TempData["SuccessMessage"] = $"Offline paket referans belgeye aktarıldı: {packageId}";
+            return RedirectToAction("Details", new { id = doc.Id });
+        }
+
+        [Authorize(Roles = "Admin,Teacher")]
+        public ActionResult EditOfflinePackage(string packageKey)
+        {
+            var vm = LoadOfflinePackageEditViewModel(packageKey);
+            if (vm == null)
+                return HttpNotFound();
+
+            return View(PrepareOfflinePackageEditViewModel(vm));
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Admin,Teacher")]
+        public ActionResult EditOfflinePackage(OfflineReferencePackageEditViewModel vm)
+        {
+            if (vm == null || string.IsNullOrWhiteSpace(vm.PackageKey))
+                return HttpNotFound();
+
+            var packageDir = ResolveOfflinePackageDir(vm.PackageKey);
+            if (packageDir == null)
+                return HttpNotFound();
+
+            if (!ModelState.IsValid)
+                return View(PrepareOfflinePackageEditViewModel(ReloadOfflinePackageEditViewModel(vm)));
+
+            try
+            {
+                var current = LoadOfflinePackageEditViewModel(vm.PackageKey);
+                if (current == null)
+                    return HttpNotFound();
+
+                var visibleFront = SaveOfflinePackageUpload(packageDir, vm.VisibleFrontImage, "vis_front") ?? current.VisibleFrontFile;
+                var visibleBack = SaveOfflinePackageUpload(packageDir, vm.VisibleBackImage, "vis_back_mrz_barcode") ?? current.VisibleBackFile;
+                var uvFront = SaveOfflinePackageUpload(packageDir, vm.UvFrontImage, "uv_front") ?? current.UvFrontFile;
+                var ir = SaveOfflinePackageUpload(packageDir, vm.IrImage, "ir") ?? current.IrFile;
+                var watermark = SaveOfflinePackageUpload(packageDir, vm.WatermarkImage, "watermark") ?? current.WatermarkFile;
+                var micro = SaveOfflinePackageUpload(packageDir, vm.MicroPrintImage, "microprint") ?? current.MicroPrintFile;
+                var detailData = SaveOfflinePackageUpload(packageDir, vm.DetailDataAreaImage, "detail_data_area");
+                var detailPortrait = SaveOfflinePackageUpload(packageDir, vm.DetailPortraitImage, "detail_portrait_security_pattern");
+
+                if (string.IsNullOrWhiteSpace(micro) && !string.IsNullOrWhiteSpace(detailData))
+                    micro = detailData;
+
+                if (string.IsNullOrWhiteSpace(visibleFront))
+                {
+                    ModelState.AddModelError(string.Empty, "Ön yüz VIS görseli olmadan paket kaydedilemez.");
+                    return View(PrepareOfflinePackageEditViewModel(ReloadOfflinePackageEditViewModel(vm)));
+                }
+
+                WriteOfflineManifest(
+                    packageDir,
+                    string.IsNullOrWhiteSpace(vm.PackageId) ? current.PackageId : vm.PackageId,
+                    new OfflineReferencePackageCreateViewModel
+                    {
+                        Source = vm.Source,
+                        SourceDocumentDetailsId = vm.SourceDocumentDetailsId,
+                        CountryTr = vm.CountryTr,
+                        DocumentTypeTr = vm.DocumentTypeTr,
+                        Note = vm.Note
+                    },
+                    visibleFront,
+                    visibleBack,
+                    uvFront,
+                    ir,
+                    watermark,
+                    micro,
+                    detailData,
+                    detailPortrait);
+
+                TempData["SuccessMessage"] = "Offline paket güncellendi.";
+                return RedirectToAction("OfflinePackages");
+            }
+            catch (Exception ex)
+            {
+                ModelState.AddModelError(string.Empty, "Paket güncellenemedi: " + ex.Message);
+                return View(PrepareOfflinePackageEditViewModel(ReloadOfflinePackageEditViewModel(vm)));
+            }
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Admin,Teacher")]
+        public ActionResult DeleteOfflinePackage(string packageKey)
+        {
+            var packageDir = ResolveOfflinePackageDir(packageKey);
+            if (packageDir == null)
+            {
+                TempData["ErrorMessage"] = "Silinecek offline paket bulunamadı.";
+                return RedirectToAction("OfflinePackages");
+            }
+
+            try
+            {
+                Directory.Delete(packageDir, true);
+                TempData["SuccessMessage"] = "Offline paket silindi.";
+            }
+            catch (Exception ex)
+            {
+                TempData["ErrorMessage"] = "Offline paket silinemedi: " + ex.Message;
+            }
+
+            return RedirectToAction("OfflinePackages");
+        }
+
+        // GET: ReferenceDocument/Details/5
+        [Authorize(Roles = "Admin,Teacher,Student")]
+        public ActionResult Details(int id)
+        {
+            var doc = _service.GetByIdWithRegions(id);
+            if (doc == null) return HttpNotFound();
+
+            RepairOfflineImportImages(doc);
+
+            var vm = new ReferenceDocumentDetailsViewModel
+            {
+                Document = doc,
+                Regions = doc.Regions,
+                CanEdit = CanEditDocument(doc),
+                IsStudent = IsStudent
+            };
+            ViewBag.OfflinePackageImages = LoadOfflinePackageRoleImages(doc.Description);
+            return View(vm);
+        }
+
+        [Authorize(Roles = "Admin,Teacher,Student")]
+        public ActionResult Image(string path)
+        {
+            var physicalPath = ResolveReferenceImagePath(path);
+            if (string.IsNullOrWhiteSpace(physicalPath) || !System.IO.File.Exists(physicalPath))
+                return HttpNotFound();
+
+            return File(physicalPath, UploadStorage.GetContentType(physicalPath));
+        }
+
+        // GET: ReferenceDocument/Create
+        [Authorize(Roles = "Admin,Teacher")]
+        public ActionResult Create()
+        {
+            return View(new ReferenceDocumentCreateViewModel { CountryList = GetCountryList() });
+        }
+
+        // POST: ReferenceDocument/Create
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Admin,Teacher")]
+        public ActionResult Create(ReferenceDocumentCreateViewModel vm)
+        {
+            if (!ModelState.IsValid)
+            {
+                vm.CountryList = GetCountryList();
+                return View(vm);
+            }
+
+            // Giriş yapan personelin tam adı, yoksa sicil numarası otomatik alınıyor.
+            string currentUser = CurrentUserFullName;
+
+            var doc = new ReferenceDocument
+            {
+                DocumentType = vm.DocumentType,
+                Country = vm.Country,
+                Description = vm.Description,
+                CreatedBy = currentUser,
+                CreatedAt = DateTime.Now
+            };
+
+            var urlErrors = new List<string>();
+            string err;
+
+            doc.VisibleImagePath = SaveUploadedFile(vm.VisibleImage, "visible");
+            if (doc.VisibleImagePath == null && !string.IsNullOrWhiteSpace(vm.VisibleImageUrl))
+            {
+                doc.VisibleImagePath = SaveFileFromUrl(vm.VisibleImageUrl, "visible", out err);
+                if (doc.VisibleImagePath == null && !string.IsNullOrWhiteSpace(err)) urlErrors.Add("VIS: " + err);
+            }
+
+            doc.UvImagePath = SaveUploadedFile(vm.UvImage, "uv");
+            if (doc.UvImagePath == null && !string.IsNullOrWhiteSpace(vm.UvImageUrl))
+            {
+                doc.UvImagePath = SaveFileFromUrl(vm.UvImageUrl, "uv", out err);
+                if (doc.UvImagePath == null && !string.IsNullOrWhiteSpace(err)) urlErrors.Add("UV: " + err);
+            }
+
+            doc.IrImagePath = SaveUploadedFile(vm.IrImage, "ir");
+            if (doc.IrImagePath == null && !string.IsNullOrWhiteSpace(vm.IrImageUrl))
+            {
+                doc.IrImagePath = SaveFileFromUrl(vm.IrImageUrl, "ir", out err);
+                if (doc.IrImagePath == null && !string.IsNullOrWhiteSpace(err)) urlErrors.Add("IR: " + err);
+            }
+
+            doc.WatermarkImagePath = SaveUploadedFile(vm.WatermarkImage, "watermark");
+            if (doc.WatermarkImagePath == null && !string.IsNullOrWhiteSpace(vm.WatermarkImageUrl))
+            {
+                doc.WatermarkImagePath = SaveFileFromUrl(vm.WatermarkImageUrl, "watermark", out err);
+                if (doc.WatermarkImagePath == null && !string.IsNullOrWhiteSpace(err)) urlErrors.Add("Filigran: " + err);
+            }
+
+            doc.MicroPrintImagePath = SaveUploadedFile(vm.MicroPrintImage, "microprint");
+            if (doc.MicroPrintImagePath == null && !string.IsNullOrWhiteSpace(vm.MicroPrintImageUrl))
+            {
+                doc.MicroPrintImagePath = SaveFileFromUrl(vm.MicroPrintImageUrl, "microprint", out err);
+                if (doc.MicroPrintImagePath == null && !string.IsNullOrWhiteSpace(err)) urlErrors.Add("Mikrobaskı: " + err);
+            }
+
+            if (doc.VisibleImagePath == null && doc.UvImagePath == null && doc.IrImagePath == null
+                && doc.WatermarkImagePath == null && doc.MicroPrintImagePath == null)
+            {
+                ModelState.AddModelError(string.Empty, "En az bir görsel (veya URL) yüklenmelidir. Eğer URL kullanıyorsanız erişilebilir ve geçerli bir format (.jpg, .png veya .pdf) olduğuna emin olun.");
+                if (urlErrors.Any())
+                    ModelState.AddModelError(string.Empty, "URL hataları: " + string.Join(" | ", urlErrors));
+
+                vm.CountryList = GetCountryList();
+                return View(vm);
+            }
+
+            _service.Create(doc);
+            return RedirectToAction("Details", new { id = doc.Id });
+        }
+
+        // GET: ReferenceDocument/Edit/5
+        [Authorize(Roles = "Admin,Teacher")]
+        public ActionResult Edit(int id)
+        {
+            var doc = _service.GetById(id);
+            if (doc == null) return HttpNotFound();
+
+            if (!CanEditDocument(doc))
+            {
+                TempData["ErrorMessage"] = "Bu belgeyi düzenleme yetkiniz yok.";
+                return RedirectToAction("Details", new { id = id });
+            }
+
+            var vm = new ReferenceDocumentEditViewModel
+            {
+                Id = doc.Id,
+                DocumentType = doc.DocumentType,
+                Country = doc.Country,
+                Description = doc.Description,
+                ExistingVisibleImagePath = doc.VisibleImagePath,
+                ExistingUvImagePath = doc.UvImagePath,
+                ExistingIrImagePath = doc.IrImagePath,
+                ExistingWatermarkImagePath = doc.WatermarkImagePath,
+                ExistingMicroPrintImagePath = doc.MicroPrintImagePath,
+                CountryList = GetCountryList(),
+                DocumentTypeList = GetDocumentTypeList()
+            };
+            return View(vm);
+        }
+
+        // POST: ReferenceDocument/Edit/5
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Admin,Teacher")]
+        public ActionResult Edit(ReferenceDocumentEditViewModel vm)
+        {
+            if (!ModelState.IsValid)
+            {
+                PopulateEditLists(vm);
+                return View(vm);
+            }
+
+            var doc = _service.GetById(vm.Id);
+            if (doc == null) return HttpNotFound();
+
+            if (!CanEditDocument(doc))
+            {
+                TempData["ErrorMessage"] = "Bu belgeyi düzenleme yetkiniz yok.";
+                return RedirectToAction("Details", new { id = vm.Id });
+            }
+
+            doc.DocumentType = vm.DocumentType;
+            doc.Country = vm.Country;
+            doc.Description = vm.Description;
+
+            if (vm.VisibleImage != null && vm.VisibleImage.ContentLength > 0)
+                doc.VisibleImagePath = SaveUploadedFile(vm.VisibleImage, "visible");
+            else if (!string.IsNullOrWhiteSpace(vm.VisibleImageUrl))
+                doc.VisibleImagePath = SaveFileFromUrl(vm.VisibleImageUrl, "visible");
+
+            if (vm.UvImage != null && vm.UvImage.ContentLength > 0)
+                doc.UvImagePath = SaveUploadedFile(vm.UvImage, "uv");
+            else if (!string.IsNullOrWhiteSpace(vm.UvImageUrl))
+                doc.UvImagePath = SaveFileFromUrl(vm.UvImageUrl, "uv");
+
+            if (vm.IrImage != null && vm.IrImage.ContentLength > 0)
+                doc.IrImagePath = SaveUploadedFile(vm.IrImage, "ir");
+            else if (!string.IsNullOrWhiteSpace(vm.IrImageUrl))
+                doc.IrImagePath = SaveFileFromUrl(vm.IrImageUrl, "ir");
+
+            if (vm.WatermarkImage != null && vm.WatermarkImage.ContentLength > 0)
+                doc.WatermarkImagePath = SaveUploadedFile(vm.WatermarkImage, "watermark");
+            else if (!string.IsNullOrWhiteSpace(vm.WatermarkImageUrl))
+                doc.WatermarkImagePath = SaveFileFromUrl(vm.WatermarkImageUrl, "watermark");
+
+            if (vm.MicroPrintImage != null && vm.MicroPrintImage.ContentLength > 0)
+                doc.MicroPrintImagePath = SaveUploadedFile(vm.MicroPrintImage, "microprint");
+            else if (!string.IsNullOrWhiteSpace(vm.MicroPrintImageUrl))
+                doc.MicroPrintImagePath = SaveFileFromUrl(vm.MicroPrintImageUrl, "microprint");
+
+            _service.Update(doc);
+            return RedirectToAction("Details", new { id = doc.Id });
+        }
+
+        // POST: ReferenceDocument/Delete/5
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Admin,Teacher")]
+        public ActionResult Delete(int id)
+        {
+            var doc = _service.GetById(id);
+            if (doc == null) return HttpNotFound();
+
+            if (!CanEditDocument(doc))
+            {
+                TempData["ErrorMessage"] = "Bu belgeyi silme yetkiniz yok.";
+                return RedirectToAction("Details", new { id = id });
+            }
+
+            _service.Delete(id);
+            return RedirectToAction("Index");
+        }
+
+        // POST: ReferenceDocument/AddRegion
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Admin,Teacher")]
+        public ActionResult AddRegion(DocumentRegionViewModel vm)
+        {
+            if (!ModelState.IsValid)
+                return RedirectToAction("Details", new { id = vm.ReferenceDocumentId });
+
+            if (vm.RegionType == RegionType.Custom && string.IsNullOrWhiteSpace(vm.CustomRegionName))
+            {
+                TempData["ErrorMessage"] = "Manuel bölge tipi seçildiğinde bölge adı yazılmalıdır.";
+                return RedirectToAction("Details", new { id = vm.ReferenceDocumentId });
+            }
+
+            var doc = _service.GetById(vm.ReferenceDocumentId);
+            if (doc == null) return HttpNotFound();
+
+            if (!CanEditDocument(doc))
+            {
+                TempData["ErrorMessage"] = "Bu belgeye bölge ekleme yetkiniz yok.";
+                return RedirectToAction("Details", new { id = vm.ReferenceDocumentId });
+            }
+
+            var region = new DocumentRegion
+            {
+                ReferenceDocumentId = vm.ReferenceDocumentId,
+                RegionType = vm.RegionType,
+                CustomRegionName = vm.RegionType == RegionType.Custom ? vm.CustomRegionName?.Trim() : null,
+                X = vm.X,
+                Y = vm.Y,
+                Width = vm.Width,
+                Height = vm.Height
+            };
+            _service.AddRegion(region);
+            return RedirectToAction("Details", new { id = vm.ReferenceDocumentId });
+        }
+
+        // POST: ReferenceDocument/DeleteRegion/5
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Admin,Teacher")]
+        public ActionResult DeleteRegion(int regionId, int referenceDocumentId)
+        {
+            var doc = _service.GetById(referenceDocumentId);
+            if (doc == null) return HttpNotFound();
+
+            if (!CanEditDocument(doc))
+            {
+                TempData["ErrorMessage"] = "Bu bölgeyi silme yetkiniz yok.";
+                return RedirectToAction("Details", new { id = referenceDocumentId });
+            }
+
+            _service.DeleteRegion(regionId);
+            return RedirectToAction("Details", new { id = referenceDocumentId });
+        }
+
+        private List<OfflineReferencePackageViewModel> LoadOfflinePackages()
+        {
+            var roots = GetOfflinePackageRoots();
+            var packages = new List<OfflineReferencePackageViewModel>();
+
+            foreach (var root in roots.Where(Directory.Exists))
+            {
+                foreach (var manifestPath in Directory.GetFiles(root, "manifest.json", SearchOption.AllDirectories))
+                {
+                    try
+                    {
+                        var packageDir = Path.GetDirectoryName(manifestPath);
+                        var json = JObject.Parse(System.IO.File.ReadAllText(manifestPath, System.Text.Encoding.UTF8));
+                        var mapping = json["primaryReferenceMapping"] as JObject;
+                        var relDir = MakeRelativePackageKey(root, packageDir);
+                        var visible = (string)mapping?["visibleImage"];
+
+                        packages.Add(new OfflineReferencePackageViewModel
+                        {
+                            PackageKey = relDir,
+                            PackageId = (string)json["packageId"] ?? relDir,
+                            Source = (string)json["source"],
+                            SourceDocumentDetailsId = Convert.ToString(json["sourceDocumentDetailsId"]),
+                            CountryTr = (string)json["countryTr"] ?? (string)json["country"],
+                            DocumentTypeTr = (string)json["documentTypeTr"] ?? (string)json["documentType"],
+                            Note = (string)json["offlineImportNote"],
+                            VisibleImageFile = visible,
+                            UvImageFile = (string)mapping?["uvImage"],
+                            IrImageFile = (string)mapping?["irImage"],
+                            WatermarkImageFile = (string)mapping?["watermarkImage"],
+                            MicroPrintImageFile = (string)mapping?["microPrintImage"],
+                            ImageCount = (json["images"] as JArray)?.Count ?? 0,
+                            PreviewUrl = BuildOfflinePreviewUrl(relDir, visible)
+                        });
+                    }
+                    catch
+                    {
+                        // Invalid manifest files are ignored; they can be fixed manually.
+                    }
+                }
+            }
+
+            return packages
+                .GroupBy(p => p.PackageKey, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First())
+                .OrderBy(p => p.Source)
+                .ThenBy(p => p.CountryTr)
+                .ThenBy(p => p.DocumentTypeTr)
+                .ToList();
+        }
+
+        private string ResolveOfflinePackageDir(string packageKey)
+        {
+            if (string.IsNullOrWhiteSpace(packageKey)) return null;
+
+            foreach (var root in GetOfflinePackageRoots())
+            {
+                var fullRoot = Path.GetFullPath(root);
+                var combined = Path.GetFullPath(Path.Combine(fullRoot, packageKey.Replace('/', Path.DirectorySeparatorChar)));
+                if (!combined.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (Directory.Exists(combined))
+                    return combined;
+            }
+
+            return null;
+        }
+
+        private IEnumerable<string> GetOfflinePackageRoots()
+        {
+            yield return Path.GetFullPath(UploadStorage.GetAppDataDirectory("OfflineReferenceImages"));
+            yield return Path.GetFullPath(Server.MapPath("~/App_Data/OfflineReferenceImages"));
+        }
+
+        private OfflineReferencePackageEditViewModel LoadOfflinePackageEditViewModel(string packageKey)
+        {
+            var packageDir = ResolveOfflinePackageDir(packageKey);
+            if (packageDir == null) return null;
+
+            var manifestPath = Path.Combine(packageDir, "manifest.json");
+            if (!System.IO.File.Exists(manifestPath)) return null;
+
+            var json = JObject.Parse(System.IO.File.ReadAllText(manifestPath, System.Text.Encoding.UTF8));
+            var mapping = json["primaryReferenceMapping"] as JObject;
+            var images = json["images"] as JArray;
+
+            return new OfflineReferencePackageEditViewModel
+            {
+                PackageKey = packageKey,
+                PackageId = (string)json["packageId"] ?? packageKey,
+                Source = (string)json["source"],
+                SourceDocumentDetailsId = Convert.ToString(json["sourceDocumentDetailsId"]),
+                CountryTr = (string)json["countryTr"] ?? (string)json["country"],
+                DocumentTypeTr = (string)json["documentTypeTr"] ?? (string)json["documentType"],
+                Note = (string)json["offlineImportNote"],
+                VisibleFrontFile = (string)mapping?["visibleImage"] ?? FindManifestImage(images, "visible_front"),
+                VisibleBackFile = FindManifestImage(images, "visible_back"),
+                UvFrontFile = (string)mapping?["uvImage"] ?? FindManifestImage(images, "uv_front"),
+                IrFile = (string)mapping?["irImage"] ?? FindManifestImage(images, "ir"),
+                WatermarkFile = (string)mapping?["watermarkImage"] ?? FindManifestImage(images, "watermark"),
+                MicroPrintFile = (string)mapping?["microPrintImage"] ?? FindManifestImage(images, "microprint")
+            };
+        }
+
+        private static string FindManifestImage(JArray images, string role)
+        {
+            return images?
+                .OfType<JObject>()
+                .Where(i => string.Equals((string)i["role"], role, StringComparison.OrdinalIgnoreCase))
+                .Select(i => (string)i["file"])
+                .FirstOrDefault();
+        }
+
+        private static string ResolveManifestImage(JObject manifest, string mappingKey, string role)
+        {
+            var mapping = manifest["primaryReferenceMapping"] as JObject;
+            var mapped = (string)mapping?[mappingKey];
+            if (!string.IsNullOrWhiteSpace(mapped))
+                return mapped;
+
+            return FindManifestImage(manifest["images"] as JArray, role);
+        }
+
+        private void RepairOfflineImportImages(ReferenceDocument doc)
+        {
+            if (doc == null || string.IsNullOrWhiteSpace(doc.Description))
+                return;
+
+            if (ReferenceImageExists(doc.VisibleImagePath)
+                || ReferenceImageExists(doc.UvImagePath)
+                || ReferenceImageExists(doc.IrImagePath)
+                || ReferenceImageExists(doc.WatermarkImagePath)
+                || ReferenceImageExists(doc.MicroPrintImagePath))
+                return;
+
+            var marker = "Offline package:";
+            var markerIndex = doc.Description.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+            if (markerIndex < 0)
+                return;
+
+            var afterMarker = doc.Description.Substring(markerIndex + marker.Length).Trim();
+            var packageId = afterMarker.Split(new[] { '.', ' ' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(packageId))
+                return;
+
+            var packageDir = ResolveOfflinePackageDirById(packageId);
+            if (packageDir == null)
+                return;
+
+            var manifestPath = Path.Combine(packageDir, "manifest.json");
+            if (!System.IO.File.Exists(manifestPath))
+                return;
+
+            var json = JObject.Parse(System.IO.File.ReadAllText(manifestPath, System.Text.Encoding.UTF8));
+            doc.VisibleImagePath = CopyOfflinePackageImage(packageDir, ResolveManifestImage(json, "visibleImage", "visible_front"), "visible");
+            doc.UvImagePath = CopyOfflinePackageImage(packageDir, ResolveManifestImage(json, "uvImage", "uv_front"), "uv");
+            doc.IrImagePath = CopyOfflinePackageImage(packageDir, ResolveManifestImage(json, "irImage", "ir"), "ir");
+            doc.WatermarkImagePath = CopyOfflinePackageImage(packageDir, ResolveManifestImage(json, "watermarkImage", "watermark"), "watermark");
+            doc.MicroPrintImagePath = CopyOfflinePackageImage(packageDir, ResolveManifestImage(json, "microPrintImage", "microprint"), "microprint");
+
+            if (!string.IsNullOrWhiteSpace(doc.VisibleImagePath)
+                || !string.IsNullOrWhiteSpace(doc.UvImagePath)
+                || !string.IsNullOrWhiteSpace(doc.IrImagePath)
+                || !string.IsNullOrWhiteSpace(doc.WatermarkImagePath)
+                || !string.IsNullOrWhiteSpace(doc.MicroPrintImagePath))
+            {
+                _service.Update(doc);
+            }
+        }
+
+        private string ResolveOfflinePackageDirById(string packageId)
+        {
+            foreach (var root in GetOfflinePackageRoots().Where(Directory.Exists))
+            {
+                foreach (var manifestPath in Directory.GetFiles(root, "manifest.json", SearchOption.AllDirectories))
+                {
+                    try
+                    {
+                        var json = JObject.Parse(System.IO.File.ReadAllText(manifestPath, System.Text.Encoding.UTF8));
+                        if (string.Equals((string)json["packageId"], packageId, StringComparison.OrdinalIgnoreCase))
+                            return Path.GetDirectoryName(manifestPath);
+                    }
+                    catch
+                    {
+                        // Invalid manifest files are ignored; they can be fixed manually.
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        private List<Tuple<string, string, string, string>> LoadOfflinePackageRoleImages(string description)
+        {
+            var result = new List<Tuple<string, string, string, string>>();
+            var packageId = ExtractOfflinePackageId(description);
+            if (string.IsNullOrWhiteSpace(packageId))
+                return result;
+
+            var packageDir = ResolveOfflinePackageDirById(packageId);
+            if (packageDir == null)
+                return result;
+
+            var manifestPath = Path.Combine(packageDir, "manifest.json");
+            if (!System.IO.File.Exists(manifestPath))
+                return result;
+
+            var root = GetOfflinePackageRoots()
+                .Where(Directory.Exists)
+                .Select(Path.GetFullPath)
+                .FirstOrDefault(r => Path.GetFullPath(packageDir).StartsWith(r, StringComparison.OrdinalIgnoreCase));
+            var packageKey = root == null ? null : MakeRelativePackageKey(root, packageDir);
+            var json = JObject.Parse(System.IO.File.ReadAllText(manifestPath, System.Text.Encoding.UTF8));
+            var images = json["images"] as JArray;
+            if (images == null)
+                return result;
+
+            foreach (var image in images.OfType<JObject>())
+            {
+                var role = (string)image["role"];
+                var file = (string)image["file"];
+                if (string.IsNullOrWhiteSpace(role) || string.IsNullOrWhiteSpace(file))
+                    continue;
+
+                result.Add(Tuple.Create(role, TargetForManifestRole(role), file,
+                    string.IsNullOrWhiteSpace(packageKey) ? null : BuildOfflinePreviewUrl(packageKey, file)));
+            }
+
+            return result;
+        }
+
+        private static string ExtractOfflinePackageId(string description)
+        {
+            if (string.IsNullOrWhiteSpace(description))
+                return null;
+
+            var marker = "Offline package:";
+            var markerIndex = description.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+            if (markerIndex < 0)
+                return null;
+
+            var afterMarker = description.Substring(markerIndex + marker.Length).Trim();
+            return afterMarker.Split(new[] { '.', ' ' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        }
+
+        private static string TargetForManifestRole(string role)
+        {
+            switch ((role ?? string.Empty).ToLowerInvariant())
+            {
+                case "visible_front": return "VIS Görünür Işık";
+                case "uv_front": return "UV Görsel";
+                case "ir": return "IR Görsel";
+                case "watermark": return "FİLİGRAN Filigran";
+                case "microprint": return "MİKROBASKI Mikrobaskı";
+                default: return "Ek görsel";
+            }
+        }
+
+        private bool ReferenceImageExists(string virtualPath)
+        {
+            var physicalPath = ResolveReferenceImagePath(virtualPath);
+            return !string.IsNullOrWhiteSpace(physicalPath) && System.IO.File.Exists(physicalPath);
+        }
+
+        private string ResolveReferenceImagePath(string virtualPath)
+        {
+            if (string.IsNullOrWhiteSpace(virtualPath))
+                return null;
+
+            var normalized = virtualPath.Trim();
+            if (!normalized.StartsWith("/Uploads/References/", StringComparison.OrdinalIgnoreCase)
+                && !normalized.StartsWith("~/Uploads/References/", StringComparison.OrdinalIgnoreCase))
+                return null;
+
+            return UploadStorage.TryMapUploadsVirtualPath(
+                normalized,
+                vp => Server.MapPath("~" + (vp.StartsWith("/") ? vp : "/" + vp)));
+        }
+
+        private OfflineReferencePackageEditViewModel ReloadOfflinePackageEditViewModel(OfflineReferencePackageEditViewModel posted)
+        {
+            var current = LoadOfflinePackageEditViewModel(posted.PackageKey);
+            if (current == null) return posted;
+
+            posted.PackageId = string.IsNullOrWhiteSpace(posted.PackageId) ? current.PackageId : posted.PackageId;
+            posted.VisibleFrontFile = current.VisibleFrontFile;
+            posted.VisibleBackFile = current.VisibleBackFile;
+            posted.UvFrontFile = current.UvFrontFile;
+            posted.IrFile = current.IrFile;
+            posted.WatermarkFile = current.WatermarkFile;
+            posted.MicroPrintFile = current.MicroPrintFile;
+            return posted;
+        }
+
+        private static string MakeRelativePackageKey(string root, string packageDir)
+        {
+            var rel = packageDir.Substring(root.TrimEnd(Path.DirectorySeparatorChar).Length).TrimStart(Path.DirectorySeparatorChar);
+            return rel.Replace(Path.DirectorySeparatorChar, '/');
+        }
+
+        private string BuildOfflinePreviewUrl(string packageKey, string fileName)
+        {
+            if (string.IsNullOrWhiteSpace(packageKey) || string.IsNullOrWhiteSpace(fileName))
+                return null;
+            return Url.Action("OfflinePackageImage", "ReferenceDocument", new { packageKey = packageKey, file = fileName });
+        }
+
+        private string CopyOfflinePackageImage(string packageDir, string fileName, string prefix)
+        {
+            if (string.IsNullOrWhiteSpace(fileName)) return null;
+
+            var sourcePath = Path.GetFullPath(Path.Combine(packageDir, fileName));
+            if (!sourcePath.StartsWith(Path.GetFullPath(packageDir), StringComparison.OrdinalIgnoreCase)
+                || !System.IO.File.Exists(sourcePath))
+                return null;
+
+            var ext = Path.GetExtension(sourcePath).ToLowerInvariant();
+            if (!IsAllowedImageExtension(ext)) return null;
+
+            var uploadDir = UploadStorage.GetUploadDirectory("References");
+
+            var finalName = $"{prefix}_{Guid.NewGuid()}{ext}";
+            var finalPath = Path.Combine(uploadDir, finalName);
+            System.IO.File.Copy(sourcePath, finalPath, true);
+            return UploadStorage.ToUploadsVirtualPath("References", finalName);
+        }
+
+        private static string BuildOfflineDescription(JObject json)
+        {
+            var packageId = (string)json["packageId"] ?? "";
+            var source = (string)json["source"] ?? "Offline";
+            var sourceId = Convert.ToString(json["sourceDocumentDetailsId"]);
+            var note = (string)json["offlineImportNote"] ?? "";
+            return $"{note} Offline package: {packageId}. Source: {source} {sourceId}".Trim();
+        }
+
+        private static string BuildPackageId(string source, string sourceId, string country, string documentType)
+        {
+            var raw = $"{source}-{sourceId}-{country}-{documentType}";
+            var chars = raw.ToLowerInvariant()
+                .Select(ch => char.IsLetterOrDigit(ch) ? ch : '-')
+                .ToArray();
+            var slug = new string(chars);
+            while (slug.Contains("--")) slug = slug.Replace("--", "-");
+            return slug.Trim('-');
+        }
+
+        private string GetNextOfflinePackageSourceId(string source)
+        {
+            var normalizedSource = string.IsNullOrWhiteSpace(source) ? "EdisonTD" : source.Trim();
+            var max = LoadOfflinePackages()
+                .Where(p => string.Equals(p.Source, normalizedSource, StringComparison.OrdinalIgnoreCase))
+                .Select(p =>
+                {
+                    int id;
+                    return int.TryParse(p.SourceDocumentDetailsId, out id) ? id : 0;
+                })
+                .DefaultIfEmpty(0)
+                .Max();
+
+            return (max + 1).ToString();
+        }
+
+        private static string SaveOfflinePackageUpload(string packageDir, HttpPostedFileBase file, string baseName)
+        {
+            if (file == null || file.ContentLength == 0) return null;
+
+            var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+            if (!IsAllowedImageExtension(ext))
+                throw new InvalidOperationException("Offline paket için sadece .jpg, .jpeg veya .png görseller kabul edilir.");
+
+            var fileName = baseName + ext;
+            var path = Path.Combine(packageDir, fileName);
+            file.SaveAs(path);
+            return fileName;
+        }
+
+        private IEnumerable<HttpPostedFileBase> GetUploadedFiles(string fieldName)
+        {
+            for (int i = 0; i < Request.Files.Count; i++)
+            {
+                var key = Request.Files.AllKeys[i];
+                if (!string.Equals(key, fieldName, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var file = Request.Files[i];
+                if (file != null && file.ContentLength > 0)
+                    yield return file;
+            }
+        }
+
+        private static AutoPackageImageRoles ClassifyAndSaveAutoImages(string packageDir, HttpPostedFileBase[] files, string assignmentsJson)
+        {
+            var roles = new AutoPackageImageRoles();
+            var items = new List<AutoImageCandidate>();
+            if (files == null) return roles;
+
+            foreach (var file in files.Where(f => f != null && f.ContentLength > 0))
+            {
+                var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+                if (!IsAllowedImageExtension(ext))
+                    throw new InvalidOperationException("Offline paket için sadece .jpg, .jpeg veya .png görseller kabul edilir.");
+
+                using (var img = System.Drawing.Image.FromStream(file.InputStream))
+                {
+                    items.Add(new AutoImageCandidate
+                    {
+                        File = file,
+                        OriginalFileName = file.FileName,
+                        Extension = ext,
+                        Width = img.Width,
+                        Height = img.Height,
+                        Area = img.Width * img.Height,
+                        Brightness = EstimateBrightness(img),
+                        GreenDominance = EstimateGreenDominance(img)
+                    });
+                }
+                file.InputStream.Position = 0;
+            }
+
+            if (!items.Any()) return roles;
+
+            ApplyUserAssignments(packageDir, roles, items, assignmentsJson);
+
+            var usable = items.Where(i => i.Area > 40000).OrderByDescending(i => i.Area).ToList();
+            if (!usable.Any()) return roles;
+
+            var uv = !string.IsNullOrWhiteSpace(roles.UvFront) ? null : usable
+                .Where(i => i.Brightness < 115 && i.GreenDominance > 18)
+                .OrderByDescending(i => i.GreenDominance)
+                .FirstOrDefault();
+            if (uv != null)
+            {
+                roles.UvFront = SaveCandidate(packageDir, uv, "uv_front");
+                usable.Remove(uv);
+            }
+
+            var portrait = !string.IsNullOrWhiteSpace(roles.DetailPortrait) ? null : usable
+                .Where(i => i.Height > i.Width * 1.15)
+                .OrderByDescending(i => i.Area)
+                .FirstOrDefault();
+            if (portrait != null)
+            {
+                roles.DetailPortrait = SaveCandidate(packageDir, portrait, "detail_portrait_security_pattern");
+                usable.Remove(portrait);
+            }
+
+            var back = !string.IsNullOrWhiteSpace(roles.VisibleBack) ? null : usable
+                .Where(i => i.Width > i.Height * 1.25 && LooksLikeBackOrCode(i.OriginalFileName))
+                .OrderByDescending(i => i.Area)
+                .FirstOrDefault()
+                ?? (!string.IsNullOrWhiteSpace(roles.VisibleBack) ? null : usable.Where(i => i.Width > i.Height * 1.25).Skip(1).FirstOrDefault());
+            if (back != null)
+            {
+                roles.VisibleBack = SaveCandidate(packageDir, back, "vis_back_mrz_barcode");
+                usable.Remove(back);
+            }
+
+            var front = !string.IsNullOrWhiteSpace(roles.VisibleFront) ? null : usable
+                .Where(i => i.Width > i.Height * 1.15)
+                .OrderByDescending(i => i.Area)
+                .FirstOrDefault();
+            if (front != null)
+            {
+                roles.VisibleFront = SaveCandidate(packageDir, front, "vis_front");
+                usable.Remove(front);
+            }
+
+            var detail = !string.IsNullOrWhiteSpace(roles.DetailData) ? null : usable.OrderByDescending(i => i.Area).FirstOrDefault();
+            if (detail != null)
+            {
+                roles.DetailData = SaveCandidate(packageDir, detail, "detail_data_area");
+                usable.Remove(detail);
+            }
+
+            if (string.IsNullOrWhiteSpace(roles.MicroPrint))
+                roles.MicroPrint = roles.DetailData;
+            return roles;
+        }
+
+        private static void ApplyUserAssignments(string packageDir, AutoPackageImageRoles roles, List<AutoImageCandidate> items, string assignmentsJson)
+        {
+            if (string.IsNullOrWhiteSpace(assignmentsJson)) return;
+
+            JArray arr;
+            try { arr = JArray.Parse(assignmentsJson); }
+            catch { return; }
+
+            foreach (var row in arr.OfType<JObject>())
+            {
+                var name = (string)row["name"];
+                var size = (long?)row["size"] ?? -1;
+                var role = ((string)row["role"] ?? "").Trim();
+                if (string.IsNullOrWhiteSpace(role) || role == "auto") continue;
+
+                var item = items.FirstOrDefault(i =>
+                    string.Equals(i.OriginalFileName, name, StringComparison.OrdinalIgnoreCase)
+                    && (size < 0 || i.File.ContentLength == size));
+                if (item == null) continue;
+
+                if (role == "ignore")
+                {
+                    items.Remove(item);
+                    continue;
+                }
+
+                var saved = SaveCandidate(packageDir, item, BaseNameForRole(role));
+                AssignRole(roles, role, saved);
+                items.Remove(item);
+            }
+        }
+
+        private static string BaseNameForRole(string role)
+        {
+            switch (role)
+            {
+                case "visible_front": return "vis_front";
+                case "visible_back": return "vis_back_mrz_barcode";
+                case "uv_front": return "uv_front";
+                case "ir": return "ir";
+                case "watermark": return "watermark";
+                case "microprint": return "microprint";
+                case "detail_data_area": return "detail_data_area";
+                case "detail_portrait": return "detail_portrait_security_pattern";
+                default: return "extra";
+            }
+        }
+
+        private static void AssignRole(AutoPackageImageRoles roles, string role, string fileName)
+        {
+            switch (role)
+            {
+                case "visible_front": roles.VisibleFront = fileName; break;
+                case "visible_back": roles.VisibleBack = fileName; break;
+                case "uv_front": roles.UvFront = fileName; break;
+                case "ir": roles.Ir = fileName; break;
+                case "watermark": roles.Watermark = fileName; break;
+                case "microprint": roles.MicroPrint = fileName; break;
+                case "detail_data_area": roles.DetailData = fileName; break;
+                case "detail_portrait": roles.DetailPortrait = fileName; break;
+            }
+        }
+
+        private static bool LooksLikeBackOrCode(string fileName)
+        {
+            var s = (fileName ?? string.Empty).ToLowerInvariant();
+            return s.Contains("back") || s.Contains("mrz") || s.Contains("barcode") || s.Contains("code");
+        }
+
+        private static string SaveCandidate(string packageDir, AutoImageCandidate candidate, string baseName)
+        {
+            var fileName = baseName + candidate.Extension;
+            var path = Path.Combine(packageDir, fileName);
+            candidate.File.SaveAs(path);
+            return fileName;
+        }
+
+        private static double EstimateBrightness(System.Drawing.Image image)
+        {
+            using (var bmp = new System.Drawing.Bitmap(image, new System.Drawing.Size(80, 80)))
+            {
+                double sum = 0;
+                int count = 0;
+                for (int y = 0; y < bmp.Height; y += 4)
+                {
+                    for (int x = 0; x < bmp.Width; x += 4)
+                    {
+                        var c = bmp.GetPixel(x, y);
+                        sum += c.R * 0.299 + c.G * 0.587 + c.B * 0.114;
+                        count++;
+                    }
+                }
+                return count > 0 ? sum / count : 0;
+            }
+        }
+
+        private static double EstimateGreenDominance(System.Drawing.Image image)
+        {
+            using (var bmp = new System.Drawing.Bitmap(image, new System.Drawing.Size(80, 80)))
+            {
+                double sum = 0;
+                int count = 0;
+                for (int y = 0; y < bmp.Height; y += 4)
+                {
+                    for (int x = 0; x < bmp.Width; x += 4)
+                    {
+                        var c = bmp.GetPixel(x, y);
+                        sum += c.G - ((c.R + c.B) / 2.0);
+                        count++;
+                    }
+                }
+                return count > 0 ? sum / count : 0;
+            }
+        }
+
+        private static void WriteOfflineManifest(
+            string packageDir,
+            string packageId,
+            OfflineReferencePackageCreateViewModel vm,
+            string visibleFront,
+            string visibleBack,
+            string uvFront,
+            string ir,
+            string watermark,
+            string micro,
+            string detailData,
+            string detailPortrait)
+        {
+            var images = new JArray();
+            AddManifestImage(images, visibleFront, "visible_front", "vis", "Ön yüz görünür ışık referans görseli.");
+            AddManifestImage(images, visibleBack, "visible_back", "vis", "Arka yüz, barkod veya MRZ alanı.");
+            AddManifestImage(images, uvFront, "uv_front", "uv", "Ön yüz UV referans görseli.");
+            AddManifestImage(images, ir, "ir", "ir", "IR referans görseli.");
+            AddManifestImage(images, watermark, "watermark", "watermark", "Filigran referans görseli.");
+            AddManifestImage(images, micro, "microprint", "micro", "Mikrobaskı veya ince detay referans görseli.");
+            AddManifestImage(images, detailData, "detail_data_area", "micro", "Kişisel veri alanı yakın detay görseli.");
+            AddManifestImage(images, detailPortrait, "detail_portrait", "vis", "Portre ve güvenlik arka planı yakın detay görseli.");
+
+            var manifest = new JObject
+            {
+                ["source"] = vm.Source,
+                ["sourceDocumentDetailsId"] = vm.SourceDocumentDetailsId,
+                ["packageId"] = packageId,
+                ["countryTr"] = vm.CountryTr,
+                ["documentTypeTr"] = vm.DocumentTypeTr,
+                ["offlineImportNote"] = string.IsNullOrWhiteSpace(vm.Note)
+                    ? "Kullanıcı tarafından manuel indirilen görsellerden oluşturulan offline referans paketi."
+                    : vm.Note,
+                ["primaryReferenceMapping"] = new JObject
+                {
+                    ["visibleImage"] = visibleFront,
+                    ["uvImage"] = uvFront,
+                    ["irImage"] = ir,
+                    ["watermarkImage"] = watermark,
+                    ["microPrintImage"] = micro
+                },
+                ["images"] = images,
+                ["suggestedSecurityTerms"] = new JArray(
+                    "DOC_BACKGROUND_PATTERN",
+                    "DOC_GUILLOCHE",
+                    "DOC_HOLDER_PORTRAIT",
+                    "DOC_BARCODE",
+                    "DOC_MICROPRINT",
+                    "DOC_LAMINATE",
+                    "DOC_PERSONALIZATION",
+                    "DOC_ANTI_COPY_PATTERN")
+            };
+
+            System.IO.File.WriteAllText(
+                Path.Combine(packageDir, "manifest.json"),
+                manifest.ToString(Newtonsoft.Json.Formatting.Indented),
+                System.Text.Encoding.UTF8);
+        }
+
+        private static void AddManifestImage(JArray images, string file, string role, string layer, string description)
+        {
+            if (string.IsNullOrWhiteSpace(file)) return;
+            images.Add(new JObject
+            {
+                ["file"] = file,
+                ["role"] = role,
+                ["layer"] = layer,
+                ["descriptionTr"] = description
+            });
+        }
+
+        private static IEnumerable<SelectListItem> GetCountryList()
+        {
+            return Sahtecilik.Helpers.CountryList.GetAll();
+        }
+
+        private void PopulateEditLists(ReferenceDocumentEditViewModel vm)
+        {
+            if (vm == null) return;
+
+            vm.CountryList = GetCountryList();
+            vm.DocumentTypeList = GetDocumentTypeList();
+
+            var doc = _service.GetById(vm.Id);
+            if (doc == null) return;
+
+            vm.ExistingVisibleImagePath = doc.VisibleImagePath;
+            vm.ExistingUvImagePath = doc.UvImagePath;
+            vm.ExistingIrImagePath = doc.IrImagePath;
+            vm.ExistingWatermarkImagePath = doc.WatermarkImagePath;
+            vm.ExistingMicroPrintImagePath = doc.MicroPrintImagePath;
+        }
+
+        private static IEnumerable<SelectListItem> GetDocumentTypeList()
+        {
+            return new[]
+            {
+                new SelectListItem { Value = "Umuma Mahsus Pasaport", Text = "Umuma Mahsus Pasaport" },
+                new SelectListItem { Value = "Diplomatik Pasaport", Text = "Diplomatik Pasaport" },
+                new SelectListItem { Value = "Servis Pasaportu", Text = "Servis Pasaportu" },
+                new SelectListItem { Value = "Hizmet Pasaportu", Text = "Hizmet Pasaportu" },
+                new SelectListItem { Value = "Haymatlas", Text = "Haymatlas" },
+                new SelectListItem { Value = "Gemi Adamı Cüzdanı", Text = "Gemi Adamı Cüzdanı" },
+                new SelectListItem { Value = "Kimlik Kartı", Text = "Kimlik Kartı" },
+                new SelectListItem { Value = "Oturum İzin Kartı", Text = "Oturum İzin Kartı" },
+                new SelectListItem { Value = "Vize", Text = "Vize" }
+            };
+        }
+
+        private static OfflineReferencePackageCreateViewModel PrepareOfflinePackageCreateViewModel(OfflineReferencePackageCreateViewModel vm)
+        {
+            vm.CountryList = GetCountryList();
+            vm.DocumentTypeList = GetDocumentTypeList();
+            return vm;
+        }
+
+        private static OfflineReferencePackageEditViewModel PrepareOfflinePackageEditViewModel(OfflineReferencePackageEditViewModel vm)
+        {
+            vm.CountryList = GetCountryList();
+            vm.DocumentTypeList = GetDocumentTypeList();
+            return vm;
+        }
+
+        private string SaveUploadedFile(HttpPostedFileBase file, string prefix)
+        {
+            if (file == null || file.ContentLength == 0) return null;
+
+            var uploadDir = UploadStorage.GetUploadDirectory("References");
+
+            var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+            if (!IsAllowedUploadExtension(extension))
+                throw new InvalidOperationException("Sadece .jpg, .jpeg, .png veya .pdf dosyaları yüklenebilir.");
+
+            if (extension == ".pdf")
+            {
+                var tempName = $"{prefix}_{Guid.NewGuid()}_temp.pdf";
+                var tempPath = Path.Combine(uploadDir, tempName);
+                file.SaveAs(tempPath);
+
+                try
+                {
+                    Type pdfDocType = Type.GetType("PdfiumViewer.PdfDocument, PdfiumViewer");
+                    if (pdfDocType == null)
+                        throw new Exception("PdfiumViewer kütüphanesi bulunamadı! PDF yükleyebilmek için PdfiumViewer.dll ve pdfium.dll dosyalarını projenin bin klasörüne atın.");
+
+                    object pdfDoc = pdfDocType.GetMethod("Load", new[] { typeof(string) }).Invoke(null, new object[] { tempPath });
+                    if (pdfDoc != null)
+                    {
+                        var finalName = $"{prefix}_{Guid.NewGuid()}.jpg";
+                        var finalPath = Path.Combine(uploadDir, finalName);
+
+                        var img = (System.Drawing.Image)pdfDocType.GetMethod("Render", new[] { typeof(int), typeof(int), typeof(int), typeof(bool) })
+                                        .Invoke(pdfDoc, new object[] { 0, 300, 300, true });
+
+                        img.Save(finalPath, System.Drawing.Imaging.ImageFormat.Jpeg);
+
+                        var disposeMethod = pdfDocType.GetMethod("Dispose");
+                        if (disposeMethod != null) disposeMethod.Invoke(pdfDoc, null);
+
+                        System.IO.File.Delete(tempPath);
+            return UploadStorage.ToUploadsVirtualPath("References", finalName);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    if (System.IO.File.Exists(tempPath))
+                        System.IO.File.Delete(tempPath);
+                    throw new Exception("PDF görüntüye çevrilemedi: " + ex.Message);
+                }
+            }
+
+            var fileName = $"{prefix}_{Guid.NewGuid()}{extension}";
+            var filePath = Path.Combine(uploadDir, fileName);
+            file.SaveAs(filePath);
+            return UploadStorage.ToUploadsVirtualPath("References", fileName);
+        }
+
+        private string SaveFileFromUrl(string url, string prefix)
+        {
+            string _;
+            return SaveFileFromUrl(url, prefix, out _);
+        }
+
+        private string SaveFileFromUrl(string url, string prefix, out string error)
+        {
+            error = null;
+            if (string.IsNullOrWhiteSpace(url))
+            {
+                error = "URL boş.";
+                return null;
+            }
+
+            try
+            {
+                var uploadDir = UploadStorage.GetUploadDirectory("References");
+
+                // .NET Framework için bazı sunucularda TLS sürümü zorunluluğu olabiliyor.
+                ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls
+                    | SecurityProtocolType.Tls11
+                    | SecurityProtocolType.Tls12;
+
+                var normalizedUrl = url.Trim();
+                if (!normalizedUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+                    !normalizedUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                {
+                    normalizedUrl = "http://" + normalizedUrl;
+                }
+
+                Uri uri;
+                if (!Uri.TryCreate(normalizedUrl, UriKind.Absolute, out uri))
+                {
+                    error = "Geçersiz URL formatı.";
+                    return null;
+                }
+
+                string extFromPath = Path.GetExtension(uri.AbsolutePath ?? string.Empty)?.ToLowerInvariant();
+                string contentType = null;
+
+                // URL'den dosyayı indir.
+                string tempPath = Path.Combine(uploadDir, $"{prefix}_{Guid.NewGuid()}_temp.bin");
+                var request = (HttpWebRequest)WebRequest.Create(uri);
+                request.AllowAutoRedirect = true;
+                request.Timeout = 60000;
+                request.UserAgent = "Mozilla/5.0";
+
+                using (var response = (HttpWebResponse)request.GetResponse())
+                using (var rs = response.GetResponseStream())
+                using (var fs = System.IO.File.Create(tempPath))
+                {
+                    contentType = (response.ContentType ?? string.Empty).ToLowerInvariant();
+                    if (rs == null) throw new Exception("URL yanıt akışı boş.");
+                    rs.CopyTo(fs);
+                }
+
+                bool isPdf = extFromPath == ".pdf" || contentType.Contains("application/pdf");
+
+                if (isPdf)
+                {
+                    string finalName = $"{prefix}_{Guid.NewGuid()}.jpg";
+                    string finalPath = Path.Combine(uploadDir, finalName);
+
+                    try
+                    {
+                        Type pdfDocType = Type.GetType("PdfiumViewer.PdfDocument, PdfiumViewer");
+                        if (pdfDocType == null)
+                            throw new Exception("PdfiumViewer kütüphanesi bulunamadı! PDF yükleyebilmek için PdfiumViewer.dll ve pdfium.dll dosyalarını projenin bin klasörüne atın.");
+
+                        object pdfDoc = pdfDocType.GetMethod("Load", new[] { typeof(string) }).Invoke(null, new object[] { tempPath });
+                        if (pdfDoc != null)
+                        {
+                            var img = (System.Drawing.Image)pdfDocType.GetMethod("Render", new[] { typeof(int), typeof(int), typeof(int), typeof(bool) })
+                                            .Invoke(pdfDoc, new object[] { 0, 300, 300, true });
+
+                            img.Save(finalPath, System.Drawing.Imaging.ImageFormat.Jpeg);
+
+                            var disposeMethod = pdfDocType.GetMethod("Dispose");
+                            if (disposeMethod != null) disposeMethod.Invoke(pdfDoc, null);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        if (System.IO.File.Exists(tempPath)) System.IO.File.Delete(tempPath);
+                        throw new Exception("PDF görüntüye çevrilemedi: " + ex.Message);
+                    }
+
+                    if (System.IO.File.Exists(tempPath)) System.IO.File.Delete(tempPath);
+                    return UploadStorage.ToUploadsVirtualPath("References", finalName);
+                }
+                else
+                {
+                    string finalExt = extFromPath;
+                    if (string.IsNullOrWhiteSpace(finalExt) || finalExt.Length > 5)
+                    {
+                        if (contentType.Contains("png")) finalExt = ".png";
+                        else if (contentType.Contains("jpeg") || contentType.Contains("jpg")) finalExt = ".jpg";
+                        else finalExt = ".jpg";
+                    }
+
+                    if (!IsAllowedImageExtension(finalExt))
+                    {
+                        if (System.IO.File.Exists(tempPath)) System.IO.File.Delete(tempPath);
+                        error = "URL geçerli bir görsel veya PDF dosyası döndürmüyor.";
+                        return null;
+                    }
+
+                    string finalName = $"{prefix}_{Guid.NewGuid()}{finalExt}";
+                    string finalPath = Path.Combine(uploadDir, finalName);
+                    System.IO.File.Move(tempPath, finalPath);
+                    return UploadStorage.ToUploadsVirtualPath("References", finalName);
+                }
+            }
+            catch (WebException wex)
+            {
+                error = wex.Status == WebExceptionStatus.Timeout 
+                    ? "İşlem zaman aşımına uğradı (URL yanıt vermiyor veya dosya çok büyük)." 
+                    : $"Ağ hatası: {wex.Message}";
+                return null;
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return null;
+            }
+        }
+
+        private static bool IsAllowedUploadExtension(string extension)
+        {
+            return string.Equals(extension, ".jpg", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(extension, ".jpeg", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(extension, ".png", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(extension, ".pdf", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsAllowedImageExtension(string extension)
+        {
+            return string.Equals(extension, ".jpg", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(extension, ".jpeg", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(extension, ".png", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private sealed class AutoPackageImageRoles
+        {
+            public string VisibleFront { get; set; }
+            public string VisibleBack { get; set; }
+            public string UvFront { get; set; }
+            public string Ir { get; set; }
+            public string Watermark { get; set; }
+            public string MicroPrint { get; set; }
+            public string DetailData { get; set; }
+            public string DetailPortrait { get; set; }
+        }
+
+        private sealed class AutoImageCandidate
+        {
+            public HttpPostedFileBase File { get; set; }
+            public string OriginalFileName { get; set; }
+            public string Extension { get; set; }
+            public int Width { get; set; }
+            public int Height { get; set; }
+            public int Area { get; set; }
+            public double Brightness { get; set; }
+            public double GreenDominance { get; set; }
+        }
+    }
+}

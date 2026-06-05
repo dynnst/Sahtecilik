@@ -1,0 +1,242 @@
+/* Compare Page Styles */
+
+/* Forensic overlay colors */
+.forensic-success { stroke: #22c55e; fill: rgba(34,197,94,0.12); }
+.forensic-warning { stroke: #eab308; fill: rgba(234,179,8,0.18); }
+.forensic-danger { stroke: #ef4444; fill: rgba(239,68,68,0.2); }
+
+/* Region overlay colors */
+.region-photo { stroke: #3b82f6; }
+.region-passport { stroke: #22c55e; }
+.region-birth { stroke: #f59e0b; }
+.region-expiry { stroke: #ef4444; }
+
+/* Image containers with zoom support */
+.zoom-container {
+    overflow: hidden;
+    max-height: 480px;
+    position: relative;
+}
+
+.zoom-wrapper {
+    transform-origin: 50% 50%;
+    transition: transform-origin 0.1s ease-out;
+}
+
+/* Image comparison styles */
+.comparison-image {
+    max-height: 480px;
+    object-fit: contain;
+    background: #111;
+    transition: opacity 0.2s;
+}
+
+/* SVG overlays */
+.svg-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+.svg-overlay.interactive {
+    pointer-events: auto;
+    cursor: crosshair;
+}
+
+/* Region cards */
+.region-card {
+    border: 2px solid transparent;
+    transition: all 0.2s;
+}
+
+.region-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+}
+
+.region-card.active {
+    border-color: #facc15;
+    box-shadow: 0 0 0 3px rgba(250,204,21,0.2);
+}
+
+/* Region crop images */
+.region-crop {
+    object-fit: contain;
+    max-height: 100px;
+    background: #111;
+    border: 1px solid #dee2e6;
+}
+
+/* Region placeholder */
+.region-placeholder {
+    min-height: 80px;
+    background: #1a1a1a;
+    font-size: 11px;
+    text-align: center;
+    padding: 4px;
+    color: #888;
+    border: 1px solid #333;
+}
+
+/* Channel tabs */
+.channel-tabs .btn {
+    font-size: 0.85rem;
+    padding: 0.35rem 0.75rem;
+}
+
+.channel-tabs .btn-light {
+    background: #fff;
+    border-color: #fff;
+}
+
+.channel-tabs .btn-outline-light:hover {
+    background: rgba(255,255,255,0.1);
+}
+
+/* Zoom controls */
+.zoom-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.zoom-slider {
+    width: 120px;
+}
+
+.zoom-value {
+    min-width: 30px;
+    font-size: 0.85rem;
+}
+
+/* Forensic accordion */
+.forensic-accordion .accordion-button {
+    padding: 0.5rem 1rem;
+    font-size: 0.9rem;
+}
+
+.forensic-accordion .accordion-body {
+    padding: 0.5rem;
+}
+
+/* Forensic technique table */
+.technique-table {
+    font-size: 0.85rem;
+}
+
+.technique-table th {
+    background: #f8f9fa;
+    font-weight: 600;
+}
+
+.technique-title {
+    font-weight: 600;
+    font-size: 0.85rem;
+}
+
+.technique-description {
+    font-size: 11px;
+    color: #6c757d;
+}
+
+/* Analysis report cards */
+.analysis-card {
+    transition: all 0.2s;
+}
+
+.analysis-card:hover {
+    transform: translateY(-2px);
+}
+
+.analysis-card-header {
+    padding: 0.5rem 0.75rem;
+}
+
+.analysis-card-body {
+    padding: 0.75rem;
+}
+
+/* Progress bars */
+.analysis-progress {
+    height: 8px;
+    margin-bottom: 0.5rem;
+}
+
+/* Badge styles */
+.badge-score {
+    font-size: 0.75rem;
+    padding: 0.25rem 0.5rem;
+}
+
+/* Finding list */
+.finding-list {
+    font-size: 0.85rem;
+    margin-top: 0.5rem;
+}
+
+.finding-list li {
+    margin-bottom: 0.25rem;
+}
+
+/* Thread security canvas */
+.thread-canvas {
+    border: 1px solid #dee2e6;
+    background: #000;
+}
+
+/* Forensic overlay pills */
+.forensic-pill {
+    background: rgba(0,0,0,0.7);
+    padding: 2px 6px;
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: bold;
+    color: white;
+}
+
+/* Region forensic panel */
+.region-forensic-panel {
+    font-size: 0.85rem;
+    margin-top: 0.5rem;
+}
+
+.region-forensic-panel details {
+    cursor: pointer;
+}
+
+.region-forensic-panel summary {
+    padding: 0.25rem 0.5rem;
+    background: rgba(0,0,0,0.05);
+    border-radius: 4px;
+}
+
+/* Decision form */
+.decision-form {
+    background: #fff9e6;
+    border: 2px solid #ffc107;
+    border-radius: 8px;
+    padding: 1rem;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .comparison-image {
+        max-height: 300px;
+    }
+
+    .zoom-controls {
+        flex-wrap: wrap;
+        gap: 0.25rem;
+    }
+
+    .zoom-slider {
+        width: 100%;
+    }
+
+    .channel-tabs {
+        flex-wrap: wrap;
+    }
+}

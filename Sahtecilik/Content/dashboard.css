@@ -1,0 +1,361 @@
+/* ----- GENEL SAYFA ----- */
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: #f0f2f5;
+    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+.dashboard-container {
+    max-width: 1400px;
+    margin: 2rem auto;
+    padding: 0 1.5rem;
+}
+
+/* ----- HOÞ GELDÝN KARTI ----- */
+.welcome-card {
+    background: linear-gradient(105deg, #ffffff 0%, #f8fafc 100%);
+    border-radius: 1.5rem;
+    padding: 1.2rem 2rem;
+    margin-bottom: 2rem;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.03), 0 2px 6px rgba(0, 0, 0, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.5);
+}
+
+/* ----- BAÞLIK VE BUTONLAR ----- */
+.page-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-bottom: 1.5rem;
+}
+
+.page-header h2 {
+    font-weight: 700;
+    background: linear-gradient(135deg, #1e293b, #2d3a4e);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    font-size: 1.8rem;
+    letter-spacing: -0.3px;
+}
+
+.btn-primary-custom, .btn-outline-custom {
+    padding: 0.5rem 1.2rem;
+    border-radius: 2rem;
+    font-weight: 600;
+    font-size: 0.85rem;
+    transition: all 0.25s ease;
+    text-decoration: none;
+    display: inline-block;
+}
+
+.btn-primary-custom {
+    background: linear-gradient(100deg, #0f2b3d, #1e4a76);
+    border: none;
+    color: white;
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.05);
+}
+
+.btn-primary-custom:hover {
+    transform: translateY(-2px);
+    filter: brightness(1.05);
+    box-shadow: 0 10px 20px rgba(0, 0, 0, 0.1);
+    color: white;
+}
+
+.btn-outline-custom {
+    background: transparent;
+    border: 1px solid #cbd5e1;
+    color: #1e293b;
+}
+
+.btn-outline-custom:hover {
+    background: #f1f5f9;
+    transform: translateY(-2px);
+}
+
+.btn-sm-custom {
+    padding: 0.25rem 0.9rem;
+    font-size: 0.75rem;
+    border-radius: 1.5rem;
+    background: #3b82f6;
+    color: white;
+    text-decoration: none;
+    transition: 0.2s;
+}
+
+.btn-sm-custom:hover {
+    background: #2563eb;
+    transform: translateY(-1px);
+}
+
+/* ----- KARTLAR (MODERN) ----- */
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 1.2rem;
+    margin-bottom: 2rem;
+}
+
+.stat-card {
+    background: white;
+    border-radius: 1.25rem;
+    padding: 1rem;
+    text-align: center;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
+    transition: all 0.25s;
+    border: 1px solid #eef2f6;
+}
+
+.stat-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 15px 30px rgba(0, 0, 0, 0.05);
+}
+
+.stat-icon {
+    font-size: 2rem;
+    margin-bottom: 0.5rem;
+}
+
+.stat-number {
+    font-size: 2rem;
+    font-weight: 800;
+    margin: 0.25rem 0;
+    line-height: 1;
+}
+
+.stat-label {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    color: #5b6e8c;
+}
+
+.stat-footer {
+    margin-top: 0.5rem;
+    font-size: 0.7rem;
+}
+
+/* Kart renkleri */
+.stat-card.primary .stat-icon { color: #3b82f6; }
+.stat-card.success .stat-icon { color: #10b981; }
+.stat-card.danger .stat-icon { color: #ef4444; }
+.stat-card.warning .stat-icon { color: #f59e0b; }
+.stat-card.secondary .stat-icon { color: #6c757d; }
+.stat-card.dark .stat-icon { color: #1e293b; }
+
+/* ----- ARAMA PANELÝ ----- */
+.search-panel {
+    background: white;
+    border-radius: 1.25rem;
+    padding: 1rem 1.5rem;
+    margin-bottom: 1.5rem;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
+    border: 1px solid #eef2f6;
+}
+
+.filter-input-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.8rem;
+    align-items: flex-end;
+}
+
+.filter-group {
+    flex: 1;
+    min-width: 130px;
+}
+
+.filter-group label {
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #5b6e8c;
+    margin-bottom: 0.2rem;
+    display: block;
+}
+
+.filter-group input, .filter-group select {
+    width: 100%;
+    padding: 0.5rem 0.8rem;
+    border-radius: 1rem;
+    border: 1px solid #e2e8f0;
+    font-size: 0.8rem;
+    transition: 0.2s;
+}
+
+.filter-group input:focus, .filter-group select:focus {
+    border-color: #3b82f6;
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(59,130,246,0.15);
+}
+
+.btn-reset {
+    background: #f1f5f9;
+    border: none;
+    padding: 0.5rem 1.2rem;
+    border-radius: 2rem;
+    font-weight: 600;
+    font-size: 0.75rem;
+    color: #1e293b;
+    transition: 0.2s;
+    cursor: pointer;
+}
+
+.btn-reset:hover {
+    background: #e2e8f0;
+    transform: translateY(-1px);
+}
+
+/* ----- TABLO (SIRALANABÝLÝR) ----- */
+.table-wrapper {
+    background: white;
+    border-radius: 1.25rem;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.02);
+    overflow-x: auto;
+    border: 1px solid #edf2f7;
+}
+
+.inspection-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+    min-width: 700px;
+}
+
+.inspection-table th {
+    background: #f9fbfd;
+    padding: 0.9rem 1rem;
+    font-weight: 700;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: #334155;
+    border-bottom: 1px solid #e9edf2;
+    cursor: pointer;
+    user-select: none;
+    transition: background 0.2s;
+}
+
+.inspection-table th:hover {
+    background: #f1f5f9;
+}
+
+.inspection-table th i.bi {
+    margin-left: 6px;
+    font-size: 0.7rem;
+    opacity: 0.6;
+}
+
+.inspection-table td {
+    padding: 0.9rem 1rem;
+    border-bottom: 1px solid #f0f4f9;
+    vertical-align: middle;
+    color: #1e293b;
+}
+
+.inspection-table tbody tr {
+    transition: all 0.2s ease;
+}
+
+.inspection-table tbody tr:hover {
+    background-color: #fefce8;
+}
+
+/* Badge stilleri */
+.badge-custom-sm {
+    display: inline-block;
+    padding: 0.2rem 0.8rem;
+    border-radius: 2rem;
+    font-weight: 600;
+    font-size: 0.65rem;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
+}
+
+.badge-approved-sm {
+    background: #dcfce7;
+    color: #15803d;
+    border-left: 2px solid #22c55e;
+}
+
+.badge-suspicious-sm {
+    background: #fee2e2;
+    color: #b91c1c;
+    border-left: 2px solid #ef4444;
+}
+
+.badge-manual-sm {
+    background: #fff3e3;
+    color: #b45309;
+    border-left: 2px solid #f97316;
+}
+
+.badge-pending-sm {
+    background: #eef2ff;
+    color: #4338ca;
+    border-left: 2px solid #6366f1;
+}
+
+/* Butonlar tablo içi */
+.btn-view {
+    background: transparent;
+    border: 1px solid #cbd5e1;
+    padding: 0.2rem 0.8rem;
+    border-radius: 1.5rem;
+    font-size: 0.7rem;
+    font-weight: 500;
+    color: #1e293b;
+    text-decoration: none;
+    transition: 0.2s;
+}
+
+.btn-view:hover {
+    background: #3b82f6;
+    border-color: #3b82f6;
+    color: white;
+}
+
+/* Sonuç yok mesajý */
+.no-result {
+    text-align: center;
+    padding: 2rem;
+    background: #fafcff;
+    border-radius: 1.5rem;
+    color: #5b6e8c;
+    font-weight: 500;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .dashboard-container {
+        padding: 0 1rem;
+    }
+
+    .page-header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 1rem;
+    }
+
+    .filter-group {
+        min-width: 100%;
+    }
+
+    .stats-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .inspection-table th, .inspection-table td {
+        padding: 0.6rem 0.5rem;
+        font-size: 0.75rem;
+    }
+}

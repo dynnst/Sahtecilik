@@ -1,0 +1,625 @@
+﻿@model Sahtecilik.ViewModels.InspectionHistoryViewModel
+@using Sahtecilik.Models
+@using System.Linq
+@{
+    ViewBag.Title = "İnceleme Geçmişi";
+}
+
+<style>
+    /* ----- GENEL SAYFA ----- */
+    * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+    }
+
+    body {
+        background: #f0f2f5;
+        font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    .history-container {
+        max-width: 1400px;
+        margin: 2rem auto;
+        padding: 0 1.5rem;
+    }
+
+    /* ----- BAŞLIK ALANI ----- */
+    .page-header {
+        background: linear-gradient(105deg, #ffffff 0%, #f8fafc 100%);
+        border-radius: 1.5rem;
+        padding: 1.2rem 2rem;
+        margin-bottom: 2rem;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.03), 0 2px 6px rgba(0, 0, 0, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.5);
+    }
+
+        .page-header h2 {
+            font-weight: 700;
+            background: linear-gradient(135deg, #1e293b, #2d3a4e);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            font-size: 1.8rem;
+            letter-spacing: -0.3px;
+        }
+
+    .btn-new-inspection {
+        background: linear-gradient(100deg, #0f2b3d, #1e4a76);
+        border: none;
+        padding: 0.6rem 1.6rem;
+        border-radius: 2.5rem;
+        font-weight: 600;
+        font-size: 0.9rem;
+        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.05);
+        transition: all 0.25s ease;
+        color: white !important;
+    }
+
+        .btn-new-inspection:hover {
+            transform: translateY(-3px);
+            filter: brightness(1.05);
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.1);
+        }
+
+    /* ----- ARAMA PANELİ (MODERN) ----- */
+    .search-panel {
+        background: white;
+        border-radius: 1.25rem;
+        padding: 1.5rem;
+        margin-bottom: 2rem;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.02), 0 1px 3px rgba(0, 0, 0, 0.03);
+        border: 1px solid #eef2f6;
+    }
+
+    .filter-input-group {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1rem;
+        align-items: flex-end;
+    }
+
+    .filter-group {
+        flex: 1;
+        min-width: 150px;
+    }
+
+        .filter-group label {
+            font-size: 0.7rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #5b6e8c;
+            margin-bottom: 0.3rem;
+            display: block;
+        }
+
+        .filter-group input, .filter-group select {
+            width: 100%;
+            padding: 0.6rem 1rem;
+            border-radius: 1rem;
+            border: 1px solid #e2e8f0;
+            background: #fefefe;
+            font-size: 0.85rem;
+            transition: 0.2s;
+        }
+
+            .filter-group input:focus, .filter-group select:focus {
+                border-color: #3b82f6;
+                outline: none;
+                box-shadow: 0 0 0 3px rgba(59,130,246,0.15);
+            }
+
+    .btn-reset {
+        background: #f1f5f9;
+        border: none;
+        padding: 0.6rem 1.5rem;
+        border-radius: 2rem;
+        font-weight: 600;
+        font-size: 0.8rem;
+        color: #1e293b;
+        transition: 0.2s;
+        cursor: pointer;
+    }
+
+        .btn-reset:hover {
+            background: #e2e8f0;
+            transform: translateY(-1px);
+        }
+
+    /* ----- TABLO (ŞIK, MODERN, SIRALANABİLİR) ----- */
+    .table-wrapper {
+        background: white;
+        border-radius: 1.5rem;
+        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.05);
+        overflow-x: auto;
+        border: 1px solid #edf2f7;
+    }
+
+    .inspection-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.85rem;
+        min-width: 800px;
+    }
+
+        .inspection-table th {
+            background: #f9fbfd;
+            padding: 1rem 1rem;
+            font-weight: 700;
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            color: #334155;
+            border-bottom: 1px solid #e9edf2;
+            cursor: pointer;
+            user-select: none;
+            transition: background 0.2s;
+            position: relative;
+        }
+
+            .inspection-table th:hover {
+                background: #f1f5f9;
+            }
+
+            .inspection-table th i.bi {
+                margin-left: 6px;
+                font-size: 0.75rem;
+                opacity: 0.6;
+                transition: opacity 0.2s;
+            }
+
+            .inspection-table th:hover i.bi {
+                opacity: 1;
+            }
+
+        .inspection-table td {
+            padding: 1rem;
+            border-bottom: 1px solid #f0f4f9;
+            vertical-align: middle;
+            color: #1e293b;
+        }
+
+        .inspection-table tbody tr {
+            transition: all 0.2s ease;
+        }
+
+            .inspection-table tbody tr:hover {
+                background-color: #fefce8;
+                transform: scale(1.002);
+                box-shadow: 0 2px 8px rgba(0,0,0,0.02);
+            }
+
+    /* Badge stilleri */
+    .badge-custom {
+        display: inline-block;
+        padding: 0.3rem 1rem;
+        border-radius: 2rem;
+        font-weight: 600;
+        font-size: 0.7rem;
+        letter-spacing: 0.3px;
+        text-align: center;
+        white-space: nowrap;
+    }
+
+    .badge-approved {
+        background: #dcfce7;
+        color: #15803d;
+        border-left: 3px solid #22c55e;
+    }
+
+    .badge-suspicious {
+        background: #fee2e2;
+        color: #b91c1c;
+        border-left: 3px solid #ef4444;
+    }
+
+    .badge-manual {
+        background: #fff3e3;
+        color: #b45309;
+        border-left: 3px solid #f97316;
+    }
+
+    .badge-pending {
+        background: #eef2ff;
+        color: #4338ca;
+        border-left: 3px solid #6366f1;
+    }
+
+    /* Butonlar */
+    .btn-outline-primary-custom {
+        background: transparent;
+        border: 1px solid #cbd5e1;
+        padding: 0.3rem 0.9rem;
+        border-radius: 1.5rem;
+        font-size: 0.75rem;
+        font-weight: 500;
+        color: #1e293b;
+        transition: all 0.2s;
+        text-decoration: none;
+        display: inline-block;
+    }
+
+        .btn-outline-primary-custom:hover {
+            background: #3b82f6;
+            border-color: #3b82f6;
+            color: white;
+            transform: translateY(-2px);
+        }
+
+    .btn-warning-custom {
+        background: #fef9c3;
+        border: none;
+        padding: 0.3rem 0.9rem;
+        border-radius: 1.5rem;
+        font-size: 0.75rem;
+        font-weight: 500;
+        color: #854d0e;
+        transition: all 0.2s;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+    }
+
+        .btn-warning-custom:hover {
+            background: #fde047;
+            transform: translateY(-2px);
+        }
+
+    .btn-security-term-custom {
+        background: linear-gradient(100deg, #facc15, #f97316);
+        border: 1px solid #f59e0b;
+        padding: 0.42rem 1.05rem;
+        border-radius: 1.5rem;
+        font-size: 0.78rem;
+        font-weight: 800;
+        color: #111827;
+        transition: all 0.2s;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        box-shadow: 0 0 0 rgba(250, 204, 21, .55);
+        animation: historySecurityPulse 1.45s infinite;
+    }
+
+        .btn-security-term-custom:hover {
+            color: #111827;
+            filter: brightness(1.04);
+            transform: translateY(-2px);
+        }
+
+    @@keyframes historySecurityPulse {
+        0% { box-shadow: 0 0 0 0 rgba(250, 204, 21, .62); }
+        70% { box-shadow: 0 0 0 8px rgba(250, 204, 21, 0); }
+        100% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0); }
+    }
+
+    /* Sonuç yok mesajı */
+    .no-result {
+        text-align: center;
+        padding: 3rem;
+        background: #fafcff;
+        border-radius: 1.5rem;
+        color: #5b6e8c;
+        font-weight: 500;
+    }
+
+    /* Responsive */
+    @@media (max-width: 768px) {
+        .history-container {
+            padding: 0 1rem;
+        }
+
+        .page-header {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 1rem;
+        }
+
+        .filter-group {
+            min-width: 100%;
+        }
+
+        .inspection-table th, .inspection-table td {
+            padding: 0.75rem 0.5rem;
+            font-size: 0.75rem;
+        }
+    }
+</style>
+
+<div class="history-container">
+    <div class="page-header d-flex justify-content-between align-items-center flex-wrap">
+        <h2><i class="bi bi-clock-history me-2"></i> İnceleme Geçmişi</h2>
+        @Html.ActionLink("+ Yeni İnceleme", "Create", null, new { @class = "btn-new-inspection" })
+    </div>
+
+    @if (!Model.HasCases)
+    {
+        <div class="alert alert-info rounded-4 border-0 shadow-sm">
+            <i class="bi bi-info-circle me-2"></i> Henüz inceleme yapılmamış.
+        </div>
+    }
+    else
+    {
+        <!-- ARAMA PANELİ -->
+        <div class="search-panel">
+            <div class="filter-input-group">
+                <div class="filter-group" style="flex:2;">
+                    <label><i class="bi bi-search"></i> Metin ara</label>
+                    <input type="text" id="searchText" class="form-control" placeholder="ID, belge tipi, ülke, operatör, not...">
+                </div>
+                <div class="filter-group">
+                    <label><i class="bi bi-tag"></i> Karar</label>
+                    <select id="filterDecision">
+                        <option value="">Tümü</option>
+                        <option value="Uygun">Uygun</option>
+                        <option value="Şüpheli">Şüpheli</option>
+                        <option value="Manuel İnceleme">Manuel İnceleme</option>
+                        <option value="Bekliyor">Bekliyor</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label><i class="bi bi-calendar"></i> Başlangıç</label>
+                    <input type="date" id="startDate">
+                </div>
+                <div class="filter-group">
+                    <label><i class="bi bi-calendar"></i> Bitiş</label>
+                    <input type="date" id="endDate">
+                </div>
+                <div class="filter-group">
+                    <label>&nbsp;</label>
+                    <button class="btn-reset" id="resetFilters"><i class="bi bi-arrow-repeat"></i> Sıfırla</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="table-wrapper">
+            <table class="inspection-table" id="inspectionTable">
+                <thead>
+                    <tr>
+                        <th data-sort="id"># <i class="bi bi-arrow-down-up"></i></th>
+                        <th data-sort="date">Tarih <i class="bi bi-arrow-down-up"></i></th>
+                        <th data-sort="doc">Referans Belge <i class="bi bi-arrow-down-up"></i></th>
+                        <th data-sort="decision">Karar <i class="bi bi-arrow-down-up"></i></th>
+                        <th data-sort="operator">Operatör <i class="bi bi-arrow-down-up"></i></th>
+                        <th data-sort="note">Not <i class="bi bi-arrow-down-up"></i></th>
+                        <th>İşlemler</th>
+                    </tr>
+                </thead>
+                <tbody id="tableBody">
+                    @foreach (var item in Model.Cases)
+                    {
+                        string badgeClass = "";
+                        string decisionText = "";
+
+                        switch (item.Decision)
+                        {
+                            case InspectionDecision.Approved:
+                                badgeClass = "badge-approved";
+                                decisionText = "Uygun";
+                                break;
+                            case InspectionDecision.Suspicious:
+                                badgeClass = "badge-suspicious";
+                                decisionText = "Şüpheli";
+                                break;
+                            case InspectionDecision.ManualReview:
+                                badgeClass = "badge-manual";
+                                decisionText = "Manuel İnceleme";
+                                break;
+                            default:
+                                badgeClass = "badge-pending";
+                                decisionText = "Bekliyor";
+                                break;
+                        }
+
+                        <tr data-id="@item.Id" data-decision="@decisionText" data-date="@item.InspectedAt.ToString("yyyy-MM-dd")"
+                            data-operator="@item.OperatorName" data-doc="@(item.ReferenceDocument?.DocumentType + " " + item.ReferenceDocument?.Country)"
+                            data-note="@item.OperatorNote">
+                            <td class="fw-semibold">#@item.Id</td>
+                            <td class="text-nowrap">@item.InspectedAt.ToString("dd.MM.yyyy HH:mm")</td>
+                            <td>
+                                @if (item.ReferenceDocument != null)
+                                {
+                                    <span class="fw-semibold">@item.ReferenceDocument.DocumentType</span>
+                                    <div class="text-muted-small" style="font-size:0.7rem; color:#5b6e8c;">@item.ReferenceDocument.Country</div>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">-</span>
+                                }
+                            </td>
+                            <td><span class="badge-custom @badgeClass">@decisionText</span></td>
+                            <td>@item.OperatorName</td>
+                            <td class="text-muted" style="max-width:220px; white-space:nowrap; overflow-x:auto;">@item.OperatorNote</td>
+                            <td class="text-nowrap">
+                                @Html.ActionLink("Görüntüle", "Details", new { id = item.Id }, new { @class = "btn-outline-primary-custom me-1" })
+                                <a href="@Url.Action("SecurityTermAnalysis","Inspection", new { id = item.Id })" class="btn-security-term-custom me-1" title="İnce güvenlik terimi analizi">
+                                    <i class="bi bi-shield-lock"></i> İnce Analiz
+                                </a>
+                                <a href="@Url.Action("ForensicWorkstation","Inspection")?id=@item.Id" class="btn-warning-custom" title="Forensic Workstation">
+                                    <i class="bi bi-cpu"></i> Workstation
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <div id="noResultMsg" class="no-result d-none">🔍 Arama kriterlerine uygun kayıt bulunamadı.</div>
+        </div>
+    }
+</div>
+
+<script>
+    (function () {
+        // DOM elemanları
+        const searchInput = document.getElementById('searchText');
+        const decisionFilter = document.getElementById('filterDecision');
+        const startDateInput = document.getElementById('startDate');
+        const endDateInput = document.getElementById('endDate');
+        const resetBtn = document.getElementById('resetFilters');
+        const tableBody = document.getElementById('tableBody');
+        const noResultDiv = document.getElementById('noResultMsg');
+        let currentRows = [];
+
+        // Sıralama durumu
+        let sortColumn = null;
+        let sortDirection = 'asc'; // 'asc' veya 'desc'
+
+        // Tüm satırları diziye al
+        function cacheRows() {
+            currentRows = Array.from(tableBody.querySelectorAll('tr'));
+        }
+
+        // Filtreleme (mevcut sıralı satırlar üzerinde)
+        function filterTable() {
+            const searchTerm = searchInput.value.trim().toLowerCase();
+            const selectedDecision = decisionFilter.value;
+            const startDate = startDateInput.value ? new Date(startDateInput.value) : null;
+            const endDate = endDateInput.value ? new Date(endDateInput.value) : null;
+
+            let visibleCount = 0;
+
+            currentRows.forEach(row => {
+                let show = true;
+
+                // Metin araması (tüm hücreler)
+                if (searchTerm) {
+                    const rowText = row.innerText.toLowerCase();
+                    if (!rowText.includes(searchTerm)) show = false;
+                }
+
+                // Karar filtresi
+                if (show && selectedDecision) {
+                    const decisionSpan = row.querySelector('td:nth-child(4) .badge-custom');
+                    if (decisionSpan && decisionSpan.innerText.trim() !== selectedDecision) show = false;
+                }
+
+                // Tarih aralığı
+                if (show && (startDate || endDate)) {
+                    const rowDateStr = row.getAttribute('data-date');
+                    if (rowDateStr) {
+                        const rowDate = new Date(rowDateStr);
+                        if (startDate && rowDate < startDate) show = false;
+                        if (endDate && rowDate > endDate) show = false;
+                    }
+                }
+
+                row.style.display = show ? '' : 'none';
+                if (show) visibleCount++;
+            });
+
+            noResultDiv.classList.toggle('d-none', visibleCount !== 0);
+        }
+
+        // Sıralama fonksiyonu
+        function sortTable(column, direction) {
+            const sortedRows = [...currentRows];
+            sortedRows.sort((a, b) => {
+                let valA, valB;
+
+                switch (column) {
+                    case 'id':
+                        valA = parseInt(a.getAttribute('data-id')) || 0;
+                        valB = parseInt(b.getAttribute('data-id')) || 0;
+                        break;
+                    case 'date':
+                        valA = new Date(a.getAttribute('data-date')) || 0;
+                        valB = new Date(b.getAttribute('data-date')) || 0;
+                        break;
+                    case 'doc':
+                        valA = a.getAttribute('data-doc') || '';
+                        valB = b.getAttribute('data-doc') || '';
+                        break;
+                    case 'decision':
+                        valA = a.getAttribute('data-decision') || '';
+                        valB = b.getAttribute('data-decision') || '';
+                        break;
+                    case 'operator':
+                        valA = a.getAttribute('data-operator') || '';
+                        valB = b.getAttribute('data-operator') || '';
+                        break;
+                    case 'note':
+                        valA = a.getAttribute('data-note') || '';
+                        valB = b.getAttribute('data-note') || '';
+                        break;
+                    default: return 0;
+                }
+
+                if (typeof valA === 'string') {
+                    valA = valA.toLowerCase();
+                    valB = valB.toLowerCase();
+                }
+                if (valA < valB) return direction === 'asc' ? -1 : 1;
+                if (valA > valB) return direction === 'asc' ? 1 : -1;
+                return 0;
+            });
+
+            // DOM'u güncelle
+            tableBody.innerHTML = '';
+            sortedRows.forEach(row => tableBody.appendChild(row));
+            currentRows = sortedRows;
+            filterTable(); // filtreleri yeniden uygula (görünürlük)
+        }
+
+        // Başlıklara tıklama olayı
+        function bindSortEvents() {
+            const headers = document.querySelectorAll('.inspection-table th[data-sort]');
+            headers.forEach(header => {
+                header.addEventListener('click', (e) => {
+                    const column = header.getAttribute('data-sort');
+                    if (sortColumn === column) {
+                        // Aynı sütun: yön değiştir
+                        sortDirection = sortDirection === 'asc' ? 'desc' : 'asc';
+                    } else {
+                        sortColumn = column;
+                        sortDirection = 'asc';
+                    }
+                    // OK ikonlarını güncelle
+                    updateSortIcons(header);
+                    sortTable(sortColumn, sortDirection);
+                });
+            });
+        }
+
+        function updateSortIcons(activeHeader) {
+            const allIcons = document.querySelectorAll('.inspection-table th i.bi');
+            allIcons.forEach(icon => {
+                icon.className = 'bi bi-arrow-down-up';
+            });
+            const icon = activeHeader.querySelector('i.bi');
+            if (icon) {
+                icon.className = sortDirection === 'asc' ? 'bi bi-arrow-up' : 'bi bi-arrow-down';
+            }
+        }
+
+        // Filtreleri sıfırla
+        function resetFilters() {
+            searchInput.value = '';
+            decisionFilter.value = '';
+            startDateInput.value = '';
+            endDateInput.value = '';
+            filterTable();
+        }
+
+        // Olay dinleyicileri
+        function bindEvents() {
+            searchInput.addEventListener('input', filterTable);
+            decisionFilter.addEventListener('change', filterTable);
+            startDateInput.addEventListener('change', filterTable);
+            endDateInput.addEventListener('change', filterTable);
+            resetBtn.addEventListener('click', resetFilters);
+        }
+
+        // Başlat
+        function init() {
+            cacheRows();
+            bindEvents();
+            bindSortEvents();
+            filterTable(); // başlangıçta her şey görünsün
+        }
+
+        init();
+    })();
+</script>

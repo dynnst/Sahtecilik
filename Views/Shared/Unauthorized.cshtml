@@ -1,0 +1,108 @@
+@{
+    Layout = null;
+    Response.StatusCode = 403;
+    Response.TrySkipIisCustomErrors = true;
+}
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Yetkisiz (403)</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #fa709a 0%, #fee140 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .error-container {
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+            padding: 40px;
+            max-width: 500px;
+            text-align: center;
+        }
+
+        .error-code {
+            font-size: 64px;
+            font-weight: bold;
+            color: #dc2626;
+            margin-bottom: 10px;
+        }
+
+        .error-title {
+            font-size: 24px;
+            color: #1f2937;
+            margin-bottom: 15px;
+        }
+
+        .error-message {
+            color: #6b7280;
+            margin-bottom: 30px;
+            line-height: 1.6;
+        }
+
+        .error-actions {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border-radius: 4px;
+            text-decoration: none;
+            font-weight: 500;
+            transition: all 0.3s ease;
+            border: none;
+            cursor: pointer;
+        }
+
+        .btn-primary {
+            background: #dc2626;
+            color: white;
+        }
+
+            .btn-primary:hover {
+                background: #b91c1c;
+            }
+
+        .btn-secondary {
+            background: #e5e7eb;
+            color: #374151;
+        }
+
+            .btn-secondary:hover {
+                background: #d1d5db;
+            }
+    </style>
+</head>
+<body>
+    <div class="error-container">
+        <div class="error-code">403</div>
+        <div class="error-title">Yetkisiz Eriþim</div>
+        <div class="error-message">
+            Bu sayfayý görüntüleme yetkiniz yok.
+            <br /><br />
+            Eriþim için yönetici ile iletiþime geçin.
+        </div>
+        <div class="error-actions">
+            <a href="/" class="btn btn-primary">Ana Sayfa</a>
+            <a href="javascript:history.back();" class="btn btn-secondary">Geri Dön</a>
+        </div>
+    </div>
+</body>
+</html>

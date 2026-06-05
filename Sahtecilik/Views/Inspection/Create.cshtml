@@ -1,0 +1,385 @@
+﻿@model Sahtecilik.ViewModels.InspectionCreateViewModel
+@{
+    ViewBag.Title = "Yeni İnceleme Başlat";
+}
+
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger alert-dismissible fade show shadow-sm border-0">
+        <div class="d-flex align-items-center gap-2">
+            <i class="bi bi-exclamation-triangle-fill fs-5"></i>
+            <span>@TempData["Error"]</span>
+            <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert"></button>
+        </div>
+    </div>
+}
+
+<div class="row justify-content-center">
+    <div class="col-lg-11 col-xl-10">
+        <div class="card border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="card-header bg-dark text-white p-3 p-lg-4">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="bg-white bg-opacity-25 rounded-circle p-2">
+                        <i class="bi bi-search fs-4 text-white"></i>
+                    </div>
+                    <div>
+                        <h5 class="mb-0 fw-semibold">Yeni Belge İncelemesi Başlat</h5>
+                        <p class="mb-0 small text-white-50">Referans belge ve incelenecek görselleri yükleyin</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card-body p-4 p-lg-5">
+                @using (Html.BeginForm("Create", "Inspection", FormMethod.Post, new { enctype = "multipart/form-data", id = "form-upload", @class = "needs-validation" }))
+                {
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="ImageSource" id="inp-image-source" value="upload" />
+                    @Html.HiddenFor(m => m.OperatorName, new { id = "OperatorName" })
+
+                    <!-- Referans Belge Alanı -->
+                    <div class="mb-5">
+                        <label class="form-label fw-semibold mb-2">
+                            <i class="bi bi-file-earmark-text me-1 text-primary"></i>Referans Belge
+                        </label>
+                        @if (!Model.AvailableDocuments.Any())
+                        {
+                            <div class="alert alert-warning border-0 shadow-sm">
+                                <div class="d-flex align-items-start gap-2">
+                                    <i class="bi bi-info-circle-fill fs-5 mt-1"></i>
+                                    <div>
+                                        <strong>İnceleme başlatabilmek için en az bir referans belgeye ihtiyaç vardır.</strong><br />
+                                        Referans belgeler, sahtecilik analizinde karşılaştırma yapılacak orijinal dokümanlardır.
+                                        @if (User.IsInRole("Admin") || User.IsInRole("Teacher"))
+                                        {
+                                            <span>Lütfen önce referans belge ekleyin, ardından bu sayfaya dönerek inceleme işlemini başlatın.</span>
+                                            <div class="mt-2">
+                                                @Html.ActionLink("+ Referans Belge Ekle", "Create", "ReferenceDocument", null, new { @class = "btn btn-sm btn-warning" })
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <span>Lütfen eğitimcinizin veya yöneticinizin referans belge eklemesini bekleyin.</span>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <select name="ReferenceDocumentId" id="sel-ref-doc" class="form-select form-select-lg shadow-sm border-0 bg-light" required>
+                                <option value="">-- Referans belge seçin --</option>
+                                @foreach (var doc in Model.AvailableDocuments)
+                                {
+                                    <option value="@doc.Id">@doc.DocumentType – @doc.Country</option>
+                                }
+                            </select>
+                            <div class="invalid-feedback">Lütfen bir referans belge seçin.</div>
+                        }
+                    </div>
+
+                    <!-- İncelenecek Görseller - Grid Düzeni + Önizleme -->
+                    <div id="upload-panel">
+                        <div class="card border-0 shadow-sm mb-5">
+                            <div class="card-header bg-transparent border-bottom fw-semibold py-3 px-4 d-flex flex-wrap align-items-center justify-content-between">
+                                <span><i class="bi bi-images me-2 text-primary"></i> İncelenecek Belge Görselleri</span>
+                                <span class="badge bg-danger ms-2">VIS zorunlu</span>
+                            </div>
+                            <div class="card-body p-4">
+                                <div class="alert alert-info border-0 small mb-4">
+                                    <strong><i class="bi bi-aspect-ratio"></i> Boyut hizalama:</strong>
+                                    İncelenen belge referanstan farklı piksel boyutunda olabilir. Analiz sırasında her katman (VIS, UV, IR, filigran, mikrobaskı)
+                                    <strong>ilgili referans katmanının genişlik × yüksekliğine</strong> otomatik ölçeklenir.
+                                </div>
+                                <div class="row g-4">
+                                    <!-- VIS Görseli -->
+                                    <div class="col-md-6 col-lg-4">
+                                        <label class="form-label fw-semibold mb-2">
+                                            <span class="badge bg-info me-2">VIS</span> Görünür Işık Görseli <span class="text-danger">*</span>
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-white border-end-0"><i class="bi bi-camera fs-5"></i></span>
+                                            <input type="file" name="SubmittedImage" id="inp-vis" class="form-control border-start-0" accept="image/*" required />
+                                        </div>
+                                        <div class="form-text text-muted mt-2">Görünür ışık altında çekilmiş net bir fotoğraf</div>
+                                        <div id="vis-filename" class="small text-secondary mt-1"></div>
+                                        <!-- Önizleme alanı -->
+                                        <div class="preview-wrapper mt-2">
+                                            <img id="preview-vis" class="img-preview" src="#" alt="Önizleme" style="display:none;">
+                                        </div>
+                                    </div>
+
+                                    <!-- UV Görseli -->
+                                    <div class="col-md-6 col-lg-4">
+                                        <label class="form-label fw-semibold mb-2">
+                                            <span class="badge bg-warning text-dark me-2">UV</span> UV Görsel
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-white border-end-0"><i class="bi bi-sunglasses fs-5"></i></span>
+                                            <input type="file" name="SubmittedUvImage" id="inp-uv" class="form-control border-start-0" accept="image/*" />
+                                        </div>
+                                        <div class="form-text text-muted mt-2">UV ışık altında görüntü</div>
+                                        <div id="uv-filename" class="small text-secondary mt-1"></div>
+                                        <div class="preview-wrapper mt-2">
+                                            <img id="preview-uv" class="img-preview" src="#" alt="Önizleme" style="display:none;">
+                                        </div>
+                                    </div>
+
+                                    <!-- IR Görseli -->
+                                    <div class="col-md-6 col-lg-4">
+                                        <label class="form-label fw-semibold mb-2">
+                                            <span class="badge bg-danger me-2">IR</span> IR Görsel
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-white border-end-0"><i class="bi bi-infinity fs-5"></i></span>
+                                            <input type="file" name="SubmittedIrImage" id="inp-ir" class="form-control border-start-0" accept="image/*" />
+                                        </div>
+                                        <div class="form-text text-muted mt-2">Kızılötesi görüntü analizi için</div>
+                                        <div id="ir-filename" class="small text-secondary mt-1"></div>
+                                        <div class="preview-wrapper mt-2">
+                                            <img id="preview-ir" class="img-preview" src="#" alt="Önizleme" style="display:none;">
+                                        </div>
+                                    </div>
+
+                                    <!-- Filigran Görseli -->
+                                    <div class="col-md-6 col-lg-4">
+                                        <label class="form-label fw-semibold mb-2">
+                                            <span class="badge bg-secondary me-2">FİLİGRAN</span> Filigran Görseli
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-white border-end-0"><i class="bi bi-droplet fs-5"></i></span>
+                                            <input type="file" name="SubmittedWatermarkImage" id="inp-watermark" class="form-control border-start-0" accept="image/*" />
+                                        </div>
+                                        <div class="form-text text-muted mt-2">Filigran detayları için</div>
+                                        <div id="watermark-filename" class="small text-secondary mt-1"></div>
+                                        <div class="preview-wrapper mt-2">
+                                            <img id="preview-watermark" class="img-preview" src="#" alt="Önizleme" style="display:none;">
+                                        </div>
+                                    </div>
+
+                                    <!-- Mikrobaskı Görseli -->
+                                    <div class="col-md-6 col-lg-4">
+                                        <label class="form-label fw-semibold mb-2">
+                                            <span class="badge bg-dark me-2">MİKROBASKI</span> Mikrobaskı Görseli
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-white border-end-0"><i class="bi bi-zoom-in fs-5"></i></span>
+                                            <input type="file" name="SubmittedMicroPrintImage" id="inp-micro" class="form-control border-start-0" accept="image/*" />
+                                        </div>
+                                        <div class="form-text text-muted mt-2">Mikro baskı detaylarını gösteren görsel</div>
+                                        <div id="micro-filename" class="small text-secondary mt-1"></div>
+                                        <div class="preview-wrapper mt-2">
+                                            <img id="preview-micro" class="img-preview" src="#" alt="Önizleme" style="display:none;">
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Analiz Bilgileri -->
+                    <div class="alert alert-info bg-opacity-10 border-0 shadow-sm p-3 mb-4">
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <i class="bi bi-cpu fs-5"></i>
+                            <strong class="fs-6">Yapılacak Analizler</strong>
+                        </div>
+                        <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-2">
+                            <div class="col"><span class="badge bg-info me-1">VIS</span> Görünür Işık Analizi</div>
+                            <div class="col"><span class="badge bg-info me-1">VIS</span> Bölge Karşılaştırma</div>
+                            <div class="col"><span class="badge bg-warning text-dark me-1">UV</span> UV Işık Analizi</div>
+                            <div class="col"><span class="badge bg-danger me-1">IR</span> IR Görüntü Analizi</div>
+                            <div class="col"><span class="badge bg-secondary me-1">FİLİGRAN</span> Filigran Tespiti</div>
+                            <div class="col"><span class="badge bg-dark me-1">MİKRO</span> Mikrobaskı Analizi</div>
+                        </div>
+                    </div>
+
+                    <!-- Yükleme Progress -->
+                    <div id="upload-progress-wrap" style="display:none;" class="mb-4 p-3 bg-light rounded-3">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="small fw-semibold text-primary"><i class="bi bi-cloud-upload me-1"></i>Görseller yükleniyor...</span>
+                            <span id="upload-pct" class="small text-muted">0%</span>
+                        </div>
+                        <div class="progress" style="height: 12px;">
+                            <div id="upload-bar" class="progress-bar progress-bar-striped progress-bar-animated bg-primary"
+                                 role="progressbar" style="width:0%"></div>
+                        </div>
+                        <div class="text-muted small mt-2" id="upload-status">Lütfen bekleyin, dosyalar sunucuya aktarılıyor…</div>
+                    </div>
+
+                    <!-- Gönder Butonu -->
+                    <div class="d-grid gap-2">
+                        <button type="submit" id="btn-submit" class="btn btn-primary btn-lg rounded-pill shadow-sm py-3"
+                                @(!Model.AvailableDocuments.Any() ? "disabled" : "")>
+                            <i class="bi bi-play-circle me-2"></i> Analizi Başlat
+                        </button>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@section scripts {
+    <style>
+        /* Önizleme resim stilleri - Hover'da büyüme efekti */
+        .img-preview {
+            width: 80px;
+            height: auto;
+            max-height: 80px;
+            object-fit: cover;
+            border-radius: 8px;
+            border: 1px solid #dee2e6;
+            padding: 2px;
+            background: #fff;
+            cursor: pointer;
+            transition: transform 0.2s ease-in-out, box-shadow 0.2s ease;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+
+            .img-preview:hover {
+                transform: scale(2.5);
+                z-index: 1050;
+                position: relative;
+                box-shadow: 0 10px 20px rgba(0,0,0,0.2);
+                border-color: #0d6efd;
+            }
+
+        /* Preview wrapper taşmayı engellemez, resmin büyümesi diğer elementlerin üstüne çıkar */
+        .preview-wrapper {
+            min-height: 90px;
+            display: flex;
+            align-items: center;
+        }
+    </style>
+
+    <script>
+        // ----- AJAX SUBMIT KODU (POPUP MANTIĞINDAN ARINDIRILDI) -----
+        (function () {
+            var form = document.getElementById('form-upload');
+            if (!form) return;
+
+            form.addEventListener('submit', function (e) {
+                var hasFile = false;
+                var fileInputs = form.querySelectorAll('input[type="file"]');
+                for (var i = 0; i < fileInputs.length; i++) {
+                    if (fileInputs[i].files && fileInputs[i].files.length > 0) {
+                        hasFile = true;
+                        break;
+                    }
+                }
+                if (!hasFile) {
+                    alert("Lütfen incelenecek görsellerden en az birini yükleyin.");
+                    e.preventDefault();
+                    return;
+                }
+
+                // Eylemi durdurup AJAX yüklemesini başlatıyoruz
+                e.preventDefault();
+
+                var btn = document.getElementById('btn-submit');
+                var wrap = document.getElementById('upload-progress-wrap');
+                var bar = document.getElementById('upload-bar');
+                var pct = document.getElementById('upload-pct');
+                var status = document.getElementById('upload-status');
+
+                btn.disabled = true;
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Yükleniyor…';
+                wrap.style.display = 'block';
+
+                var xhr = new XMLHttpRequest();
+
+                xhr.upload.addEventListener('progress', function (ev) {
+                    if (ev.lengthComputable) {
+                        var p = Math.round(ev.loaded / ev.total * 100);
+                        bar.style.width = p + '%';
+                        pct.textContent = p + '%';
+                        if (p === 100) {
+                            status.textContent = 'Yükleme tamamlandı, analiz başlıyor…';
+                            bar.classList.remove('progress-bar-animated');
+                            bar.classList.add('bg-success');
+                            bar.classList.remove('bg-primary');
+                        }
+                    }
+                });
+
+                xhr.addEventListener('load', function () {
+                    if (xhr.responseURL) {
+                        window.location.href = xhr.responseURL;
+                    } else {
+                        document.open();
+                        document.write(xhr.responseText);
+                        document.close();
+                    }
+                });
+
+                xhr.addEventListener('error', function () {
+                    status.textContent = 'Yükleme sırasında ağ hatası oluştu.';
+                    bar.classList.add('bg-danger');
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="bi bi-play-circle me-1"></i> Analizi Başlat';
+                });
+
+                xhr.open('POST', form.action || window.location.href, true);
+                xhr.send(new FormData(form));
+            });
+        })();
+
+        // ----- DOSYA ADI GÖSTERİMİ ve ÖNİZLEME (PREVIEW) -----
+        document.addEventListener('DOMContentLoaded', function () {
+            // Dosya adı gösterimi için (mevcut mantık)
+            const fileInputsForNames = [
+                { input: 'inp-vis', targetId: 'vis-filename' },
+                { input: 'input[name="SubmittedUvImage"]', targetId: 'uv-filename', query: true },
+                { input: 'input[name="SubmittedIrImage"]', targetId: 'ir-filename', query: true },
+                { input: 'input[name="SubmittedWatermarkImage"]', targetId: 'watermark-filename', query: true },
+                { input: 'input[name="SubmittedMicroPrintImage"]', targetId: 'micro-filename', query: true }
+            ];
+
+            fileInputsForNames.forEach(function (item) {
+                let inputElem = item.query ? document.querySelector(item.input) : document.getElementById(item.input);
+                if (inputElem) {
+                    inputElem.addEventListener('change', function (e) {
+                        let targetSpan = document.getElementById(item.targetId);
+                        if (targetSpan) {
+                            if (this.files && this.files.length > 0) {
+                                targetSpan.innerHTML = '<i class="bi bi-check-circle-fill text-success me-1"></i>' + this.files[0].name;
+                            } else {
+                                targetSpan.innerHTML = '';
+                            }
+                        }
+                    });
+                }
+            });
+
+            // Önizleme (preview) işlevi - her bir input için ayrı ayrı
+            const previewConfig = [
+                { inputId: 'inp-vis', previewId: 'preview-vis' },
+                { inputId: 'inp-uv', previewId: 'preview-uv' },
+                { inputId: 'inp-ir', previewId: 'preview-ir' },
+                { inputId: 'inp-watermark', previewId: 'preview-watermark' },
+                { inputId: 'inp-micro', previewId: 'preview-micro' }
+            ];
+
+            previewConfig.forEach(function (cfg) {
+                const input = document.getElementById(cfg.inputId);
+                const previewImg = document.getElementById(cfg.previewId);
+                if (input && previewImg) {
+                    input.addEventListener('change', function (event) {
+                        const file = event.target.files[0];
+                        if (file && file.type.startsWith('image/')) {
+                            const reader = new FileReader();
+                            reader.onload = function (e) {
+                                previewImg.src = e.target.result;
+                                previewImg.style.display = 'block';
+                            };
+                            reader.readAsDataURL(file);
+                        } else {
+                            // Dosya yoksa veya resim değilse önizlemeyi gizle
+                            previewImg.src = '#';
+                            previewImg.style.display = 'none';
+                        }
+                    });
+                }
+            });
+        });
+    </script>
+}

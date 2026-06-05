@@ -1,0 +1,110 @@
+﻿<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>@ViewBag.Title - Pasaport İnceleme Sistemi</title>
+    <!-- Bootstrap 5 -->
+    <link rel="stylesheet" href="~/Content/bootstrap.min.css" />
+    <!-- Bootstrap Icons -->
+    <link rel="stylesheet" href="~/Content/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="~/Content/site.css" />
+    @RenderSection("styles", required: false)
+</head>
+<body>
+    <nav class="navbar navbar-expand-sm navbar-dark bg-dark">
+        <div class="container-fluid">
+            @Html.ActionLink("🛂 Pasaport İnceleme Sistemi", "Index", "Home", new { area = "" }, new { @class = "navbar-brand fw-bold" })
+            <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" title="Menü">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse">
+                <ul class="navbar-nav me-auto">
+                    <li class="nav-item">@Html.ActionLink("Ana Sayfa", "Index", "Home", new { area = "" }, new { @class = "nav-link" })</li>
+                    @if (Request.IsAuthenticated)
+                    {
+                        <li class="nav-item">@Html.ActionLink("Kontrol Paneli", "Dashboard", "Home", new { area = "" }, new { @class = "nav-link" })</li>
+                    }
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown">Referans Belgeler</a>
+                        <ul class="dropdown-menu">
+                            <li>@Html.ActionLink("Tüm Referanslar", "Index", "ReferenceDocument", new { area = "" }, new { @class = "dropdown-item" })</li>
+                            @if (User.IsInRole("Admin") || User.IsInRole("Teacher"))
+                            {
+                                <li>@Html.ActionLink("Offline Paketler", "OfflinePackages", "ReferenceDocument", new { area = "" }, new { @class = "dropdown-item fw-bold text-warning" })</li>
+                                <li>@Html.ActionLink("Yeni Referans Ekle", "Create", "ReferenceDocument", new { area = "" }, new { @class = "dropdown-item" })</li>
+                            }
+                        </ul>
+                    </li>
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown">İnceleme</a>
+                        <ul class="dropdown-menu">
+                            <li>@Html.ActionLink("Yeni İnceleme Başlat", "Create", "Inspection", new { area = "" }, new { @class = "dropdown-item" })</li>
+                            <li>@Html.ActionLink("İnceleme Geçmişi", "History", "Inspection", new { area = "" }, new { @class = "dropdown-item" })</li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li>@Html.ActionLink("RAM'de PDF Görüntüleyici", "LivePdfViewer", "Inspection", new { area = "" }, new { @class = "dropdown-item fw-bold text-primary" })</li>
+                            <li>@Html.ActionLink("Belge Kontrol Hesaplama", "DocumentTextValidation", "Inspection", new { area = "" }, new { @class = "dropdown-item fw-bold text-success" })</li>
+                            <li>@Html.ActionLink("Forensic Workstation", "ForensicWorkstation", "Inspection", new { area = "" }, new { @class = "dropdown-item fw-bold text-warning" })</li>
+                            <li>@Html.ActionLink("Analiz Doğrulama", "AnalysisValidation", "Inspection", new { area = "" }, new { @class = "dropdown-item fw-bold text-danger" })</li>
+                        </ul>
+                    </li>
+                </ul>
+                <ul class="navbar-nav ms-auto">
+                    @if (Request.IsAuthenticated)
+                    {
+                        <li class="nav-item d-flex align-items-center me-2">
+                            <span class="text-white small">
+                                👤 @Session["UserFullName"]
+                            </span>
+                        </li>
+
+                        <li class="nav-item">
+                            @using (Html.BeginForm("Logout", "Account", FormMethod.Post, new { @class = "d-inline" }))
+                            {
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-outline-light btn-sm">
+                                    Çıkış Yap
+                                </button>
+                            }
+                        </li>
+                    }
+                    else
+                    {
+                        <li class="nav-item">
+                            @Html.ActionLink("Giriş Yap", "Login", "Account", null, new { @class = "nav-link" })
+                        </li>
+                    }
+                </ul>
+            </div>
+        </div>
+    </nav>
+    <div class="container-fluid body-content mt-3">
+        @if (TempData["ErrorMessage"] != null)
+        {
+            <div class="alert alert-warning alert-dismissible fade show" role="alert">
+                <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                <strong>Uyarı!</strong> @TempData["ErrorMessage"]
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Kapat"></button>
+            </div>
+        }
+        @if (TempData["SuccessMessage"] != null)
+        {
+            <div class="alert alert-success alert-dismissible fade show" role="alert">
+                <i class="bi bi-check-circle-fill me-2"></i>
+                @TempData["SuccessMessage"]
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Kapat"></button>
+            </div>
+        }
+        @RenderBody()
+        <hr />
+        <footer class="text-center text-muted py-2">
+            <small>&copy; @DateTime.Now.Year — Pasaport Belge İnceleme Sistemi</small>
+        </footer>
+    </div>
+
+    @Scripts.Render("~/bundles/jquery")
+    <!-- Bootstrap 5 Bundle (Popper dahil) -->
+    <script src="~/Scripts/bootstrap.bundle.min.js"></script>
+    @RenderSection("scripts", required: false)
+</body>
+</html>

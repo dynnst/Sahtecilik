@@ -1,0 +1,110 @@
+﻿@model Sahtecilik.ViewModels.LoginViewModel
+
+@{
+    Layout = null;
+    ViewBag.Title = "Sistem Girişi";
+}
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewBag.Title - Pasaport İnceleme Sistemi</title>
+    <link rel="stylesheet" href="@Url.Content("~/Content/bootstrap.min.css")" />
+    <link rel="stylesheet" href="@Url.Content("~/Content/bootstrap-icons.min.css")" />
+    <link rel="stylesheet" href="@Url.Content("~/Content/login.css")" />
+</head>
+<body class="login-body">
+    <canvas id="login-cyber-canvas" class="login-cyber-canvas" aria-hidden="true"></canvas>
+
+    <main class="login-page">
+        <section class="login-visual" aria-hidden="true">
+            <div class="visual-console">
+                <div class="console-toolbar">
+                    <span></span><span></span><span></span>
+                    <strong>DOCUMENT ANALYSIS NODE</strong>
+                </div>
+                <div class="console-grid">
+                    <div class="passport-preview">
+                        <div class="passport-chip"></div>
+                        <div class="passport-face"></div>
+                        <div class="passport-line one"></div>
+                        <div class="passport-line two"></div>
+                        <div class="passport-mrz">P&lt;TURSECURE&lt;&lt;PASSPORT&lt;CHECK&lt;&lt;&lt;</div>
+                        <div class="passport-scan"></div>
+                    </div>
+                    <div class="analysis-stack">
+                        <div class="metric-row active"><i class="bi bi-shield-check"></i><span>MRZ HASH</span><b>OK</b></div>
+                        <div class="metric-row active"><i class="bi bi-fingerprint"></i><span>BIOMETRIC CHIP</span><b>OK</b></div>
+                        <div class="metric-row warn"><i class="bi bi-eye"></i><span>UV LAYER</span><b>SCAN</b></div>
+                        <div class="metric-row active"><i class="bi bi-file-earmark-lock"></i><span>MICROPRINT</span><b>OK</b></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="login-panel-wrap">
+            <a class="login-home-link" href="@Url.Action("Index", "Home")">
+                <i class="bi bi-arrow-left"></i>
+                Ana sayfa
+            </a>
+
+            <div class="login-card">
+                <div class="login-brand">
+                    <span class="login-brand-icon"><i class="bi bi-shield-lock"></i></span>
+                    <div>
+                        <h1>Sistem Girişi</h1>
+                        <p>Pasaport Belge İnceleme Sistemi</p>
+                    </div>
+                </div>
+
+                <div class="login-status">
+                    <i class="bi bi-hdd-network"></i>
+                    Kapalı ağ güvenli erişim
+                </div>
+
+                @using (Html.BeginForm("Login", "Account", new { returnUrl = ViewBag.ReturnUrl }, FormMethod.Post, new { @class = "login-form" }))
+                {
+                    @Html.AntiForgeryToken()
+                    @Html.ValidationSummary(true, "", new { @class = "alert alert-danger p-2 small" })
+
+                    <div class="login-field">
+                        @Html.LabelFor(m => m.Sicil)
+                        <div class="input-shell">
+                            <i class="bi bi-person-badge"></i>
+                            @Html.TextBoxFor(m => m.Sicil, new { @class = "form-control", placeholder = "Sicil numaranızı giriniz", autocomplete = "username" })
+                        </div>
+                        @Html.ValidationMessageFor(m => m.Sicil, "", new { @class = "text-warning small" })
+                    </div>
+
+                    <div class="login-field">
+                        @Html.LabelFor(m => m.Password)
+                        <div class="input-shell">
+                            <i class="bi bi-key"></i>
+                            @Html.PasswordFor(m => m.Password, new { @class = "form-control", placeholder = "Şifrenizi giriniz", autocomplete = "current-password" })
+                        </div>
+                        @Html.ValidationMessageFor(m => m.Password, "", new { @class = "text-warning small" })
+                    </div>
+
+                    <div class="login-options">
+                        <label class="remember-line">
+                            @Html.CheckBoxFor(m => m.RememberMe)
+                            <span>@Html.DisplayNameFor(m => m.RememberMe)</span>
+                        </label>
+                    </div>
+
+                    <button type="submit" class="login-submit">
+                        <i class="bi bi-box-arrow-in-right"></i>
+                        Giriş Yap
+                    </button>
+                }
+            </div>
+        </section>
+    </main>
+
+    <script src="@Url.Content("~/Scripts/login-background.js")"></script>
+    @Scripts.Render("~/bundles/jquery")
+    @Scripts.Render("~/bundles/jqueryval")
+</body>
+</html>

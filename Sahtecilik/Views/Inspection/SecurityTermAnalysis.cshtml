@@ -1,0 +1,554 @@
+﻿@model Sahtecilik.ViewModels.ComparisonViewModel
+@using Sahtecilik.Services
+@using System.Linq
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewBag.Title = "Tekil Belge Güvenliği Analizi";
+    Func<string, string> imageUrl = p => string.IsNullOrWhiteSpace(p)
+        ? string.Empty
+        : Url.Action("Image", "Inspection", new { path = p });
+}
+
+@section styles {
+    <style>
+        body {
+            background:
+                linear-gradient(135deg, rgba(15, 23, 42, .92), rgba(30, 41, 59, .82)),
+                radial-gradient(circle at top left, rgba(14, 165, 233, .22), transparent 34%),
+                #0f172a;
+        }
+
+        .term-page {
+            color: #e5edf8;
+        }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, .10);
+            border: 1px solid rgba(255, 255, 255, .18);
+            box-shadow: 0 18px 50px rgba(0, 0, 0, .24);
+            backdrop-filter: blur(14px);
+            border-radius: 8px;
+        }
+
+        .glass-panel .text-muted,
+        .term-page .text-muted {
+            color: #b9c5d6 !important;
+        }
+
+        .term-toolbar {
+            display: grid;
+            grid-template-columns: minmax(220px, 1fr) minmax(170px, 240px);
+            gap: 8px;
+        }
+
+        .term-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+            gap: 7px;
+            max-height: 300px;
+            overflow-y: auto;
+            padding: 8px;
+            border-radius: 8px;
+            background: rgba(15, 23, 42, .42);
+            border: 1px solid rgba(255, 255, 255, .14);
+        }
+
+        .term-btn {
+            min-height: 36px;
+            text-align: left;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-size: 12px;
+            border-color: rgba(255, 255, 255, .32);
+            color: #edf6ff;
+            background: rgba(255, 255, 255, .08);
+        }
+
+        .term-btn:hover,
+        .term-btn.active {
+            background: #facc15;
+            color: #111827;
+            border-color: #facc15;
+        }
+
+        .term-btn.is-hidden {
+            display: none;
+        }
+
+        .image-stage {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .image-box {
+            min-height: 360px;
+            background: rgba(2, 6, 23, .62);
+            border: 1px solid rgba(255, 255, 255, .18);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        .image-box img {
+            width: 100%;
+            height: 460px;
+            object-fit: contain;
+            background: #05070c;
+            cursor: pointer;
+        }
+
+        .layer-tabs .btn {
+            color: #e5edf8;
+            border-color: rgba(255, 255, 255, .3);
+        }
+
+        .layer-tabs .btn.active {
+            background: #38bdf8;
+            border-color: #38bdf8;
+            color: #082f49;
+            font-weight: 700;
+        }
+
+        .result-card {
+            background: rgba(248, 250, 252, .94);
+            color: #172033;
+            border-radius: 8px;
+        }
+
+        .result-card .text-muted {
+            color: #64748b !important;
+        }
+
+        .method-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+            gap: 8px;
+        }
+
+        .method-card {
+            background: rgba(15, 23, 42, .38);
+            border: 1px solid rgba(255, 255, 255, .14);
+            border-radius: 8px;
+            padding: 10px;
+        }
+
+        .method-card ul {
+            margin-bottom: 0;
+            padding-left: 18px;
+        }
+
+        .method-card li {
+            margin-bottom: 4px;
+            font-size: 12px;
+        }
+
+        .relation-pills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+        }
+
+        .relation-pills .badge {
+            white-space: normal;
+            text-align: left;
+            line-height: 1.35;
+        }
+
+        .zoom-modal-stage {
+            height: 82vh;
+            overflow: hidden;
+            background: #05070c;
+            cursor: grab;
+            user-select: none;
+            touch-action: none;
+        }
+
+        .zoom-modal-stage.is-dragging {
+            cursor: grabbing;
+        }
+
+        .zoom-modal-stage img {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+            transform-origin: center center;
+            transition: transform .08s ease-out;
+            will-change: transform;
+        }
+
+        @@media (max-width: 992px) {
+            .image-stage,
+            .term-toolbar {
+                grid-template-columns: 1fr;
+            }
+
+            .image-box img {
+                height: 320px;
+            }
+        }
+    </style>
+}
+
+<div class="term-page container-fluid py-3"
+     data-inspection-id="@Model.Inspection.Id"
+     data-term-analyze-url="@Url.Action("AnalyzeSecurityTerm", "Inspection")">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h4 class="mb-1"><i class="bi bi-shield-lock text-warning me-2"></i>Tekil Belge Güvenliği Analizi</h4>
+            <div class="small text-muted">
+                İnceleme #@Model.Inspection.Id · @Model.ReferenceDocument.DocumentType - @Model.ReferenceDocument.Country · yalnızca yüklenen görseller üzerinden
+            </div>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="@Url.Action("Compare", "Inspection", new { id = Model.Inspection.Id })" class="btn btn-sm btn-outline-light">
+                <i class="bi bi-layout-split"></i> Compare
+            </a>
+            <a href="@Url.Action("ForensicWorkstation", "Inspection", new { id = Model.Inspection.Id })" class="btn btn-sm btn-warning">
+                <i class="bi bi-cpu"></i> Workstation
+            </a>
+        </div>
+    </div>
+
+    <div class="glass-panel p-3 mb-3">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <div class="btn-group btn-group-sm layer-tabs" id="term-layer-tabs">
+                <button type="button" class="btn active" data-channel="vis">VIS</button>
+                <button type="button" class="btn" data-channel="uv">UV</button>
+                <button type="button" class="btn" data-channel="ir">IR</button>
+                <button type="button" class="btn" data-channel="watermark">Filigran</button>
+                <button type="button" class="btn" data-channel="micro">Mikrobaskı</button>
+            </div>
+            <small class="text-muted">Görsele tıklayınca büyük hali açılır.</small>
+        </div>
+
+        <div class="image-stage">
+            <div class="image-box">
+                <div class="px-3 py-2 d-flex justify-content-between align-items-center">
+                    <strong><i class="bi bi-shield-check text-success me-1"></i>Referans</strong>
+                    <span class="badge bg-success" id="ref-layer-label">VIS</span>
+                </div>
+                <img id="term-ref-image"
+                     src="@imageUrl(Model.ReferenceVisibleImageUrl)"
+                     data-vis="@imageUrl(Model.ReferenceVisibleImageUrl)"
+                     data-uv="@imageUrl(Model.ReferenceUvImageUrl)"
+                     data-ir="@imageUrl(Model.ReferenceIrImageUrl)"
+                     data-watermark="@imageUrl(Model.ReferenceWatermarkImageUrl)"
+                     data-micro="@imageUrl(Model.ReferenceMicroPrintImageUrl)"
+                     data-image-popup="Referans Belge" />
+            </div>
+            <div class="image-box">
+                <div class="px-3 py-2 d-flex justify-content-between align-items-center">
+                    <strong><i class="bi bi-question-circle text-info me-1"></i>İncelenen</strong>
+                    <span class="badge bg-info text-dark" id="sub-layer-label">VIS</span>
+                </div>
+                <img id="term-sub-image"
+                     src="@imageUrl(Model.SubmittedImageUrl)"
+                     data-vis="@imageUrl(Model.SubmittedImageUrl)"
+                     data-uv="@imageUrl(Model.SubmittedUvImageUrl)"
+                     data-ir="@imageUrl(Model.SubmittedIrImageUrl)"
+                     data-watermark="@imageUrl(Model.SubmittedWatermarkImageUrl)"
+                     data-micro="@imageUrl(Model.SubmittedMicroPrintImageUrl)"
+                     data-image-popup="İncelenen Belge" />
+            </div>
+        </div>
+    </div>
+
+    <div class="glass-panel p-3 mb-3">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+            <h6 class="mb-0"><i class="bi bi-clipboard2-check text-warning me-1"></i>Kursiyer Kitabı Metodik Kontrol</h6>
+            <small class="text-muted">Bir bulgu varsa ilişkili alanları da kontrol edin.</small>
+        </div>
+        <div class="method-grid mb-3">
+            @foreach (var group in DocumentInspectionMethodology.Checklists)
+            {
+                <div class="method-card">
+                    <div class="fw-semibold mb-1">@group.Title</div>
+                    <ul>
+                        @foreach (var item in group.Items)
+                        {
+                            <li>@item</li>
+                        }
+                    </ul>
+                </div>
+            }
+        </div>
+        <div class="method-card">
+            <div class="fw-semibold mb-2">Alanlar Arası İlişkiler</div>
+            <div class="relation-pills">
+                @foreach (var rel in DocumentInspectionMethodology.AreaRelations)
+                {
+                    <span class="badge bg-light text-dark">
+                        @rel.FindingArea → @string.Join(" · ", rel.AlsoCheck)
+                    </span>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-xl-7">
+            <div class="glass-panel p-3 h-100">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                    <h6 class="mb-0"><i class="bi bi-list-check text-warning me-1"></i>Güvenlik Terimleri</h6>
+                    <small class="text-muted"><span id="term-count">@DocumentSecurityGlossary.AllTerms.Count</span> terim gösteriliyor</small>
+                </div>
+                <div class="term-toolbar mb-2">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+                        <input type="search" id="term-search" class="form-control" placeholder="Terim ara..." autocomplete="off" />
+                    </div>
+                    <select id="term-category" class="form-select form-select-sm">
+                        <option value="">Tüm kategoriler</option>
+                        @foreach (var category in DocumentSecurityGlossary.AllTerms.Select(t => t.CategoryTr).Distinct().OrderBy(c => c))
+                        {
+                            <option value="@category">@category</option>
+                        }
+                    </select>
+                </div>
+                <div class="term-grid" id="term-buttons">
+                    @foreach (var term in DocumentSecurityGlossary.AllTerms)
+                    {
+                        <button type="button"
+                                class="btn btn-sm term-btn"
+                                data-term-id="@term.TechniqueId"
+                                data-category="@term.CategoryTr"
+                                title="@term.TitleTr">
+                            @term.TitleTr
+                        </button>
+                    }
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-5">
+            <div class="glass-panel p-3 h-100">
+                <h6 class="mb-2"><i class="bi bi-activity text-info me-1"></i>Analiz Sonucu</h6>
+                <div id="term-result" class="result-card p-3 small">
+                    <span class="text-muted"><i class="bi bi-cursor"></i> Analiz için bir güvenlik terimi seçin.</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @Html.AntiForgeryToken()
+</div>
+
+<div class="modal fade" id="termImageModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content bg-dark text-white">
+            <div class="modal-header border-secondary py-2">
+                <h6 class="modal-title" id="termImageModalTitle">Görsel</h6>
+                <div class="ms-auto me-3 d-flex align-items-center gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-light" id="termImageZoomOut" title="Uzaklaştır"><i class="bi bi-zoom-out"></i></button>
+                    <span class="badge bg-secondary" id="termImageZoomLabel">100%</span>
+                    <button type="button" class="btn btn-sm btn-outline-light" id="termImageZoomIn" title="Yakınlaştır"><i class="bi bi-zoom-in"></i></button>
+                    <button type="button" class="btn btn-sm btn-outline-warning" id="termImageZoomReset" title="Sıfırla">Sıfırla</button>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+            </div>
+            <div class="modal-body p-2">
+                <div class="zoom-modal-stage d-flex align-items-center justify-content-center" id="termImageModalStage">
+                    <img id="termImageModalImg" src="" alt="Büyük görsel" />
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section scripts {
+    <script>
+        (function () {
+            'use strict';
+
+            var root = document.querySelector('.term-page');
+            var token = document.querySelector('input[name="__RequestVerificationToken"]');
+            var result = document.getElementById('term-result');
+            var search = document.getElementById('term-search');
+            var category = document.getElementById('term-category');
+            var count = document.getElementById('term-count');
+            var refImg = document.getElementById('term-ref-image');
+            var subImg = document.getElementById('term-sub-image');
+
+            function esc(s) {
+                return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            }
+
+            function bar(score, badge) {
+                var pct = Math.max(0, Math.min(100, Number(score) || 0));
+                return '<div class="progress my-2" style="height:7px"><div class="progress-bar bg-' + esc(badge || 'secondary') + '" style="width:' + pct + '%"></div></div>';
+            }
+
+            function filterTerms() {
+                var q = (search && search.value || '').toLocaleLowerCase('tr-TR').trim();
+                var cat = category && category.value || '';
+                var visible = 0;
+                document.querySelectorAll('.term-btn').forEach(function (btn) {
+                    var ok = (!q || (btn.textContent || '').toLocaleLowerCase('tr-TR').indexOf(q) >= 0)
+                        && (!cat || btn.getAttribute('data-category') === cat);
+                    btn.classList.toggle('is-hidden', !ok);
+                    if (ok) visible++;
+                });
+                if (count) count.textContent = visible;
+            }
+
+            function render(d) {
+                if (!d.available) {
+                    result.innerHTML = '<div class="alert alert-secondary mb-0">'
+                        + '<div class="fw-semibold">' + esc(d.term && d.term.title) + '</div>'
+                        + '<div>' + esc(d.message) + '</div>'
+                        + '</div>';
+                    return;
+                }
+
+                var tech = (d.techniques || []).map(function (t) {
+                    return '<div class="border rounded p-2 mb-2 bg-white">'
+                        + '<div class="d-flex justify-content-between gap-2">'
+                        + '<div><div class="fw-semibold">' + esc(t.title) + '</div><div class="text-muted" style="font-size:11px">' + esc(t.description) + '</div></div>'
+                        + '<span class="badge bg-' + esc(t.badge) + (t.badge === 'warning' ? ' text-dark' : '') + '">' + (Number(t.score) || 0).toFixed(1) + '%</span>'
+                        + '</div>'
+                        + bar(t.score, t.badge)
+                        + '<ul class="mb-0 ps-3">' + (t.findings || []).map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul>'
+                        + '</div>';
+                }).join('');
+
+                result.innerHTML = '<div class="d-flex justify-content-between gap-2 align-items-start">'
+                    + '<div><div class="fw-bold">' + esc(d.term.title) + '</div><div class="text-muted">' + esc(d.term.category) + ' · ' + esc(d.layer).toUpperCase() + '</div></div>'
+                    + '<span class="badge bg-' + esc(d.badge) + (d.badge === 'warning' ? ' text-dark' : '') + ' fs-6">' + (Number(d.score) || 0).toFixed(1) + '%</span>'
+                    + '</div>'
+                    + bar(d.score, d.badge)
+                    + '<p class="mb-2">' + esc(d.term.description) + '</p>'
+                    + '<div class="border rounded bg-white p-2 mb-2"><strong>Beklenen:</strong><br />' + esc(d.term.expected) + '</div>'
+                    + '<div class="border rounded bg-white p-2 mb-2"><strong>Risk belirtisi:</strong><br />' + esc(d.term.risk) + '</div>'
+                    + '<div class="mb-2"><span class="badge bg-secondary">Gerekli görüntü</span> ' + esc(d.term.requiredDevice) + '</div>'
+                    + tech;
+            }
+
+            if (search) search.addEventListener('input', filterTerms);
+            if (category) category.addEventListener('change', filterTerms);
+            filterTerms();
+
+            document.getElementById('term-buttons').addEventListener('click', function (e) {
+                var btn = e.target.closest('.term-btn');
+                if (!btn) return;
+                document.querySelectorAll('.term-btn').forEach(function (b) { b.classList.remove('active'); });
+                btn.classList.add('active');
+                result.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Seçilen terim analiz ediliyor...';
+
+                var form = new FormData();
+                form.append('__RequestVerificationToken', token ? token.value : '');
+                form.append('inspectionId', root.getAttribute('data-inspection-id'));
+                form.append('termId', btn.getAttribute('data-term-id'));
+
+                fetch(root.getAttribute('data-term-analyze-url'), {
+                    method: 'POST',
+                    body: form,
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                })
+                .then(function (r) { return r.json(); })
+                .then(function (d) {
+                    if (!d.success) {
+                        result.innerHTML = '<div class="alert alert-danger mb-0">' + esc(d.error || 'Analiz çalıştırılamadı.') + '</div>';
+                        return;
+                    }
+                    render(d);
+                })
+                .catch(function (err) {
+                    result.innerHTML = '<div class="alert alert-danger mb-0">' + esc(err.message) + '</div>';
+                });
+            });
+
+            document.querySelectorAll('#term-layer-tabs button').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    document.querySelectorAll('#term-layer-tabs button').forEach(function (b) { b.classList.remove('active'); });
+                    btn.classList.add('active');
+                    var ch = btn.getAttribute('data-channel');
+                    refImg.src = refImg.getAttribute('data-' + ch) || '';
+                    subImg.src = subImg.getAttribute('data-' + ch) || '';
+                    document.getElementById('ref-layer-label').textContent = ch.toUpperCase();
+                    document.getElementById('sub-layer-label').textContent = ch.toUpperCase();
+                });
+            });
+
+            var zoomState = { scale: 1, x: 0, y: 0, dragging: false, sx: 0, sy: 0, ox: 0, oy: 0 };
+            var zoomImg = document.getElementById('termImageModalImg');
+            var zoomStage = document.getElementById('termImageModalStage');
+            var zoomLabel = document.getElementById('termImageZoomLabel');
+
+            function applyImageZoom() {
+                if (!zoomImg) return;
+                zoomImg.style.transform = 'translate(' + zoomState.x + 'px,' + zoomState.y + 'px) scale(' + zoomState.scale + ')';
+                if (zoomLabel) zoomLabel.textContent = Math.round(zoomState.scale * 100) + '%';
+            }
+
+            function resetImageZoom() {
+                zoomState.scale = 1;
+                zoomState.x = 0;
+                zoomState.y = 0;
+                applyImageZoom();
+            }
+
+            function changeImageZoom(delta) {
+                var next = Math.max(1, Math.min(8, zoomState.scale + delta));
+                if (next === 1) {
+                    zoomState.x = 0;
+                    zoomState.y = 0;
+                }
+                zoomState.scale = next;
+                applyImageZoom();
+            }
+
+            var zoomInBtn = document.getElementById('termImageZoomIn');
+            var zoomOutBtn = document.getElementById('termImageZoomOut');
+            var zoomResetBtn = document.getElementById('termImageZoomReset');
+            if (zoomInBtn) zoomInBtn.addEventListener('click', function () { changeImageZoom(0.25); });
+            if (zoomOutBtn) zoomOutBtn.addEventListener('click', function () { changeImageZoom(-0.25); });
+            if (zoomResetBtn) zoomResetBtn.addEventListener('click', resetImageZoom);
+
+            if (zoomStage) {
+                zoomStage.addEventListener('wheel', function (e) {
+                    e.preventDefault();
+                    changeImageZoom(e.deltaY < 0 ? 0.25 : -0.25);
+                }, { passive: false });
+
+                zoomStage.addEventListener('pointerdown', function (e) {
+                    if (zoomState.scale <= 1) return;
+                    zoomState.dragging = true;
+                    zoomState.sx = e.clientX;
+                    zoomState.sy = e.clientY;
+                    zoomState.ox = zoomState.x;
+                    zoomState.oy = zoomState.y;
+                    zoomStage.classList.add('is-dragging');
+                    zoomStage.setPointerCapture(e.pointerId);
+                });
+
+                zoomStage.addEventListener('pointermove', function (e) {
+                    if (!zoomState.dragging) return;
+                    zoomState.x = zoomState.ox + (e.clientX - zoomState.sx);
+                    zoomState.y = zoomState.oy + (e.clientY - zoomState.sy);
+                    applyImageZoom();
+                });
+
+                zoomStage.addEventListener('pointerup', function (e) {
+                    zoomState.dragging = false;
+                    zoomStage.classList.remove('is-dragging');
+                    try { zoomStage.releasePointerCapture(e.pointerId); } catch (_) { }
+                });
+
+                zoomStage.addEventListener('dblclick', function () {
+                    if (zoomState.scale === 1) changeImageZoom(1);
+                    else resetImageZoom();
+                });
+            }
+
+            document.addEventListener('click', function (e) {
+                var img = e.target.closest('img[data-image-popup]');
+                if (!img || !img.getAttribute('src')) return;
+                var modal = document.getElementById('termImageModal');
+                document.getElementById('termImageModalImg').src = img.getAttribute('src');
+                document.getElementById('termImageModalTitle').textContent = img.getAttribute('data-image-popup') || 'Görsel';
+                resetImageZoom();
+                if (window.bootstrap) window.bootstrap.Modal.getOrCreateInstance(modal).show();
+            });
+        })();
+    </script>
+}

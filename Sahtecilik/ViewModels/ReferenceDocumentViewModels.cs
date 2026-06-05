@@ -1,0 +1,73 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
+using System.Web;
+using System.Web.Mvc;
+using Sahtecilik.Models;
+
+namespace Sahtecilik.ViewModels
+{
+    public class ReferenceDocumentCreateViewModel
+    {
+        [Required(ErrorMessage = "Belge tipi zorunludur.")]
+        [StringLength(100)]
+        [Display(Name = "Belge Tipi")]
+        public string DocumentType { get; set; }
+
+        [Required(ErrorMessage = "Ülke zorunludur.")]
+        [StringLength(100)]
+        [Display(Name = "Ülke")]
+        public string Country { get; set; }
+
+        [StringLength(500)]
+        [Display(Name = "Açıklama")]
+        public string Description { get; set; }
+
+        [Display(Name = "Görünür Işık Görseli")]
+        public HttpPostedFileBase VisibleImage { get; set; }
+
+        [Display(Name = "UV Görsel")]
+        public HttpPostedFileBase UvImage { get; set; }
+
+        [Display(Name = "IR Görsel")]
+        public HttpPostedFileBase IrImage { get; set; }
+
+        [Display(Name = "Filigran Görseli")]
+        public HttpPostedFileBase WatermarkImage { get; set; }
+
+        [Display(Name = "Mikrobaskı Görseli")]
+        public HttpPostedFileBase MicroPrintImage { get; set; }
+
+        public string VisibleImageUrl { get; set; }
+        public string UvImageUrl { get; set; }
+        public string IrImageUrl { get; set; }
+        public string WatermarkImageUrl { get; set; }
+        public string MicroPrintImageUrl { get; set; }
+
+        // [Required] kaldırıldı çünkü artık bu bilgiyi oturumdan (Session) otomatik alıyoruz.
+        [StringLength(200)]
+        [Display(Name = "Ekleyen Kullanıcı")]
+        public string CreatedBy { get; set; }
+
+        public IEnumerable<SelectListItem> CountryList { get; set; }
+        public IEnumerable<SelectListItem> DocumentTypeList { get; set; }
+    }
+
+    public class ReferenceDocumentEditViewModel : ReferenceDocumentCreateViewModel
+    {
+        public int Id { get; set; }
+        public string ExistingVisibleImagePath { get; set; }
+        public string ExistingUvImagePath { get; set; }
+        public string ExistingIrImagePath { get; set; }
+        public string ExistingWatermarkImagePath { get; set; }
+        public string ExistingMicroPrintImagePath { get; set; }
+    }
+
+    public class ReferenceDocumentDetailsViewModel
+    {
+        public ReferenceDocument Document { get; set; }
+        public IEnumerable<DocumentRegion> Regions { get; set; }
+        public bool CanEdit { get; set; }
+        public bool IsStudent { get; set; }
+    }
+}

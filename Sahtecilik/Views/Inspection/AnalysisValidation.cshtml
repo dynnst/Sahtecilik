@@ -1,0 +1,217 @@
+@model Sahtecilik.ViewModels.AnalysisValidationDashboardViewModel
+@using Sahtecilik.ViewModels
+@{
+    ViewBag.Title = "Analiz Doğrulama";
+}
+
+<style>
+    .validation-page {
+        max-width: 1500px;
+        margin: 0 auto;
+    }
+
+    .metric-card {
+        border-radius: 8px;
+        border: 1px solid #e5e7eb;
+        background: #fff;
+        padding: 16px;
+        height: 100%;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, .05);
+    }
+
+    .metric-value {
+        font-size: 2rem;
+        font-weight: 800;
+        line-height: 1;
+    }
+
+    .confusion-cell {
+        border-radius: 8px;
+        padding: 18px;
+        text-align: center;
+        border: 1px solid #e5e7eb;
+        background: #fff;
+    }
+
+    .validation-note {
+        border-left: 5px solid #f59e0b;
+        background: #fffbeb;
+    }
+</style>
+
+<div class="validation-page">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h3 class="mb-1"><i class="bi bi-clipboard2-pulse text-primary me-2"></i>Analiz Doğrulama Paneli</h3>
+            <div class="text-muted small">Mevcut etiketli incelemeler üzerinden görüntü tabanlı analiz sisteminin performansını ölçer.</div>
+        </div>
+        <a href="@Url.Action("History", "Inspection")" class="btn btn-outline-secondary">
+            <i class="bi bi-clock-history"></i> İnceleme Geçmişi
+        </a>
+    </div>
+
+    <div class="alert validation-note mb-3">
+        <strong>Önemli:</strong> Bu panel operatör kararını beklenen sonuç kabul eder.
+        <span class="fw-semibold">Manuel İnceleme</span> kararları ve sistemin orta skorlu sonuçları binary accuracy hesabına dahil edilmez.
+    </div>
+
+    <form method="get" class="card card-body mb-3">
+        <div class="row g-3 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label fw-semibold">Orijinal eşik skoru</label>
+                <input type="number" name="authenticThreshold" min="1" max="100" step="1" class="form-control" value="@Model.AuthenticThreshold.ToString("F0")" />
+                <div class="form-text">Bu skor ve üzeri sistem tahmini: Orijinal</div>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label fw-semibold">Sahte/risk eşik skoru</label>
+                <input type="number" name="suspiciousThreshold" min="0" max="99" step="1" class="form-control" value="@Model.SuspiciousThreshold.ToString("F0")" />
+                <div class="form-text">Bu skor altı sistem tahmini: Sahte/Riskli</div>
+            </div>
+            <div class="col-md-3">
+                <button class="btn btn-primary w-100" type="submit">
+                    <i class="bi bi-arrow-repeat"></i> Yeniden Ölç
+                </button>
+            </div>
+            <div class="col-md-3 text-muted small">
+                Orta bant: @Model.SuspiciousThreshold.ToString("F0") - @Model.AuthenticThreshold.ToString("F0") arası belirsiz kabul edilir.
+            </div>
+        </div>
+    </form>
+
+    <div class="row g-3 mb-3">
+        <div class="col-md-3">
+            <div class="metric-card">
+                <div class="text-muted small">Accuracy</div>
+                <div class="metric-value text-primary">@Model.Accuracy.ToString("F1")%</div>
+                <div class="small text-muted">Binary değerlendirilen: @Model.BinaryEvaluatedCases</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="metric-card">
+                <div class="text-muted small">Precision</div>
+                <div class="metric-value text-success">@Model.Precision.ToString("F1")%</div>
+                <div class="small text-muted">Sahte dediğinde ne kadar doğru?</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="metric-card">
+                <div class="text-muted small">Recall</div>
+                <div class="metric-value text-warning">@Model.Recall.ToString("F1")%</div>
+                <div class="small text-muted">Sahte olanları yakalama oranı</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="metric-card">
+                <div class="text-muted small">Hata Oranları</div>
+                <div class="fw-semibold text-danger">FP: @Model.FalsePositiveRate.ToString("F1")%</div>
+                <div class="fw-semibold text-danger">FN: @Model.FalseNegativeRate.ToString("F1")%</div>
+                <div class="small text-muted">Yanlış alarm / kaçırma</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-md-3"><div class="confusion-cell border-success"><div class="text-muted small">True Positive</div><div class="fs-2 fw-bold text-success">@Model.TruePositive</div><div class="small">Sahteyi sahte buldu</div></div></div>
+        <div class="col-md-3"><div class="confusion-cell border-success"><div class="text-muted small">True Negative</div><div class="fs-2 fw-bold text-success">@Model.TrueNegative</div><div class="small">Orijinali orijinal buldu</div></div></div>
+        <div class="col-md-3"><div class="confusion-cell border-danger"><div class="text-muted small">False Positive</div><div class="fs-2 fw-bold text-danger">@Model.FalsePositive</div><div class="small">Orijinale risk dedi</div></div></div>
+        <div class="col-md-3"><div class="confusion-cell border-danger"><div class="text-muted small">False Negative</div><div class="fs-2 fw-bold text-danger">@Model.FalseNegative</div><div class="small">Sahteyi kaçırdı</div></div></div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <strong><i class="bi bi-list-check me-1"></i>Örnek Sonuçları</strong>
+            <span class="badge bg-secondary">Etiketli: @Model.LabeledCases / Toplam: @Model.TotalCases</span>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>#</th>
+                            <th>Tarih</th>
+                            <th>Belge</th>
+                            <th>Beklenen</th>
+                            <th>Sistem Tahmini</th>
+                            <th>Skor</th>
+                            <th>Sonuç</th>
+                            <th>Not</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in Model.Cases)
+                        {
+                            <tr>
+                                <td class="fw-semibold">#@row.InspectionId</td>
+                                <td class="text-nowrap">@row.InspectedAtText</td>
+                                <td>@row.DocumentLabel</td>
+                                <td>@Label(row.Expected)</td>
+                                <td>@Label(row.Predicted)</td>
+                                <td><span class="badge bg-dark">@row.Score.ToString("F1")%</span></td>
+                                <td><span class="badge bg-@row.BadgeClass @(row.BadgeClass == "warning" ? "text-dark" : "")">@Outcome(row.Outcome)</span></td>
+                                <td class="small text-muted" style="max-width:360px;">
+                                    @if (!string.IsNullOrWhiteSpace(row.Error))
+                                    {
+                                        <span class="text-danger">@row.Error</span>
+                                    }
+                                    else
+                                    {
+                                        @row.Verdict
+                                    }
+                                </td>
+                                <td class="text-nowrap">
+                                    <a href="@Url.Action("SecurityTermAnalysis", "Inspection", new { id = row.InspectionId })" class="btn btn-sm btn-outline-warning">İnce Analiz</a>
+                                    <a href="@Url.Action("Compare", "Inspection", new { id = row.InspectionId })" class="btn btn-sm btn-outline-secondary">Compare</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+@helper Label(ValidationExpectedLabel label)
+{
+    if (label == ValidationExpectedLabel.Authentic)
+    {
+        <span>Orijinal</span>
+    }
+    else if (label == ValidationExpectedLabel.Forged)
+    {
+        <span>Sahte/Riskli</span>
+    }
+    else
+    {
+        <span>Belirsiz</span>
+    }
+}
+
+@helper Outcome(ValidationOutcomeType outcome)
+{
+    switch (outcome)
+    {
+        case ValidationOutcomeType.TruePositive:
+            <span>TP</span>
+            break;
+        case ValidationOutcomeType.TrueNegative:
+            <span>TN</span>
+            break;
+        case ValidationOutcomeType.FalsePositive:
+            <span>FP</span>
+            break;
+        case ValidationOutcomeType.FalseNegative:
+            <span>FN</span>
+            break;
+        case ValidationOutcomeType.Inconclusive:
+            <span>Belirsiz</span>
+            break;
+        case ValidationOutcomeType.Error:
+            <span>Hata</span>
+            break;
+        default:
+            <span>Atlandı</span>
+            break;
+    }
+}

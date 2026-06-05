@@ -1,0 +1,670 @@
+﻿@model Sahtecilik.ViewModels.ReferenceDocumentDetailsViewModel
+@using Sahtecilik.Models
+@{
+    ViewBag.Title = Model.Document.DocumentType + " - " + Model.Document.Country;
+    var offlinePackageImages = ViewBag.OfflinePackageImages as IEnumerable<Tuple<string, string, string, string>>;
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2>
+        <i class="bi bi-file-earmark-text"></i>
+        @Model.Document.DocumentType @Model.Document.Country
+    </h2>
+
+    <div class="d-flex gap-2">
+        @if (Model.CanEdit)
+        {
+            @Html.ActionLink("Düzenle", "Edit", new { id = Model.Document.Id }, new { @class = "btn btn-outline-secondary" })
+        }
+        @Html.ActionLink("Listeye Dön", "Index", null, new { @class = "btn btn-outline-primary" })
+    </div>
+</div>
+
+<div class="card shadow-sm mb-4">
+    <div class="card-header p-0 d-flex align-items-center justify-content-between flex-wrap">
+        <ul class="nav nav-tabs border-0 flex-grow-1" id="imgTabs" role="tablist">
+            <li class="nav-item">
+                <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-vis" data-imgtype="VIS" type="button">
+                    <span class="badge bg-info me-1">VIS</span> Görünür Işık
+                </button>
+            </li>
+
+            <li class="nav-item">
+                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-uv" data-imgtype="UV" type="button">
+                    <span class="badge bg-warning me-1">UV</span> UV Görsel
+                </button>
+            </li>
+
+            <li class="nav-item">
+                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-ir" data-imgtype="IR" type="button">
+                    <span class="badge bg-danger me-1">IR</span> IR Görsel
+                </button>
+            </li>
+
+            <li class="nav-item">
+                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-watermark" data-imgtype="WATERMARK" type="button">
+                    <span class="badge bg-secondary me-1">FİLİGRAN</span> Filigran
+                </button>
+            </li>
+
+            <li class="nav-item">
+                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-micro" data-imgtype="MICRO" type="button">
+                    <span class="badge bg-dark me-1">MİKROBASKI</span> Mikrobaskı
+                </button>
+            </li>
+        </ul>
+
+        <div class="d-flex align-items-center gap-2 px-3 py-1 border-start">
+            <i class="bi bi-zoom-in text-muted"></i>
+            <label class="text-muted small mb-0">Zoom:</label>
+
+            <input type="range"
+                   id="ref-zoom-slider"
+                   min="1"
+                   max="5"
+                   step="0.1"
+                   value="1"
+                   class="form-range"
+                   style="width:100px;" />
+
+            <span id="ref-zoom-val" class="text-muted small" style="min-width:30px;">1×</span>
+
+            <button class="btn btn-sm btn-outline-secondary py-0"
+                    id="btn-ref-reset-zoom"
+                    type="button">
+                Sıfırla
+            </button>
+        </div>
+    </div>
+
+    <div class="card-body p-2">
+        <p class="text-muted small mb-2">
+            <i class="bi bi-mouse2"></i>
+            Görsel üzerinde fare ile sürükleyerek bölge seçin.
+            <span class="ms-3 text-primary fw-semibold">
+                <i class="bi bi-file-earmark-pdf"></i>
+                PDF URL ile de görsel yükleyebilirsiniz.
+            </span>
+        </p>
+
+        @if (offlinePackageImages != null && offlinePackageImages.Any())
+        {
+            <div class="table-responsive mb-3">
+                <table class="table table-sm table-bordered align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Offline paket rolü</th>
+                            <th>Details alanı</th>
+                            <th>Dosya</th>
+                            <th>Önizleme</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var img in offlinePackageImages)
+                        {
+                            <tr>
+                                <td><code>@img.Item1</code></td>
+                                <td>@img.Item2</td>
+                                <td><code>@img.Item3</code></td>
+                                <td style="width:110px;">
+                                    @if (!string.IsNullOrWhiteSpace(img.Item4))
+                                    {
+                                        <img src="@img.Item4" alt="@img.Item1" style="width:90px;height:56px;object-fit:contain;background:#111;" />
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        <!-- PDF'ten Görsel Yükleme Paneli -->
+        <div class="card border-primary mb-3">
+            <div class="card-header bg-primary text-white py-1 small fw-semibold d-flex align-items-center gap-2">
+                <i class="bi bi-file-earmark-pdf-fill"></i> PDF URL ile Görsel Yükle
+                <span class="badge bg-light text-primary ms-auto">RAM · Diske Yazılmaz</span>
+            </div>
+            <div class="card-body py-2">
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-6">
+                        <label class="form-label small mb-1 fw-semibold">PDF Bağlantısı</label>
+                        <input type="text" id="pdf-url-input" class="form-control form-control-sm"
+                               placeholder="http://10.155.0.193/.../belge.pdf" />
+                    </div>
+                    <div class="col-auto">
+                        <label class="form-label small mb-1 fw-semibold">Sayfa No</label>
+                        <input type="number" id="pdf-page-input" class="form-control form-control-sm"
+                               value="1" min="1" style="width:75px" />
+                    </div>
+                    <div class="col-auto">
+                        <label class="form-label small mb-1 fw-semibold">DPI</label>
+                        <select id="pdf-dpi-input" class="form-select form-select-sm" style="width:110px">
+                            <option value="150" selected>150 (Hızlı)</option>
+                            <option value="300">300 (Net)</option>
+                        </select>
+                    </div>
+                    <div class="col-auto">
+                        <label class="form-label small mb-1 fw-semibold">Hedef Sekme</label>
+                        <select id="pdf-target-tab" class="form-select form-select-sm" style="width:130px">
+                            <option value="img-vis">VIS</option>
+                            <option value="img-uv">UV</option>
+                            <option value="img-ir">IR</option>
+                            <option value="img-watermark">Filigran</option>
+                            <option value="img-micro">Mikrobaskı</option>
+                        </select>
+                    </div>
+                    <div class="col-auto">
+                        <button id="btn-load-pdf-page" class="btn btn-primary btn-sm">
+                            <i class="bi bi-arrow-down-circle"></i> Yükle
+                        </button>
+                    </div>
+                </div>
+                <!-- Durum çubuğu -->
+                <div id="pdf-load-status" class="mt-2 d-none">
+                    <div class="d-flex align-items-center gap-2">
+                        <div id="pdf-load-spinner" class="spinner-border spinner-border-sm text-primary d-none" role="status"></div>
+                        <span id="pdf-load-msg" class="small"></span>
+                    </div>
+                </div>
+                <!-- Toplam sayfa bilgisi -->
+                <div id="pdf-page-info" class="mt-1 d-none">
+                    <small class="text-muted">
+                        <i class="bi bi-info-circle"></i>
+                        PDF toplam <strong id="pdf-total-pages"></strong> sayfa.
+                        <span id="pdf-page-nav" class="d-none">
+                            <button class="btn btn-link btn-sm p-0 ms-2" id="btn-pdf-prev">&#8249; Önceki</button>
+                            /
+                            <button class="btn btn-link btn-sm p-0" id="btn-pdf-next">Sonraki &#8250;</button>
+                        </span>
+                    </small>
+                </div>
+            </div>
+        </div>
+
+        <div class="tab-content">
+            @foreach (var item in new[]
+ {
+    new { TabId = "tab-vis", ImgId = "img-vis", Path = Model.Document.VisibleImagePath, Label = "Görünür Işık" },
+    new { TabId = "tab-uv", ImgId = "img-uv", Path = Model.Document.UvImagePath, Label = "UV Görsel" },
+    new { TabId = "tab-ir", ImgId = "img-ir", Path = Model.Document.IrImagePath, Label = "IR Görsel" },
+    new { TabId = "tab-watermark", ImgId = "img-watermark", Path = Model.Document.WatermarkImagePath, Label = "Filigran" },
+    new { TabId = "tab-micro", ImgId = "img-micro", Path = Model.Document.MicroPrintImagePath, Label = "Mikrobaskı" }
+})
+            {
+                <div class="tab-pane fade @(item.TabId == "tab-vis" ? "show active" : "")" id="@item.TabId">
+                    @if (!string.IsNullOrWhiteSpace(item.Path))
+                    {
+                        <div class="overflow-auto position-relative"
+                             style="max-height:500px;"
+                             id="zoom-container-@item.TabId">
+
+                            <div id="zoom-wrapper-@item.TabId"
+                                 style="transform-origin:top left; transition:transform .1s;">
+
+                                <div class="position-relative d-inline-block w-100" style="line-height:0;">
+
+                                    <img id="@item.ImgId"
+                                         src="@Url.Action("Image", "ReferenceDocument", new { path = item.Path })"
+                                         class="d-block w-100"
+                                         alt="@item.Label"
+                                         style="max-height:500px;object-fit:contain;background:#111;user-select:none;" />
+
+                                    <canvas id="canvas-@item.TabId"
+                                            class="position-absolute top-0 start-0 region-draw-canvas"
+                                            data-imgid="@item.ImgId"
+                                            style="cursor:crosshair;">
+                                    </canvas>
+
+                                </div>
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="bg-light d-flex align-items-center justify-content-center rounded"
+                             style="height:200px;">
+                            <span class="text-muted">@item.Label görseli yüklenmedi</span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+
+    @if (Model.CanEdit)
+    {
+        <div class="col-md-5">
+            <div class="card shadow-sm">
+                <div class="card-header bg-dark text-white">
+                    <i class="bi bi-bounding-box-circles"></i> Kritik Bölge Tanımlama
+                </div>
+
+                <div class="card-body">
+                    @using (Html.BeginForm("AddRegion", "ReferenceDocument", FormMethod.Post))
+                    {
+                        @Html.AntiForgeryToken()
+
+                        <input type="hidden" name="ReferenceDocumentId" value="@Model.Document.Id" />
+                        <input type="hidden" name="ImageType" id="inp-image-type" value="VIS" />
+
+                        <div class="mb-2">
+                            <label class="form-label fw-semibold">Bölge Tipi</label>
+
+                            <select name="RegionType" id="sel-region-type" class="form-select">
+                                <option value="0">Fotoğraf</option>
+                                <option value="1">Pasaport No</option>
+                                <option value="2">Doğum Tarihi</option>
+                                <option value="3">Son Kullanma</option>
+                                <option value="4">Dikiş İpliği</option>
+                                <option value="5">MRZ Satırı</option>
+                                <option value="7">Manuel giriş</option>
+                            </select>
+                        </div>
+
+                        <div class="mb-2 d-none" id="custom-region-wrap">
+                            <label class="form-label fw-semibold">Manuel Bölge Adı</label>
+                            <input type="text"
+                                   name="CustomRegionName"
+                                   id="inp-custom-region-name"
+                                   class="form-control"
+                                   maxlength="100"
+                                   placeholder="Örn: Şahsın Gözleri" />
+                            <div class="form-text">
+                                Bu ad tanımlı bölgeler listesinde ve analiz ekranlarında bölge etiketi olarak gösterilir.
+                            </div>
+                        </div>
+
+                        <div class="row g-2 mb-2">
+                            <div class="col-6">
+                                <label class="form-label">X</label>
+                                <input type="number" name="X" class="form-control form-control-sm" id="inp-x" value="0" min="0" />
+                            </div>
+
+                            <div class="col-6">
+                                <label class="form-label">Y</label>
+                                <input type="number" name="Y" class="form-control form-control-sm" id="inp-y" value="0" min="0" />
+                            </div>
+
+                            <div class="col-6">
+                                <label class="form-label">Genişlik</label>
+                                <input type="number" name="Width" class="form-control form-control-sm" id="inp-w" value="0" min="1" />
+                            </div>
+
+                            <div class="col-6">
+                                <label class="form-label">Yükseklik</label>
+                                <input type="number" name="Height" class="form-control form-control-sm" id="inp-h" value="0" min="1" />
+                            </div>
+                        </div>
+
+                        <div id="sel-preview" class="alert alert-success py-1 small mb-2 d-none">
+                            <strong id="sel-info"></strong>
+                        </div>
+
+                        <button type="submit" class="btn btn-success w-100">
+                            <i class="bi bi-plus-circle"></i> Bölge Ekle
+                        </button>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-7">
+            <div class="card shadow-sm">
+                <div class="card-header bg-dark text-white">
+                    <i class="bi bi-list-check"></i> Tanımlı Bölgeler
+                </div>
+
+                <div class="card-body p-0">
+                    @if (!Model.Regions.Any())
+                    {
+                        <p class="text-muted p-3 mb-0">Henüz bölge tanımlanmamış.</p>
+                    }
+                    else
+                    {
+                        <table class="table table-sm table-hover mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Tip</th>
+                                    <th>X</th>
+                                    <th>Y</th>
+                                    <th>Genişlik</th>
+                                    <th>Yükseklik</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+                                @foreach (var region in Model.Regions)
+                                {
+                                    <tr>
+                                        <td>@(string.IsNullOrWhiteSpace(region.CustomRegionName) ? region.RegionType.ToString() : region.CustomRegionName)</td>
+                                        <td>@region.X</td>
+                                        <td>@region.Y</td>
+                                        <td>@region.Width</td>
+                                        <td>@region.Height</td>
+                                        <td>
+                                            @using (Html.BeginForm("DeleteRegion", "ReferenceDocument", FormMethod.Post))
+                                            {
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="regionId" value="@region.Id" />
+                                                <input type="hidden" name="referenceDocumentId" value="@Model.Document.Id" />
+
+                                                <button type="submit"
+                                                        class="btn btn-outline-danger btn-sm py-0 px-1"
+                                                        onclick="return confirm('Bölge silinsin mi?')">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="col-12">
+            <div class="alert alert-info">
+                <i class="bi bi-info-circle"></i>
+                <strong>Bilgi:</strong> Bölge tanımlamak ve düzenlemek için yetkiniz yok. Sadece bu belgeyi görüntüleyebilirsiniz.
+            </div>
+            <div class="card shadow-sm">
+                <div class="card-header bg-dark text-white">
+                    <i class="bi bi-list-check"></i> Tanımlı Bölgeler
+                </div>
+
+                <div class="card-body p-0">
+                    @if (!Model.Regions.Any())
+                    {
+                        <p class="text-muted p-3 mb-0">Henüz bölge tanımlanmamış.</p>
+                    }
+                    else
+                    {
+                        <table class="table table-sm table-hover mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Tip</th>
+                                    <th>X</th>
+                                    <th>Y</th>
+                                    <th>Genişlik</th>
+                                    <th>Yükseklik</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+                                @foreach (var region in Model.Regions)
+                                {
+                                    <tr>
+                                        <td>@(string.IsNullOrWhiteSpace(region.CustomRegionName) ? region.RegionType.ToString() : region.CustomRegionName)</td>
+                                        <td>@region.X</td>
+                                        <td>@region.Y</td>
+                                        <td>@region.Width</td>
+                                        <td>@region.Height</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+
+</div>
+
+<script id="existingRegions" type="application/json">
+@Html.Raw(Newtonsoft.Json.JsonConvert.SerializeObject(Model.Regions.Select(r => new {
+    x = r.X,
+    y = r.Y,
+    w = r.Width,
+    h = r.Height
+})))
+</script>
+
+@section scripts{
+    <script>
+        (function () {
+
+            // ── PDF URL ile Görsel Yükleme ────────────────────────────────
+            var pdfUrl     = document.getElementById('pdf-url-input');
+            var pdfPage    = document.getElementById('pdf-page-input');
+            var pdfDpi     = document.getElementById('pdf-dpi-input');
+            var pdfTarget  = document.getElementById('pdf-target-tab');
+            var btnLoad    = document.getElementById('btn-load-pdf-page');
+            var statusBox  = document.getElementById('pdf-load-status');
+            var spinner    = document.getElementById('pdf-load-spinner');
+            var msgEl      = document.getElementById('pdf-load-msg');
+            var pageInfo   = document.getElementById('pdf-page-info');
+            var totalEl    = document.getElementById('pdf-total-pages');
+            var pageNav    = document.getElementById('pdf-page-nav');
+            var btnPrev    = document.getElementById('btn-pdf-prev');
+            var btnNext    = document.getElementById('btn-pdf-next');
+
+            var lastTotalPages = 1;
+
+            function setStatus(msg, isError) {
+                statusBox.classList.remove('d-none');
+                spinner.classList.add('d-none');
+                msgEl.className = 'small ' + (isError ? 'text-danger' : 'text-success');
+                msgEl.textContent = msg;
+            }
+
+            function loadPdfPage() {
+                var url = pdfUrl.value.trim();
+                if (!url) { alert('Lütfen PDF bağlantısı giriniz.'); return; }
+
+                var pageIndex = parseInt(pdfPage.value || '1') - 1; // 0 tabanlı
+                if (pageIndex < 0) pageIndex = 0;
+
+                // Spinner göster
+                statusBox.classList.remove('d-none');
+                spinner.classList.remove('d-none');
+                msgEl.className = 'small text-muted';
+                msgEl.textContent = 'PDF RAM\'e indiriliyor ve sayfa render ediliyor…';
+                pageInfo.classList.add('d-none');
+
+                var reqUrl = '@Url.Action("GetPdfPageDirect", "Inspection")'
+                    + '?pdfUrl=' + encodeURIComponent(url)
+                    + '&pageIndex=' + pageIndex
+                    + '&dpi=' + pdfDpi.value;
+
+                fetch(reqUrl)
+                .then(function(r) {
+                    if (!r.ok) throw new Error('Sunucu hatası: ' + r.status);
+                    return r.json();
+                })
+                .then(function(data) {
+                    spinner.classList.add('d-none');
+                    if (!data.success) { setStatus('Hata: ' + data.error, true); return; }
+
+                    // Hedef sekmenin img etiketine yükle
+                    var targetImgId = pdfTarget.value;
+                    var img = document.getElementById(targetImgId);
+                    if (!img) { setStatus('Hedef görsel alanı bulunamadı.', true); return; }
+
+                    img.src = data.base64;
+
+                    // Canvas'ları senkronize et
+                    document.querySelectorAll('.region-draw-canvas').forEach(function(canvas) {
+                        var ci = document.getElementById(canvas.dataset.imgid);
+                        if (ci) { setTimeout(function() { sync(canvas, ci); }, 150); }
+                    });
+
+                    // Hedef sekmeyi aktif et
+                    var tabMap = {
+                        'img-vis':       'tab-vis',
+                        'img-uv':        'tab-uv',
+                        'img-ir':        'tab-ir',
+                        'img-watermark': 'tab-watermark',
+                        'img-micro':     'tab-micro'
+                    };
+                    var tabId = tabMap[targetImgId];
+                    if (tabId) {
+                        var tabBtn = document.querySelector('[data-bs-target="#' + tabId + '"]');
+                        if (tabBtn) bootstrap.Tab.getOrCreateInstance(tabBtn).show();
+                    }
+
+                    // Sayfa bilgisi
+                    lastTotalPages = data.totalPages || 1;
+                    totalEl.textContent = lastTotalPages;
+                    pageInfo.classList.remove('d-none');
+                    if (lastTotalPages > 1) pageNav.classList.remove('d-none');
+                    else pageNav.classList.add('d-none');
+
+                    setStatus('Sayfa ' + (pageIndex + 1) + ' başarıyla yüklendi (' + lastTotalPages + ' sayfalık PDF).', false);
+                })
+                .catch(function(e) {
+                    spinner.classList.add('d-none');
+                    setStatus('Hata: ' + (e.message || 'Bağlantı hatası veya sunucu zaman aşımı.'), true);
+                });
+            }
+
+            btnLoad.addEventListener('click', loadPdfPage);
+
+            // Önceki / Sonraki sayfa
+            btnPrev.addEventListener('click', function() {
+                var v = parseInt(pdfPage.value || '1');
+                if (v > 1) { pdfPage.value = v - 1; loadPdfPage(); }
+            });
+            btnNext.addEventListener('click', function() {
+                var v = parseInt(pdfPage.value || '1');
+                if (v < lastTotalPages) { pdfPage.value = v + 1; loadPdfPage(); }
+            });
+
+            // Enter ile yükle
+            pdfUrl.addEventListener('keydown',  function(e) { if (e.key === 'Enter') loadPdfPage(); });
+            pdfPage.addEventListener('keydown', function(e) { if (e.key === 'Enter') loadPdfPage(); });
+
+            // ── Bölge Seçme (mevcut kod) ──────────────────────────────────
+            var existing = JSON.parse(document.getElementById('existingRegions').textContent || '[]');
+            var regionTypeSelect = document.getElementById('sel-region-type');
+            var customRegionWrap = document.getElementById('custom-region-wrap');
+            var customRegionInput = document.getElementById('inp-custom-region-name');
+
+            function toggleCustomRegionInput() {
+                if (!regionTypeSelect || !customRegionWrap || !customRegionInput) return;
+                var isCustom = regionTypeSelect.value === '7';
+                customRegionWrap.classList.toggle('d-none', !isCustom);
+                customRegionInput.required = isCustom;
+                if (!isCustom) customRegionInput.value = '';
+            }
+
+            if (regionTypeSelect) {
+                regionTypeSelect.addEventListener('change', toggleCustomRegionInput);
+                toggleCustomRegionInput();
+            }
+
+            function getLayout(imgEl) {
+                var natW = imgEl.naturalWidth || 1, natH = imgEl.naturalHeight || 1;
+                var conW = imgEl.offsetWidth,   conH = imgEl.offsetHeight;
+                var s    = Math.min(conW / natW, conH / natH);
+                return { offX:(conW - natW*s)/2, offY:(conH - natH*s)/2, s:s };
+            }
+
+            function sync(canvas, img) {
+                canvas.width = img.offsetWidth;
+                canvas.height = img.offsetHeight;
+                draw(canvas);
+            }
+
+            function draw(canvas, drag) {
+                var img = document.getElementById(canvas.dataset.imgid);
+                if (!img) return;
+                var ctx = canvas.getContext('2d');
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                var L = getLayout(img);
+                existing.forEach(function (r) {
+                    ctx.strokeStyle = '#00ff99';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(L.offX + r.x * L.s, L.offY + r.y * L.s, r.w * L.s, r.h * L.s);
+                });
+                if (drag) {
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.setLineDash([4, 2]);
+                    ctx.strokeRect(drag.x, drag.y, drag.w, drag.h);
+                    ctx.setLineDash([]);
+                }
+            }
+
+            document.querySelectorAll('.region-draw-canvas').forEach(function (canvas) {
+                var img = document.getElementById(canvas.dataset.imgid);
+                if (!img) return;
+                var dragging = false, sx = 0, sy = 0;
+                function pos(e) {
+                    var r = canvas.getBoundingClientRect();
+                    return { x: e.clientX - r.left, y: e.clientY - r.top };
+                }
+                canvas.addEventListener('mousedown', function (e) { dragging = true; var p = pos(e); sx = p.x; sy = p.y; });
+                canvas.addEventListener('mousemove', function (e) {
+                    if (!dragging) return;
+                    var p = pos(e);
+                    draw(canvas, { x: Math.min(sx, p.x), y: Math.min(sy, p.y), w: Math.abs(p.x - sx), h: Math.abs(p.y - sy) });
+                });
+                canvas.addEventListener('mouseup', function (e) {
+                    if (!dragging) return;
+                    dragging = false;
+                    var p = pos(e);
+                    var x = Math.min(sx, p.x), y = Math.min(sy, p.y);
+                    var w = Math.abs(p.x - sx), h = Math.abs(p.y - sy);
+                    if (w < 5 || h < 5) { draw(canvas); return; }
+                    var L = getLayout(img);
+                    var rx = Math.round((x - L.offX) / L.s);
+                    var ry = Math.round((y - L.offY) / L.s);
+                    var rw = Math.round(w / L.s);
+                    var rh = Math.round(h / L.s);
+                    var natW = img.naturalWidth || 1, natH = img.naturalHeight || 1;
+                    rx = Math.max(0, Math.min(natW - 1, rx));
+                    ry = Math.max(0, Math.min(natH - 1, ry));
+                    if (rx + rw > natW) rw = natW - rx;
+                    if (ry + rh > natH) rh = natH - ry;
+                    document.getElementById('inp-x').value = rx;
+                    document.getElementById('inp-y').value = ry;
+                    document.getElementById('inp-w').value = rw;
+                    document.getElementById('inp-h').value = rh;
+                    document.getElementById('sel-info').textContent = 'X:' + rx + ' Y:' + ry + ' G:' + rw + ' Yük:' + rh;
+                    document.getElementById('sel-preview').classList.remove('d-none');
+                    draw(canvas);
+                });
+                if (img.complete) { sync(canvas, img); } else { img.onload = function () { sync(canvas, img); }; }
+                window.addEventListener('resize', function () { sync(canvas, img); });
+            });
+
+            document.querySelectorAll('[data-bs-toggle="tab"]').forEach(function (btn) {
+                btn.addEventListener('shown.bs.tab', function () {
+                    document.getElementById('inp-image-type').value = this.dataset.imgtype;
+                    document.querySelectorAll('.region-draw-canvas').forEach(function (canvas) {
+                        var img = document.getElementById(canvas.dataset.imgid);
+                        if (img) sync(canvas, img);
+                    });
+                });
+            });
+
+            var slider = document.getElementById('ref-zoom-slider');
+            var zoomVal = document.getElementById('ref-zoom-val');
+            function applyZoom(z) {
+                zoomVal.textContent = z.toFixed(1) + '×';
+                ['tab-vis', 'tab-uv', 'tab-ir', 'tab-watermark', 'tab-micro'].forEach(function (id) {
+                    var w = document.getElementById('zoom-wrapper-' + id);
+                    if (w) w.style.transform = 'scale(' + z + ')';
+                });
+                setTimeout(function () {
+                    document.querySelectorAll('.region-draw-canvas').forEach(function (canvas) {
+                        var img = document.getElementById(canvas.dataset.imgid);
+                        if (img) sync(canvas, img);
+                    });
+                }, 100);
+            }
+            slider.addEventListener('input', function () { applyZoom(parseFloat(this.value)); });
+            document.getElementById('btn-ref-reset-zoom').addEventListener('click', function () { slider.value = 1; applyZoom(1); });
+
+        })();
+    </script>
+}

@@ -1,0 +1,119 @@
+@model Sahtecilik.ViewModels.OfflineReferencePackageEditViewModel
+@{
+    ViewBag.Title = "Offline Paketi Düzenle";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div>
+        <h3 class="mb-1"><i class="bi bi-pencil-square text-warning me-2"></i>Offline Paketi Düzenle</h3>
+        <div class="text-muted small">@Model.PackageId</div>
+    </div>
+    @Html.ActionLink("Offline Paketler", "OfflinePackages", null, new { @class = "btn btn-outline-secondary" })
+</div>
+
+@using (Html.BeginForm("EditOfflinePackage", "ReferenceDocument", FormMethod.Post, new { enctype = "multipart/form-data" }))
+{
+    @Html.AntiForgeryToken()
+    @Html.HiddenFor(m => m.PackageKey)
+    @Html.HiddenFor(m => m.PackageId)
+    @Html.ValidationSummary(true, "", new { @class = "alert alert-danger" })
+
+    <div class="card shadow-sm mb-3">
+        <div class="card-header bg-dark text-white">
+            <i class="bi bi-info-circle me-1"></i> Belge Bilgileri
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold">Kaynak</label>
+                    @Html.TextBoxFor(m => m.Source, new { @class = "form-control" })
+                    @Html.ValidationMessageFor(m => m.Source, "", new { @class = "text-danger small" })
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold">Kaynak Belge ID</label>
+                    @Html.TextBoxFor(m => m.SourceDocumentDetailsId, new { @class = "form-control" })
+                    @Html.ValidationMessageFor(m => m.SourceDocumentDetailsId, "", new { @class = "text-danger small" })
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold">Ülke</label>
+                    @Html.DropDownListFor(m => m.CountryTr,
+                        new SelectList(Model.CountryList, "Value", "Text", Model.CountryTr),
+                        "Lütfen Seçiniz",
+                        new { @class = "form-select" })
+                    @Html.ValidationMessageFor(m => m.CountryTr, "", new { @class = "text-danger small" })
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold">Belge tipi</label>
+                    @Html.DropDownListFor(m => m.DocumentTypeTr,
+                        new SelectList(Model.DocumentTypeList, "Value", "Text", Model.DocumentTypeTr),
+                        "Lütfen Seçiniz",
+                        new { @class = "form-select" })
+                    @Html.ValidationMessageFor(m => m.DocumentTypeTr, "", new { @class = "text-danger small" })
+                </div>
+                <div class="col-12">
+                    <label class="form-label fw-semibold">Not</label>
+                    @Html.TextAreaFor(m => m.Note, 2, 80, new { @class = "form-control" })
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm mb-3">
+        <div class="card-header bg-warning text-dark">
+            <i class="bi bi-images me-1"></i> Görseller
+        </div>
+        <div class="card-body">
+            <div class="alert alert-info">
+                Mevcut görseli korumak için alanı boş bırak. Sadece değiştirmek istediğin görseli seç.
+            </div>
+            <div class="row g-3">
+                <div class="col-md-6 col-lg-4">
+                    <label class="form-label fw-semibold">Ön yüz VIS</label>
+                    <div class="small text-muted mb-1">Mevcut: @(Model.VisibleFrontFile ?? "-")</div>
+                    <input type="file" name="VisibleFrontImage" class="form-control" accept="image/*" />
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <label class="form-label fw-semibold">Arka yüz / MRZ / Barkod</label>
+                    <div class="small text-muted mb-1">Mevcut: @(Model.VisibleBackFile ?? "-")</div>
+                    <input type="file" name="VisibleBackImage" class="form-control" accept="image/*" />
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <label class="form-label fw-semibold">UV ön yüz</label>
+                    <div class="small text-muted mb-1">Mevcut: @(Model.UvFrontFile ?? "-")</div>
+                    <input type="file" name="UvFrontImage" class="form-control" accept="image/*" />
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <label class="form-label fw-semibold">IR görsel</label>
+                    <div class="small text-muted mb-1">Mevcut: @(Model.IrFile ?? "-")</div>
+                    <input type="file" name="IrImage" class="form-control" accept="image/*" />
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <label class="form-label fw-semibold">Filigran</label>
+                    <div class="small text-muted mb-1">Mevcut: @(Model.WatermarkFile ?? "-")</div>
+                    <input type="file" name="WatermarkImage" class="form-control" accept="image/*" />
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <label class="form-label fw-semibold">Mikrobaskı</label>
+                    <div class="small text-muted mb-1">Mevcut: @(Model.MicroPrintFile ?? "-")</div>
+                    <input type="file" name="MicroPrintImage" class="form-control" accept="image/*" />
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <label class="form-label fw-semibold">Veri alanı yakın detay</label>
+                    <div class="small text-muted mb-1">Yeni seçilirse manifest görsellerine eklenir.</div>
+                    <input type="file" name="DetailDataAreaImage" class="form-control" accept="image/*" />
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <label class="form-label fw-semibold">Portre / arka plan detay</label>
+                    <div class="small text-muted mb-1">Yeni seçilirse manifest görsellerine eklenir.</div>
+                    <input type="file" name="DetailPortraitImage" class="form-control" accept="image/*" />
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="d-grid">
+        <button type="submit" class="btn btn-warning btn-lg fw-bold">
+            <i class="bi bi-save"></i> Paketi Güncelle
+        </button>
+    </div>
+}

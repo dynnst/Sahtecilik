@@ -1,0 +1,84 @@
+using System;
+using System.Web.Mvc;
+using Sahtecilik.Helpers;
+
+namespace Sahtecilik.Controllers
+{
+    /// <summary>
+    /// Admin tarafýndan sistem istatistiklerini ve kullanýcý bilgilerini görüntülemek için
+    /// </summary>
+    [Authorize(Roles = "Admin")]
+    public class AdminController : Controller
+    {
+        // GET: Admin/Dashboard
+        public ActionResult Dashboard()
+        {
+            var (adminCount, teacherCount, studentCount) = UserRoleHelper.GetUserCountByRole();
+            
+            ViewBag.AdminCount = adminCount;
+            ViewBag.TeacherCount = teacherCount;
+            ViewBag.StudentCount = studentCount;
+            ViewBag.TotalUsers = UserRoleHelper.GetTotalUserCount();
+
+            return View();
+        }
+
+        // GET: Admin/CheckUserRole
+        public ActionResult CheckUserRole(string sicil = "")
+        {
+            if (string.IsNullOrEmpty(sicil))
+                return View();
+
+            if (!UserRoleHelper.UserExists(sicil))
+            {
+                ViewBag.ErrorMessage = $"? Sicil {sicil} sistemde bulunamadý!";
+                return View();
+            }
+
+            var (fullName, role, isActive, lastLogin) = UserRoleHelper.GetUserInfoBySicil(sicil);
+
+            ViewBag.Sicil = sicil;
+            ViewBag.FullName = fullName;
+            ViewBag.Role = role;
+            ViewBag.IsActive = isActive;
+            ViewBag.LastLogin = lastLogin;
+            ViewBag.RoleDescription = UserRoleHelper.GetRoleDescription(role);
+
+            return View();
+        }
+
+        // GET: Admin/UserQuickCheck
+        [HttpGet]
+        public ActionResult UserQuickCheck(string sicil)
+        {
+            if (string.IsNullOrEmpty(sicil))
+                return Json(new { success = false, message = "Sicil numarasý boþ" }, JsonRequestBehavior.AllowGet);
+
+            if (!UserRoleHelper.UserExists(sicil))
+                return Json(new { success = false, message = $"Sicil {sicil} bulunamadý" }, JsonRequestBehavior.AllowGet);
+
+            var (fullName, role, isActive, lastLogin) = UserRoleHelper.GetUserInfoBySicil(sicil);
+
+            return Json(new
+            {
+                success = true,
+                sicil = sicil,
+                fullName = fullName,
+                role = role,
+                isActive = isActive,
+                lastLogin = lastLogin?.ToString("dd.MM.yyyy HH:mm:ss"),
+                roleDescription = UserRoleHelper.GetRoleDescription(role),
+                permissions = new
+                {
+                    createDocument = role == "Admin" || role == "Teacher",
+                    editAllDocuments = role == "Admin",
+                    editOwnDocuments = role == "Teacher",
+                    deleteAllDocuments = role == "Admin",
+                    deleteOwnDocuments = role == "Teacher",
+                    addRegions = role == "Admin" || role == "Teacher",
+                    viewDetails = true
+                }
+            }, JsonRequestBehavior.AllowGet);
+        }
+    }
+}

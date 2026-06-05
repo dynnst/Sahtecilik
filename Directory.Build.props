@@ -1,0 +1,7 @@
+<Project>
+  <!-- Remove external Thales SDK reference/analyzer when SDK isn't installed on this machine -->
+  <ItemGroup>
+    <Reference Remove="MMMReaderDotNet40" />
+    <Analyzer Remove="..\..\..\..\..\..\Program Files %28x86%29\Thales\Gemalto Document Reader SDK\3.7.1.18\Bin\MMMReaderDotNet40.dll" />
+  </ItemGroup>
+</Project>
