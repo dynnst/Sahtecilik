@@ -35,7 +35,10 @@ namespace Sahtecilik.Services
             };
 
             if (!report.Geometry.IsValid)
+            {
+                report.ProfessionalAssessment = ForensicProfessionalAssessmentService.Build(report);
                 return report;
+            }
 
             using (var aligned = DocumentImageAlignmentService.AlignAll(
                 alignmentSessionId,
@@ -83,6 +86,7 @@ namespace Sahtecilik.Services
                 }
             }
 
+            report.ProfessionalAssessment = ForensicProfessionalAssessmentService.Build(report);
             return report;
         }
 

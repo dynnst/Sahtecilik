@@ -222,6 +222,8 @@
     <Compile Include="Services\InspectionService.cs" />
     <Compile Include="Services\IReferenceDocumentService.cs" />
     <Compile Include="Services\ReferenceDocumentService.cs" />
+    <Compile Include="Services\ForensicProfessionalAssessmentService.cs" />
+    <Compile Include="Services\ProtectedReferenceImageService.cs" />
     <Compile Include="Services\UploadStorage.cs" />
     <Compile Include="Services\ViewerSyncModels.cs" />
     <Compile Include="ViewModels\DocumentRegionViewModel.cs" />
@@ -252,6 +254,8 @@
     <Content Include="Content\bootstrap.rtl.min.css" />
     <Content Include="Content\compare.css" />
     <Content Include="Content\dashboard.css" />
+    <Content Include="Docs\Sahtecilik_Tanitim_Brosuru.pdf" />
+    <Content Include="Docs\Sahtecilik_Tanitim_Brosuru.docx" />
     <Content Include="Content\forensic\analysis-panel.css" />
     <Content Include="Content\forensic\forensic-workstation.css" />
     <Content Include="Content\home-landing.css" />

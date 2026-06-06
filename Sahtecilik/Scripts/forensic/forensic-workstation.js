@@ -24,29 +24,52 @@
             VP.scale = ns;
         },
         pan: function (dx, dy) { VP.tx += dx; VP.ty += dy; },
-        fit: function (iw, ih, vw, vh) {
-            if (!iw || !ih || !vw || !vh) return;
-            VP.scale = Math.min(vw / iw, vh / ih);
-            VP.tx = (vw - iw * VP.scale) / 2;
-            VP.ty = (vh - ih * VP.scale) / 2;
+        fit: function () {
+            VP.scale = 1;
+            VP.tx = 0;
+            VP.ty = 0;
         },
-        css: function () {
-            return 'translate(' + VP.tx.toFixed(2) + 'px,' + VP.ty.toFixed(2) + 'px) scale(' + VP.scale.toFixed(5) + ')';
+        base: function (img, wrap) {
+            var iw = img && img.naturalWidth ? img.naturalWidth : 0;
+            var ih = img && img.naturalHeight ? img.naturalHeight : 0;
+            var vw = wrap ? wrap.clientWidth : 0;
+            var vh = wrap ? wrap.clientHeight : 0;
+            if (!iw || !ih || !vw || !vh) return { scale: 1, tx: 0, ty: 0 };
+            var s = Math.min(vw / iw, vh / ih) * VP.scale;
+            return {
+                scale: s,
+                tx: (vw - iw * s) / 2 + VP.tx,
+                ty: (vh - ih * s) / 2 + VP.ty
+            };
         },
-        i2s: function (x, y) { return { x: x * VP.scale + VP.tx, y: y * VP.scale + VP.ty }; },
-        s2i: function (x, y) { return { x: (x - VP.tx) / VP.scale, y: (y - VP.ty) / VP.scale }; },
-        norm2s: function (nx, ny, nw, nh, iw, ih) {
-            var tl = VP.i2s(nx * iw, ny * ih);
-            var br = VP.i2s((nx + nw) * iw, (ny + nh) * ih);
+        css: function (img, wrap) {
+            var b = VP.base(img, wrap);
+            return 'translate(' + b.tx.toFixed(2) + 'px,' + b.ty.toFixed(2) + 'px) scale(' + b.scale.toFixed(5) + ')';
+        },
+        i2sFor: function (img, wrap, x, y) {
+            var b = VP.base(img, wrap);
+            return { x: x * b.scale + b.tx, y: y * b.scale + b.ty };
+        },
+        s2iFor: function (img, wrap, x, y) {
+            var b = VP.base(img, wrap);
+            return { x: (x - b.tx) / b.scale, y: (y - b.ty) / b.scale };
+        },
+        norm2sFor: function (img, wrap, nx, ny, nw, nh, iw, ih) {
+            var tl = VP.i2sFor(img, wrap, nx * iw, ny * ih);
+            var br = VP.i2sFor(img, wrap, (nx + nw) * iw, (ny + nh) * ih);
             return { x: tl.x, y: tl.y, w: br.x - tl.x, h: br.y - tl.y };
         },
-        s2norm: function (sx, sy, sw, sh, iw, ih) {
-            var tl = VP.s2i(sx, sy), br = VP.s2i(sx + sw, sy + sh);
+        s2normFor: function (img, wrap, sx, sy, sw, sh, iw, ih) {
+            var tl = VP.s2iFor(img, wrap, sx, sy), br = VP.s2iFor(img, wrap, sx + sw, sy + sh);
             return {
                 nx: Math.max(0, tl.x / iw), ny: Math.max(0, tl.y / ih),
                 nw: Math.min(1, (br.x - tl.x) / iw), nh: Math.min(1, (br.y - tl.y) / ih)
             };
-        }
+        },
+        i2s: function (x, y) { return VP.i2sFor(imgA, wrapA, x, y); },
+        s2i: function (x, y) { return VP.s2iFor(imgA, wrapA, x, y); },
+        norm2s: function (nx, ny, nw, nh, iw, ih) { return VP.norm2sFor(imgA, wrapA, nx, ny, nw, nh, iw, ih); },
+        s2norm: function (sx, sy, sw, sh, iw, ih) { return VP.s2normFor(imgA, wrapA, sx, sy, sw, sh, iw, ih); }
     };
 
     /* ====================================================================
@@ -145,7 +168,7 @@
     /* ====================================================================
        DRAW HELPERS
        ==================================================================== */
-    function drawOver(canvas, imgEl) {
+    function drawOver(canvas, imgEl, wrap) {
         if (!$('chk-ann').checked) { var ctx = canvas.getContext('2d'); ctx.clearRect(0, 0, canvas.width, canvas.height); return; }
         var ctx = canvas.getContext('2d');
         ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -155,7 +178,7 @@
         if (S.selectedAnnId) {
             var a = S.annCache.find(function (x) { return x.id === S.selectedAnnId; });
             if (a && a.bounds) {
-                var rc2 = VP.norm2s(a.bounds.nX, a.bounds.nY, a.bounds.nW, a.bounds.nH, iw, ih);
+                var rc2 = VP.norm2sFor(imgEl, wrap, a.bounds.nX, a.bounds.nY, a.bounds.nW, a.bounds.nH, iw, ih);
                 ctx.strokeStyle = '#3b82f6'; ctx.lineWidth = 3; ctx.setLineDash([8, 4]);
                 ctx.strokeRect(rc2.x, rc2.y, rc2.w, rc2.h);
                 ctx.setLineDash([]);
@@ -163,7 +186,7 @@
         }
     }
 
-    function drawHeat(canvas, imgEl) {
+    function drawHeat(canvas, imgEl, wrap) {
         if (!$('chk-heatmap').checked) { var ctx = canvas.getContext('2d'); ctx.clearRect(0, 0, canvas.width, canvas.height); return; }
         var ctx = canvas.getContext('2d');
         ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -173,7 +196,7 @@
         for (var i = 0; i < S.heatmapData.length; i++) {
             var p = S.heatmapData[i];
             if (!p) continue;
-            var sx = VP.i2s(p.x * iw, p.y * ih);
+            var sx = VP.i2sFor(imgEl, wrap, p.x * iw, p.y * ih);
             var rad = Math.max(2, 12 * p.v);
             ctx.beginPath(); ctx.arc(sx.x, sx.y, rad, 0, 2 * Math.PI);
             var grad = ctx.createRadialGradient(sx.x, sx.y, 1, sx.x, sx.y, rad);
@@ -184,7 +207,7 @@
         }
     }
 
-    function drawAnns(canvas, imgEl, side) {
+    function drawAnns(canvas, imgEl, wrap, side) {
         if (!$('chk-ann').checked) { var ctx = canvas.getContext('2d'); ctx.clearRect(0, 0, canvas.width, canvas.height); return; }
         var ctx = canvas.getContext('2d');
         ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -197,7 +220,7 @@
             ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.setLineDash([]);
 
             if (a.bounds && a.bounds.nW > 0 && a.bounds.nH > 0) {
-                var rc = VP.norm2s(a.bounds.nX, a.bounds.nY, a.bounds.nW, a.bounds.nH, iw, ih);
+                var rc = VP.norm2sFor(imgEl, wrap, a.bounds.nX, a.bounds.nY, a.bounds.nW, a.bounds.nH, iw, ih);
                 ctx.strokeRect(rc.x, rc.y, rc.w, rc.h);
                 if (a.label) {
                     ctx.font = '10px sans-serif'; ctx.fillStyle = col;
@@ -207,14 +230,14 @@
             }
 
             if (a.points && a.points.length) {
-                drawAnnotationPoints(ctx, a, iw, ih, col);
+                drawAnnotationPoints(ctx, a, imgEl, wrap, iw, ih, col);
             }
         });
     }
 
-    function drawAnnotationPoints(ctx, ann, iw, ih, color) {
+    function drawAnnotationPoints(ctx, ann, imgEl, wrap, iw, ih, color) {
         var pts = ann.points.map(function (p) {
-            return VP.i2s((p.x || 0) * iw, (p.y || 0) * ih);
+            return VP.i2sFor(imgEl, wrap, (p.x || 0) * iw, (p.y || 0) * ih);
         });
         if (!pts.length) return;
 
@@ -307,20 +330,21 @@
         S.rafPending = true;
         requestAnimationFrame(function () {
             S.rafPending = false;
-            var t = VP.css();
-            imgA.style.transform = t;
-            imgB.style.transform = t;
+            var tA = VP.css(imgA, wrapA);
+            var tB = VP.css(imgB, wrapB);
+            imgA.style.transform = tA;
+            imgB.style.transform = tB;
             if (cmpImgA && cmpImgA.src && cmpImgA.src !== window.location.href && cmpImgA.src !== '')
-                cmpImgA.style.transform = t;
+                cmpImgA.style.transform = tA;
 
-            drawOver(overA, imgA);
-            drawHeat(heatA, imgA);
-            drawAnns(annA, imgA, 'ref');
+            drawOver(overA, imgA, wrapA);
+            drawHeat(heatA, imgA, wrapA);
+            drawAnns(annA, imgA, wrapA, 'ref');
             drawInProg(annA);
 
-            drawOver(overB, imgB);
-            drawHeat(heatB, imgB);
-            drawAnns(annB, imgB, 'sub');
+            drawOver(overB, imgB, wrapB);
+            drawHeat(heatB, imgB, wrapB);
+            drawAnns(annB, imgB, wrapB, 'sub');
             drawInProg(annB);
 
             updateMinimap();
@@ -383,6 +407,17 @@
         });
     }
 
+    function readJsonOrError(r) {
+        return r.text().then(function (text) {
+            var data = null;
+            try { data = text ? JSON.parse(text) : null; } catch (_) { }
+            if (!r.ok) {
+                throw new Error((data && data.error) || text || ('Sunucu: ' + r.status));
+            }
+            return data || {};
+        });
+    }
+
     function showMsg(m) { var el = $('st-msg'); if (el) el.textContent = m; setTimeout(function () { if (el) el.textContent = ''; }, 4000); }
     function showErr(m) { var e = $('error-a'); if (e) { e.textContent = m; e.classList.remove('d-none'); setTimeout(function () { e.classList.add('d-none'); }, 6000); } }
     function fmtCrop(c) {
@@ -434,15 +469,9 @@
         if (S.syncLocked && S.sessionId) post(U.syncZoom, { sessionId: S.sessionId, factor: f, cx: cx, cy: cy });
     }
     function fitAll() {
-        if (!imgA.naturalWidth) return;
-        if (!imgA.complete) return;
-        VP.fit(
-            imgA.naturalWidth,
-            imgA.naturalHeight,
-            wrapA.clientWidth,
-            wrapA.clientHeight
-        ); redraw();
-        if (S.sessionId) post(U.syncFit, { sessionId: S.sessionId, imageW: imgA.naturalWidth, imageH: imgA.naturalHeight, vpW: wrapA.clientWidth, vpH: wrapA.clientHeight });
+        if (!imgA.naturalWidth && !imgB.naturalWidth) return;
+        VP.fit(); redraw();
+        if (S.sessionId) post(U.syncFit, { sessionId: S.sessionId, imageW: 1, imageH: 1, vpW: Math.min(wrapA.clientWidth, wrapB.clientWidth), vpH: Math.min(wrapA.clientHeight, wrapB.clientHeight) });
     }
     $('btn-zoom-in').addEventListener('click', function () { applyZoom(1.25); });
     $('btn-zoom-out').addEventListener('click', function () { applyZoom(0.8); });
@@ -573,14 +602,14 @@
     });
 
     /* SetupDraw (FIXED) */
-    function setupDraw(canvas, img) {
+    function setupDraw(canvas, img, wrap) {
         canvas.addEventListener('mousedown', function (e) {
             if (S.panDrag.on || S.interactionMode === MODES.PAN) return;
             var p = getCanvasPoint(canvas, e);
 
             if (!S.drawing) {
                 var iw = img.naturalWidth, ih = img.naturalHeight;
-                var ip = VP.s2i(p.x, p.y);
+                var ip = VP.s2iFor(img, wrap, p.x, p.y);
                 for (var i = S.annCache.length - 1; i >= 0; i--) {
                     var a = S.annCache[i];
                     if ((a.layerId !== S.activeLayer && !a.mirroredToAll) || !a.bounds || a.isLocked) continue;
@@ -595,7 +624,7 @@
             }
 
             if (S.tool === 'polygon') {
-                if (e.button === 2) { finalisePolygon(img); return; }
+                if (e.button === 2) { finalisePolygon(img, wrap); return; }
                 S.polyPts.push(p);
                 S.drawing = true;
                 if (!S.rafMousePending) {
@@ -639,7 +668,7 @@
             S.lastMoveTime = now;
 
             var canvasPoint = getCanvasPoint(canvas, e);
-            var imagePoint = VP.s2i(canvasPoint.x, canvasPoint.y);
+            var imagePoint = VP.s2iFor(img, wrap, canvasPoint.x, canvasPoint.y);
             $('st-coords').textContent = 'Img: ' + Math.round(imagePoint.x) + '×' + Math.round(imagePoint.y);
 
             if (S.annDrag) {
@@ -708,12 +737,12 @@
 
             if (S.tool === 'freehand') {
                 S.freePts.push(canvasPoint);
-                finaliseFreehand(img);
+                finaliseFreehand(img, wrap);
                 return;
             }
 
             if (S.tool === 'arrow' && S.arrowSt) {
-                finaliseArrow(img, S.arrowSt, canvasPoint);
+                finaliseArrow(img, wrap, S.arrowSt, canvasPoint);
                 return;
             }
 
@@ -724,7 +753,7 @@
             var h2 = Math.abs(canvasPoint.y - S.drawDrag.sy);
             if (w < 8 || h2 < 8) return;
             S.activeCanvas = null;
-            S.pendingRect = VP.s2norm(x, y, w, h2, iw, ih);
+            S.pendingRect = VP.s2normFor(img, wrap, x, y, w, h2, iw, ih);
             $('btn-ann-add').disabled = false;
             $('btn-roi-analyze').disabled = false;
             redraw();
@@ -732,30 +761,30 @@
 
         canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     }
-    setupDraw(annA, imgA);
-    setupDraw(annB, imgB);
+    setupDraw(annA, imgA, wrapA);
+    setupDraw(annB, imgB, wrapB);
 
-    function finalisePolygon(img) {
+    function finalisePolygon(img, wrap) {
         if (S.polyPts.length < 3) { S.polyPts = []; S.drawing = false; return; }
         var iw = img.naturalWidth, ih = img.naturalHeight;
-        var pts = S.polyPts.map(function (p) { var i = VP.s2i(p.x, p.y); return { x: Math.max(0, Math.min(1, i.x / iw)), y: Math.max(0, Math.min(1, i.y / ih)) }; });
+        var pts = S.polyPts.map(function (p) { var i = VP.s2iFor(img, wrap, p.x, p.y); return { x: Math.max(0, Math.min(1, i.x / iw)), y: Math.max(0, Math.min(1, i.y / ih)) }; });
         S.polyPts = []; S.drawing = false;
         if (!S.sessionId) { alert('Önce PDF yükleyin.'); return; }
         submitAnn({ type: 'polygon', points: pts });
     }
-    function finaliseFreehand(img) {
+    function finaliseFreehand(img, wrap) {
         if (S.freePts.length < 4) { S.freePts = []; S.drawing = false; return; }
         var iw = img.naturalWidth, ih = img.naturalHeight;
         var step = Math.max(1, Math.floor(S.freePts.length / 100));
-        var pts = S.freePts.filter(function (_, i) { return i % step === 0; }).map(function (p) { var i = VP.s2i(p.x, p.y); return { x: Math.max(0, Math.min(1, i.x / iw)), y: Math.max(0, Math.min(1, i.y / ih)) }; });
+        var pts = S.freePts.filter(function (_, i) { return i % step === 0; }).map(function (p) { var i = VP.s2iFor(img, wrap, p.x, p.y); return { x: Math.max(0, Math.min(1, i.x / iw)), y: Math.max(0, Math.min(1, i.y / ih)) }; });
         S.freePts = []; S.drawing = false;
         if (!S.sessionId) { alert('Önce PDF yükleyin.'); return; }
         submitAnn({ type: 'freehand', points: pts });
     }
-    function finaliseArrow(img, st, en) {
+    function finaliseArrow(img, wrap, st, en) {
         S.arrowSt = null; S.drawing = false;
         var iw = img.naturalWidth, ih = img.naturalHeight;
-        function n(p) { var i = VP.s2i(p.x, p.y); return { x: Math.max(0, Math.min(1, i.x / iw)), y: Math.max(0, Math.min(1, i.y / ih)) }; }
+        function n(p) { var i = VP.s2iFor(img, wrap, p.x, p.y); return { x: Math.max(0, Math.min(1, i.x / iw)), y: Math.max(0, Math.min(1, i.y / ih)) }; }
         if (!S.sessionId) { alert('Önce PDF yükleyin.'); return; }
         submitAnn({ type: 'arrow', points: [n(st), n(en)] });
     }
@@ -853,7 +882,7 @@
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: bodyData
-        }).then(function (r) { if (!r.ok) throw new Error('Sunucu: ' + r.status); return r.json(); })
+        }).then(readJsonOrError)
             .then(function (d) { if (!d.success) throw new Error(d.error); renderSimpleAnalysis(d); showMsg('Analiz tamamlandı.'); })
             .catch(function (e) { showErr(e.message); });
     });
@@ -878,7 +907,7 @@
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: bodyData
-        }).then(function (r) { if (!r.ok) throw new Error('Sunucu: ' + r.status); return r.json(); })
+        }).then(readJsonOrError)
             .then(function (d) { if (!d.success) throw new Error(d.error); renderRoiResult(d); showMsg('Alan analizi tamamlandı.'); })
             .catch(function (e) { $('roi-panel').innerHTML = '<div class="text-danger small">' + esc(e.message) + '</div>'; showErr(e.message); });
     });
@@ -1168,10 +1197,19 @@
         Promise.all([fetchImg(refUrl, 'ref'), fetchImg(subUrl, 'sub')])
             .then(function (res) {
                 showLoading(false);
-                if (res[0]) { imgA.onload = function () { VP.fit(imgA.naturalWidth, imgA.naturalHeight, wrapA.clientWidth, wrapA.clientHeight); mmImg.src = imgA.src; redraw(); }; imgA.src = res[0]; }
+                var pendingLoads = 0;
+                var fitAfterImagesLoad = function () {
+                    pendingLoads--;
+                    if (pendingLoads > 0) return;
+                    VP.fit();
+                    if (imgA.src) mmImg.src = imgA.src;
+                    redraw();
+                };
+                if (res[0]) { pendingLoads++; imgA.onload = fitAfterImagesLoad; imgA.src = res[0]; }
                 else { var ea = $('error-a'); if (ea) { ea.textContent = layerId.toUpperCase() + ' katmanı referans belgede yok.'; ea.classList.remove('d-none'); } }
-                if (res[1]) { imgB.onload = function () { redraw(); }; imgB.src = res[1]; }
+                if (res[1]) { pendingLoads++; imgB.onload = fitAfterImagesLoad; imgB.src = res[1]; }
                 else { var eb = $('error-b'); if (eb) { eb.textContent = layerId.toUpperCase() + ' katmanı şüpheli belgede yok.'; eb.classList.remove('d-none'); } }
+                if (pendingLoads === 0) redraw();
                 showMsg(layerId.toUpperCase() + ' katmanı yüklendi.');
                 if (S.sessionId) refreshAnns();
             })
@@ -1205,17 +1243,17 @@
             var nh = (h / ih);
             
             // ? Her iki panelde aynı alanı göster
-            drawSyncRect(annA, imgA, nx, ny, nw, nh);
-            drawSyncRect(annB, imgB, nx, ny, nw, nh);
+            drawSyncRect(annA, imgA, wrapA, nx, ny, nw, nh);
+            drawSyncRect(annB, imgB, wrapB, nx, ny, nw, nh);
         }
     }
     
-    function drawSyncRect(canvas, img, nx, ny, nw, nh) {
+    function drawSyncRect(canvas, img, wrap, nx, ny, nw, nh) {
         var ctx = canvas.getContext('2d');
         var iw = img.naturalWidth, ih = img.naturalHeight;
         
         // Normalized ? Screen (transform'lu) koordinatlar
-        var rc = VP.norm2s(nx, ny, nw, nh, iw, ih);
+        var rc = VP.norm2sFor(img, wrap, nx, ny, nw, nh, iw, ih);
         
         ctx.strokeStyle = '#f59e0b';
         ctx.fillStyle = 'rgba(245,158,11,0.15)';

@@ -167,8 +167,14 @@ namespace Sahtecilik.Controllers
             if (!IsAllowedImageExtension(ext))
                 return HttpNotFound();
 
-            var mime = ext == ".png" ? "image/png" : "image/jpeg";
-            return File(path, mime);
+            ApplyProtectedImageHeaders();
+            ProtectedReferenceImageService.LogAccess(GetWatermarkUserLabel(), "Offline Paket", file, path);
+            var bytes = ProtectedReferenceImageService.BuildWatermarkedJpeg(
+                path,
+                GetWatermarkUserLabel(),
+                "Offline Paket",
+                file);
+            return File(bytes, "image/jpeg");
         }
 
         [HttpPost]
@@ -343,13 +349,33 @@ namespace Sahtecilik.Controllers
         }
 
         [Authorize(Roles = "Admin,Teacher,Student")]
-        public ActionResult Image(string path)
+        public ActionResult Image(int? id, string layer, string path)
         {
-            var physicalPath = ResolveReferenceImagePath(path);
+            var doc = id.HasValue
+                ? _service.GetById(id.Value)
+                : FindReferenceDocumentByPath(path);
+            if (doc == null)
+                return HttpNotFound();
+
+            var resolvedLayer = ResolveReferenceLayer(layer, path, doc);
+            var virtualPath = GetReferenceImagePath(doc, resolvedLayer);
+            var physicalPath = ResolveReferenceImagePath(virtualPath);
             if (string.IsNullOrWhiteSpace(physicalPath) || !System.IO.File.Exists(physicalPath))
                 return HttpNotFound();
 
-            return File(physicalPath, UploadStorage.GetContentType(physicalPath));
+            var documentLabel = doc.DocumentType + " - " + doc.Country + " #" + doc.Id;
+            var layerLabel = GetReferenceLayerLabel(resolvedLayer);
+
+            ApplyProtectedImageHeaders();
+            ProtectedReferenceImageService.LogAccess(GetWatermarkUserLabel(), documentLabel, layerLabel, physicalPath);
+
+            var bytes = ProtectedReferenceImageService.BuildWatermarkedJpeg(
+                physicalPath,
+                GetWatermarkUserLabel(),
+                documentLabel,
+                layerLabel);
+
+            return File(bytes, "image/jpeg");
         }
 
         // GET: ReferenceDocument/Create
@@ -424,7 +450,7 @@ namespace Sahtecilik.Controllers
             if (doc.VisibleImagePath == null && doc.UvImagePath == null && doc.IrImagePath == null
                 && doc.WatermarkImagePath == null && doc.MicroPrintImagePath == null)
             {
-                ModelState.AddModelError(string.Empty, "En az bir görsel (veya URL) yüklenmelidir. Eğer URL kullanıyorsanız erişilebilir ve geçerli bir format (.jpg, .png veya .pdf) olduğuna emin olun.");
+                ModelState.AddModelError(string.Empty, "En az bir görsel (veya URL) yüklenmelidir. Eğer URL kullanıyorsanız erişilebilir ve geçerli bir format (.jpg, .png, .bmp, .tif, .tiff veya .pdf) olduğuna emin olun.");
                 if (urlErrors.Any())
                     ModelState.AddModelError(string.Empty, "URL hataları: " + string.Join(" | ", urlErrors));
 
@@ -875,6 +901,97 @@ namespace Sahtecilik.Controllers
                 vp => Server.MapPath("~" + (vp.StartsWith("/") ? vp : "/" + vp)));
         }
 
+        private ReferenceDocument FindReferenceDocumentByPath(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return null;
+
+            return _service.GetAll().FirstOrDefault(d =>
+                string.Equals(d.VisibleImagePath, path, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(d.UvImagePath, path, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(d.IrImagePath, path, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(d.WatermarkImagePath, path, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(d.MicroPrintImagePath, path, StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static string ResolveReferenceLayer(string layer, string path, ReferenceDocument doc)
+        {
+            var normalizedLayer = (layer ?? string.Empty).Trim().ToLowerInvariant();
+            switch (normalizedLayer)
+            {
+                case "vis":
+                case "visible":
+                    return "vis";
+                case "uv":
+                    return "uv";
+                case "ir":
+                    return "ir";
+                case "watermark":
+                    return "watermark";
+                case "micro":
+                case "microprint":
+                    return "micro";
+            }
+
+            if (doc == null || string.IsNullOrWhiteSpace(path))
+                return "vis";
+
+            if (string.Equals(doc.UvImagePath, path, StringComparison.OrdinalIgnoreCase)) return "uv";
+            if (string.Equals(doc.IrImagePath, path, StringComparison.OrdinalIgnoreCase)) return "ir";
+            if (string.Equals(doc.WatermarkImagePath, path, StringComparison.OrdinalIgnoreCase)) return "watermark";
+            if (string.Equals(doc.MicroPrintImagePath, path, StringComparison.OrdinalIgnoreCase)) return "micro";
+            return "vis";
+        }
+
+        private static string GetReferenceImagePath(ReferenceDocument doc, string layer)
+        {
+            if (doc == null) return null;
+
+            switch ((layer ?? string.Empty).ToLowerInvariant())
+            {
+                case "uv": return doc.UvImagePath;
+                case "ir": return doc.IrImagePath;
+                case "watermark": return doc.WatermarkImagePath;
+                case "micro": return doc.MicroPrintImagePath;
+                case "vis":
+                default: return doc.VisibleImagePath;
+            }
+        }
+
+        private static string GetReferenceLayerLabel(string layer)
+        {
+            switch ((layer ?? string.Empty).ToLowerInvariant())
+            {
+                case "uv": return "UV";
+                case "ir": return "IR";
+                case "watermark": return "Filigran";
+                case "micro": return "Mikrobaski";
+                case "vis":
+                default: return "VIS";
+            }
+        }
+
+        private string GetWatermarkUserLabel()
+        {
+            var fullName = CurrentUserFullName;
+            var userName = CurrentUserName;
+
+            if (!string.IsNullOrWhiteSpace(fullName) && !string.Equals(fullName, userName, StringComparison.OrdinalIgnoreCase))
+                return fullName + " (" + userName + ")";
+
+            return string.IsNullOrWhiteSpace(userName) ? "Bilinmeyen kullanici" : userName;
+        }
+
+        private void ApplyProtectedImageHeaders()
+        {
+            Response.Cache.SetCacheability(HttpCacheability.NoCache);
+            Response.Cache.SetNoStore();
+            Response.Cache.SetRevalidation(HttpCacheRevalidation.AllCaches);
+            Response.Cache.SetExpires(DateTime.UtcNow.AddMinutes(-1));
+            Response.AppendHeader("Pragma", "no-cache");
+            Response.AppendHeader("X-Content-Type-Options", "nosniff");
+            Response.AppendHeader("Content-Disposition", "inline");
+        }
+
         private OfflineReferencePackageEditViewModel ReloadOfflinePackageEditViewModel(OfflineReferencePackageEditViewModel posted)
         {
             var current = LoadOfflinePackageEditViewModel(posted.PackageKey);
@@ -965,7 +1082,7 @@ namespace Sahtecilik.Controllers
 
             var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
             if (!IsAllowedImageExtension(ext))
-                throw new InvalidOperationException("Offline paket için sadece .jpg, .jpeg veya .png görseller kabul edilir.");
+                throw new InvalidOperationException("Offline paket için sadece .jpg, .jpeg, .png, .bmp, .tif veya .tiff görseller kabul edilir.");
 
             var fileName = baseName + ext;
             var path = Path.Combine(packageDir, fileName);
@@ -997,7 +1114,7 @@ namespace Sahtecilik.Controllers
             {
                 var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
                 if (!IsAllowedImageExtension(ext))
-                    throw new InvalidOperationException("Offline paket için sadece .jpg, .jpeg veya .png görseller kabul edilir.");
+                    throw new InvalidOperationException("Offline paket için sadece .jpg, .jpeg, .png, .bmp, .tif veya .tiff görseller kabul edilir.");
 
                 using (var img = System.Drawing.Image.FromStream(file.InputStream))
                 {
@@ -1322,7 +1439,7 @@ namespace Sahtecilik.Controllers
 
             var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
             if (!IsAllowedUploadExtension(extension))
-                throw new InvalidOperationException("Sadece .jpg, .jpeg, .png veya .pdf dosyaları yüklenebilir.");
+                throw new InvalidOperationException("Sadece .jpg, .jpeg, .png, .bmp, .tif, .tiff veya .pdf dosyaları yüklenebilir.");
 
             if (extension == ".pdf")
             {
@@ -1466,6 +1583,8 @@ namespace Sahtecilik.Controllers
                     {
                         if (contentType.Contains("png")) finalExt = ".png";
                         else if (contentType.Contains("jpeg") || contentType.Contains("jpg")) finalExt = ".jpg";
+                        else if (contentType.Contains("bmp")) finalExt = ".bmp";
+                        else if (contentType.Contains("tiff") || contentType.Contains("tif")) finalExt = ".tif";
                         else finalExt = ".jpg";
                     }
 
@@ -1501,6 +1620,9 @@ namespace Sahtecilik.Controllers
             return string.Equals(extension, ".jpg", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(extension, ".jpeg", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(extension, ".png", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(extension, ".bmp", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(extension, ".tif", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(extension, ".tiff", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(extension, ".pdf", StringComparison.OrdinalIgnoreCase);
         }
 
@@ -1508,7 +1630,10 @@ namespace Sahtecilik.Controllers
         {
             return string.Equals(extension, ".jpg", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(extension, ".jpeg", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(extension, ".png", StringComparison.OrdinalIgnoreCase);
+                || string.Equals(extension, ".png", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(extension, ".bmp", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(extension, ".tif", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(extension, ".tiff", StringComparison.OrdinalIgnoreCase);
         }
 
         private sealed class AutoPackageImageRoles

@@ -12,6 +12,10 @@ namespace Sahtecilik.Controllers
             if (string.IsNullOrWhiteSpace(pathInfo))
                 return HttpNotFound();
 
+            var normalizedPathInfo = pathInfo.TrimStart('/', '\\').Replace('\\', '/');
+            if (normalizedPathInfo.StartsWith("References/", System.StringComparison.OrdinalIgnoreCase))
+                return new HttpStatusCodeResult(403, "Referans belgeler yalnızca korumalı görüntüleyici üzerinden açılabilir.");
+
             var virtualPath = UploadStorage.UploadsVirtualRoot + pathInfo.TrimStart('/', '\\');
             var physicalPath = UploadStorage.TryMapUploadsVirtualPath(
                 virtualPath,

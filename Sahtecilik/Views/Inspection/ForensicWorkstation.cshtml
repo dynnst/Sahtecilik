@@ -51,38 +51,29 @@
         }
 
         .security-floating-cta {
-            position: fixed;
-            top: 58px;
-            left: 50%;
-            transform: translateX(-50%);
-            z-index: 1060;
+            position: relative;
+            z-index: 2;
             display: flex;
             align-items: center;
             gap: 14px;
-            max-width: min(920px, calc(100vw - 28px));
-            padding: 12px 16px;
+            width: min(920px, calc(100vw - 28px));
+            margin: 6px auto 8px;
+            padding: 8px 12px;
             border-radius: 8px;
             border: 2px solid #facc15;
             background: linear-gradient(90deg, rgba(17, 24, 39, .96), rgba(120, 53, 15, .96));
             color: #fff;
-            box-shadow: 0 0 0 rgba(250, 204, 21, .65);
-            animation: securityFloatingPulse 1.35s infinite;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, .25);
         }
 
         .security-floating-cta .btn {
             font-weight: 800;
             white-space: nowrap;
-        }
-
-        @@keyframes securityFloatingPulse {
-            0% { box-shadow: 0 0 0 0 rgba(250, 204, 21, .68); }
-            70% { box-shadow: 0 0 0 14px rgba(250, 204, 21, 0); }
-            100% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0); }
+            padding: 6px 14px;
         }
 
         @@media (max-width: 720px) {
             .security-floating-cta {
-                top: 48px;
                 align-items: stretch;
                 flex-direction: column;
             }
@@ -447,5 +438,5 @@
     }
 };
     </script>
-    <script src="~/Scripts/forensic/forensic-workstation.js"></script>
+    <script src="~/Scripts/forensic/forensic-workstation.js?v=20260606-roi-large-json"></script>
 }

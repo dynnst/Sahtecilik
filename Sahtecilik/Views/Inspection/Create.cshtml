@@ -70,7 +70,12 @@
                                 <option value="">-- Referans belge seçin --</option>
                                 @foreach (var doc in Model.AvailableDocuments)
                                 {
-                                    <option value="@doc.Id">@doc.DocumentType – @doc.Country</option>
+                                    <option value="@doc.Id"
+                                            data-ref-vis="ref:@doc.Id:vis"
+                                            data-ref-uv="ref:@doc.Id:uv"
+                                            data-ref-ir="ref:@doc.Id:ir"
+                                            data-ref-watermark="ref:@doc.Id:watermark"
+                                            data-ref-micro="ref:@doc.Id:micro">@doc.DocumentType – @doc.Country</option>
                                 }
                             </select>
                             <div class="invalid-feedback">Lütfen bir referans belge seçin.</div>
@@ -106,6 +111,10 @@
                                         <div class="preview-wrapper mt-2">
                                             <img id="preview-vis" class="img-preview" src="#" alt="Önizleme" style="display:none;">
                                         </div>
+                                        <div class="reference-preview mt-2" data-ref-preview="vis">
+                                            <div class="reference-preview-title"><i class="bi bi-shield-check"></i> Referans VIS</div>
+                                            <div class="reference-preview-box"><img id="ref-preview-vis" alt="Referans VIS" /></div>
+                                        </div>
                                     </div>
 
                                     <!-- UV Görseli -->
@@ -121,6 +130,10 @@
                                         <div id="uv-filename" class="small text-secondary mt-1"></div>
                                         <div class="preview-wrapper mt-2">
                                             <img id="preview-uv" class="img-preview" src="#" alt="Önizleme" style="display:none;">
+                                        </div>
+                                        <div class="reference-preview mt-2" data-ref-preview="uv">
+                                            <div class="reference-preview-title"><i class="bi bi-shield-check"></i> Referans UV</div>
+                                            <div class="reference-preview-box"><img id="ref-preview-uv" alt="Referans UV" /></div>
                                         </div>
                                     </div>
 
@@ -138,6 +151,10 @@
                                         <div class="preview-wrapper mt-2">
                                             <img id="preview-ir" class="img-preview" src="#" alt="Önizleme" style="display:none;">
                                         </div>
+                                        <div class="reference-preview mt-2" data-ref-preview="ir">
+                                            <div class="reference-preview-title"><i class="bi bi-shield-check"></i> Referans IR</div>
+                                            <div class="reference-preview-box"><img id="ref-preview-ir" alt="Referans IR" /></div>
+                                        </div>
                                     </div>
 
                                     <!-- Filigran Görseli -->
@@ -154,6 +171,10 @@
                                         <div class="preview-wrapper mt-2">
                                             <img id="preview-watermark" class="img-preview" src="#" alt="Önizleme" style="display:none;">
                                         </div>
+                                        <div class="reference-preview mt-2" data-ref-preview="watermark">
+                                            <div class="reference-preview-title"><i class="bi bi-shield-check"></i> Referans Filigran</div>
+                                            <div class="reference-preview-box"><img id="ref-preview-watermark" alt="Referans Filigran" /></div>
+                                        </div>
                                     </div>
 
                                     <!-- Mikrobaskı Görseli -->
@@ -169,6 +190,10 @@
                                         <div id="micro-filename" class="small text-secondary mt-1"></div>
                                         <div class="preview-wrapper mt-2">
                                             <img id="preview-micro" class="img-preview" src="#" alt="Önizleme" style="display:none;">
+                                        </div>
+                                        <div class="reference-preview mt-2" data-ref-preview="micro">
+                                            <div class="reference-preview-title"><i class="bi bi-shield-check"></i> Referans Mikrobaskı</div>
+                                            <div class="reference-preview-box"><img id="ref-preview-micro" alt="Referans Mikrobaskı" /></div>
                                         </div>
                                     </div>
                                 </div>
@@ -249,6 +274,44 @@
             display: flex;
             align-items: center;
         }
+
+        .reference-preview {
+            border: 1px solid #d7e3f4;
+            border-radius: 8px;
+            background: #f8fbff;
+            padding: 8px;
+        }
+
+        .reference-preview-title {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            color: #14532d;
+            font-size: 12px;
+            font-weight: 700;
+            margin-bottom: 6px;
+        }
+
+        .reference-preview-box {
+            height: 118px;
+            border-radius: 6px;
+            background: #111827;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            color: #94a3b8;
+            font-size: 12px;
+            text-align: center;
+            padding: 6px;
+        }
+
+        .reference-preview-box img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: none;
+        }
     </style>
 
     <script>
@@ -325,6 +388,60 @@
 
         // ----- DOSYA ADI GÖSTERİMİ ve ÖNİZLEME (PREVIEW) -----
         document.addEventListener('DOMContentLoaded', function () {
+            const getWsImageUrl = '@Url.Action("GetWorkstationImage", "Inspection")';
+
+            function setReferencePreview(layer, token) {
+                const img = document.getElementById('ref-preview-' + layer);
+                if (!img) return;
+                const box = img.parentElement;
+                img.style.display = 'none';
+                img.removeAttribute('src');
+                box.dataset.message = '';
+
+                if (!token) {
+                    box.textContent = 'Bu katman için referans yok';
+                    box.appendChild(img);
+                    return;
+                }
+
+                box.textContent = 'Yükleniyor...';
+                box.appendChild(img);
+
+                fetch(getWsImageUrl + '?imagePath=' + encodeURIComponent(token), {
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                })
+                    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+                    .then(function (d) {
+                        if (!d.success || !d.base64) throw new Error(d.error || 'Referans yok');
+                        box.textContent = '';
+                        box.appendChild(img);
+                        img.src = d.base64;
+                        img.style.display = 'block';
+                    })
+                    .catch(function () {
+                        img.style.display = 'none';
+                        box.textContent = 'Bu katman için referans yok';
+                        box.appendChild(img);
+                    });
+            }
+
+            function refreshReferencePreviews() {
+                const select = document.getElementById('sel-ref-doc');
+                if (!select) return;
+                const opt = select.options[select.selectedIndex];
+                const layers = ['vis', 'uv', 'ir', 'watermark', 'micro'];
+                layers.forEach(function (layer) {
+                    const attr = 'ref' + layer.charAt(0).toUpperCase() + layer.slice(1);
+                    setReferencePreview(layer, opt && opt.value ? opt.dataset[attr] : '');
+                });
+            }
+
+            const refSelect = document.getElementById('sel-ref-doc');
+            if (refSelect) {
+                refSelect.addEventListener('change', refreshReferencePreviews);
+                refreshReferencePreviews();
+            }
+
             // Dosya adı gösterimi için (mevcut mantık)
             const fileInputsForNames = [
                 { input: 'inp-vis', targetId: 'vis-filename' },

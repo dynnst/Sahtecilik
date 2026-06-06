@@ -36,6 +36,21 @@ namespace Sahtecilik.Models
             Techniques.Any() ? Techniques.Average(t => t.ScorePercent) : 0;
     }
 
+    public class ForensicProfessionalAssessment
+    {
+        public string RiskClass { get; set; }
+        public string RiskBadgeClass { get; set; }
+        public string ExecutiveSummary { get; set; }
+        public double ConfidencePercent { get; set; }
+        public List<string> CriticalFindings { get; set; } = new List<string>();
+        public List<string> RecommendedActions { get; set; } = new List<string>();
+        public List<string> EvidenceNotes { get; set; } = new List<string>();
+
+        public string ConfidenceLabel =>
+            ConfidencePercent >= 80 ? "Yuksek guven" :
+            ConfidencePercent >= 55 ? "Orta guven" : "Sinirli guven";
+    }
+
     /// <summary>
     /// Kanal analizi (mevcut VIS/UV/IR kartları) + çoklu adli teknikler.
     /// </summary>
@@ -58,6 +73,9 @@ namespace Sahtecilik.Models
         /// Referans ile incelenen görsellerin boyut ve DPI uyumu.
         /// </summary>
         public DocumentGeometryValidation Geometry { get; set; }
+
+        public ForensicProfessionalAssessment ProfessionalAssessment { get; set; }
+            = new ForensicProfessionalAssessment();
 
         /// <summary>
         /// Piksel tabanlı kanal teknikleri ortalaması.

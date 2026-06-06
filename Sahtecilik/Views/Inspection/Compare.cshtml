@@ -9,6 +9,9 @@
     Func<string, string> imageUrl = p => string.IsNullOrWhiteSpace(p)
         ? string.Empty
         : Url.Action("Image", "Inspection", new { path = p });
+    Func<string, string> referenceImageUrl = layer => Model.ReferenceDocument == null
+        ? string.Empty
+        : Url.Action("Image", "ReferenceDocument", new { id = Model.ReferenceDocument.Id, layer = layer });
     bool isReadOnly = Model.Inspection.Decision.HasValue;
     var regionList = Model.Regions != null ? Model.Regions.ToList() : new List<DocumentRegion>();
     var report = Model.AnalysisReport;
@@ -182,6 +185,65 @@
             }
         </div>
     }
+}
+
+@if (forensic != null && forensic.ProfessionalAssessment != null)
+{
+    var pa = forensic.ProfessionalAssessment;
+    <div class="card shadow-sm mb-3 border-@pa.RiskBadgeClass.Split(' ')[0]">
+        <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span><i class="bi bi-award"></i> Profesyonel Adli Değerlendirme</span>
+            <span>
+                <span class="badge bg-@pa.RiskBadgeClass">@pa.RiskClass</span>
+                <span class="badge bg-secondary ms-1">@pa.ConfidenceLabel · %@pa.ConfidencePercent.ToString("F1")</span>
+            </span>
+        </div>
+        <div class="card-body">
+            <p class="mb-3">@pa.ExecutiveSummary</p>
+            <div class="row g-3">
+                <div class="col-lg-4">
+                    <div class="border rounded p-2 h-100 bg-light">
+                        <div class="fw-semibold mb-2"><i class="bi bi-exclamation-triangle text-warning"></i> Kritik Bulgular</div>
+                        @if (pa.CriticalFindings.Any())
+                        {
+                            <ul class="small mb-0 ps-3">
+                                @foreach (var item in pa.CriticalFindings)
+                                {
+                                    <li>@item</li>
+                                }
+                            </ul>
+                        }
+                        else
+                        {
+                            <div class="small text-muted">Kritik sapma bulunmadı.</div>
+                        }
+                    </div>
+                </div>
+                <div class="col-lg-4">
+                    <div class="border rounded p-2 h-100 bg-light">
+                        <div class="fw-semibold mb-2"><i class="bi bi-clipboard-check text-success"></i> Önerilen İşlem</div>
+                        <ol class="small mb-0 ps-3">
+                            @foreach (var item in pa.RecommendedActions)
+                            {
+                                <li>@item</li>
+                            }
+                        </ol>
+                    </div>
+                </div>
+                <div class="col-lg-4">
+                    <div class="border rounded p-2 h-100 bg-light">
+                        <div class="fw-semibold mb-2"><i class="bi bi-journal-text text-primary"></i> Delil Notları</div>
+                        <ul class="small mb-0 ps-3">
+                            @foreach (var item in pa.EvidenceNotes)
+                            {
+                                <li>@item</li>
+                            }
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 }
 
 @if (isReadOnly)
@@ -532,14 +594,14 @@
                         <div class="position-relative">
 
                             <img id="refImage"
-                                 src="@imageUrl(Model.ReferenceVisibleImageUrl)"
-                                 data-vis="@imageUrl(Model.ReferenceVisibleImageUrl)"
-                                 data-uv="@imageUrl(Model.ReferenceUvImageUrl)"
-                                 data-ir="@imageUrl(Model.ReferenceIrImageUrl)"
-                                 data-watermark="@imageUrl(Model.ReferenceWatermarkImageUrl)"
-                                 data-micro="@imageUrl(Model.ReferenceMicroPrintImageUrl)"
+                                 src="@referenceImageUrl("vis")"
+                                 data-vis="@referenceImageUrl("vis")"
+                                 data-uv="@(!string.IsNullOrWhiteSpace(Model.ReferenceUvImageUrl) ? referenceImageUrl("uv") : string.Empty)"
+                                 data-ir="@(!string.IsNullOrWhiteSpace(Model.ReferenceIrImageUrl) ? referenceImageUrl("ir") : string.Empty)"
+                                 data-watermark="@(!string.IsNullOrWhiteSpace(Model.ReferenceWatermarkImageUrl) ? referenceImageUrl("watermark") : string.Empty)"
+                                 data-micro="@(!string.IsNullOrWhiteSpace(Model.ReferenceMicroPrintImageUrl) ? referenceImageUrl("micro") : string.Empty)"
                                  data-image-popup="Referans Belge"
-                                 class="d-block w-100"
+                                 class="d-block w-100 protected-reference-image"
                                  alt="Referans"
                                  style="max-height:480px;object-fit:contain;background:#111;transition: opacity 0.2s;cursor:pointer;" />
 
@@ -651,12 +713,12 @@
                                         <p class="text-center mb-1"><small class="text-muted">Referans</small></p>
                                         @if (regionResult != null && !string.IsNullOrEmpty(regionResult.RefCropBase64))
                                         {
-                                            <img src="@regionResult.RefCropBase64" class="w-100 rounded border ref-crop-img" data-region-id="@region.Id" data-image-popup="Referans Bölge" style="object-fit: contain; max-height:100px; background:#111; cursor:pointer;" />
+                                            <img src="@regionResult.RefCropBase64" class="w-100 rounded border ref-crop-img protected-reference-image" data-region-id="@region.Id" data-image-popup="Referans Bölge" style="object-fit: contain; max-height:100px; background:#111; cursor:pointer;" />
                                         }
                                         else
                                         {
                                             <canvas class="region-canvas ref-crop-canvas w-100 rounded border" data-region-id="@region.Id"
-                                                    data-src="@imageUrl(Model.ReferenceVisibleImageUrl)"
+                                                    data-src="@referenceImageUrl("vis")"
                                                     data-x="@region.X" data-y="@region.Y"
                                                     data-w="@region.Width" data-h="@region.Height"
                                                     style="image-rendering:pixelated;"></canvas>

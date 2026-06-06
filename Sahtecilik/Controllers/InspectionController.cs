@@ -320,7 +320,7 @@ namespace Sahtecilik.Controllers
                 return HttpNotFound();
 
             var ext = Path.GetExtension(physicalPath).ToLowerInvariant();
-            var mime = ext == ".png" ? "image/png" : ext == ".gif" ? "image/gif" : "image/jpeg";
+            var mime = GetImageMimeType(ext);
             return File(physicalPath, mime);
         }
 
@@ -381,11 +381,11 @@ namespace Sahtecilik.Controllers
                     inspectedAt = inspection.InspectedAt.ToString("dd.MM.yyyy HH:mm"),
                     reference = new
                     {
-                        vis = refDoc?.VisibleImagePath,
-                        uv = refDoc?.UvImagePath,
-                        ir = refDoc?.IrImagePath,
-                        watermark = refDoc?.WatermarkImagePath,
-                        micro = refDoc?.MicroPrintImagePath
+                        vis = BuildReferenceImageToken(refDoc, "vis"),
+                        uv = BuildReferenceImageToken(refDoc, "uv"),
+                        ir = BuildReferenceImageToken(refDoc, "ir"),
+                        watermark = BuildReferenceImageToken(refDoc, "watermark"),
+                        micro = BuildReferenceImageToken(refDoc, "micro")
                     },
                     suspect = new
                     {
@@ -411,16 +411,25 @@ namespace Sahtecilik.Controllers
                 if (string.IsNullOrEmpty(imagePath))
                     return Json(new { success = false, error = "Görsel yolu boş." }, JsonRequestBehavior.AllowGet);
 
+                if (imagePath.StartsWith("ref:", StringComparison.OrdinalIgnoreCase))
+                {
+                    var protectedImage = BuildProtectedReferenceBase64(imagePath);
+                    return LargeJson(new { success = true, base64 = protectedImage }, JsonRequestBehavior.AllowGet);
+                }
+
+                if (imagePath.StartsWith("/Uploads/References/", StringComparison.OrdinalIgnoreCase)
+                    || imagePath.StartsWith("~/Uploads/References/", StringComparison.OrdinalIgnoreCase))
+                {
+                    return Json(new { success = false, error = "Referans görseller yalnızca korumalı token ile görüntülenebilir." }, JsonRequestBehavior.AllowGet);
+                }
+
                 // GÜVENLİ yol çözümlemesi
                 var physicalPath = MapVirtualToPhysicalSafe(imagePath);
                 if (!System.IO.File.Exists(physicalPath))
                     return Json(new { success = false, error = "Görsel dosya bulunamadı: " + imagePath }, JsonRequestBehavior.AllowGet);
 
-                var bytes = System.IO.File.ReadAllBytes(physicalPath);
-                var ext = Path.GetExtension(physicalPath).ToLowerInvariant();
-                var mime = ext == ".png" ? "image/png" : ext == ".gif" ? "image/gif" : "image/jpeg";
-                var base64 = "data:" + mime + ";base64," + Convert.ToBase64String(bytes);
-                return Json(new { success = true, base64 = base64 }, JsonRequestBehavior.AllowGet);
+                var base64 = BuildWorkstationImageDataUrl(physicalPath);
+                return LargeJson(new { success = true, base64 = base64 }, JsonRequestBehavior.AllowGet);
             }
             catch (UnauthorizedAccessException ex)
             {
@@ -508,12 +517,8 @@ namespace Sahtecilik.Controllers
                     channel = c.Channel.ToString(),
                     available = c.Available,
                     score = c.ChannelForensicScore,
-                    refImageUrl = c.Channel == ImageChannel.Visible ? refDoc?.VisibleImagePath :
-                                  c.Channel == ImageChannel.UV ? refDoc?.UvImagePath :
-                                  c.Channel == ImageChannel.IR ? refDoc?.IrImagePath : null,
-                    subImageUrl = c.Channel == ImageChannel.Visible ? inspection.SubmittedImagePath :
-                                  c.Channel == ImageChannel.UV ? inspection.SubmittedUvImagePath :
-                                  c.Channel == ImageChannel.IR ? inspection.SubmittedIrImagePath : null,
+                    refImageUrl = BuildReferenceImageToken(refDoc, GetLayerKey(c.Channel)),
+                    subImageUrl = GetSubmittedImagePath(inspection, c.Channel),
                     techniques = c.Techniques.Select(t => new
                     {
                         id = t.TechniqueId,
@@ -732,11 +737,14 @@ namespace Sahtecilik.Controllers
                 DocumentImageAlignmentService.GetImageSize(subVis, out origSubW, out origSubH);
                 DocumentImageAlignmentService.GetImageSize(refVis, out refW, out refH);
 
+                subRegion = ClampRegionToImage(subRegion, origSubW, origSubH);
+
                 if (regionId <= 0)
                 {
                     refRegion = DocumentImageAlignmentService.MapRegionToReferenceSpace(
                         subRegion, origSubW, origSubH, refW, refH);
                 }
+                refRegion = ClampRegionToImage(refRegion, refW, refH);
 
                 var forensicSvc = new ForensicAnalysisService();
                 var result = forensicSvc.AnalyzeRegion(
@@ -768,7 +776,7 @@ namespace Sahtecilik.Controllers
                 catch (System.Exception ex) { cropError = ex.Message; }
 
                 double score = Math.Round(result.AggregateScore, 1);
-                return Json(new
+                return LargeJson(new
                 {
                     success = true,
                     similarityPercent = score,
@@ -796,7 +804,7 @@ namespace Sahtecilik.Controllers
                     semanticCount = result.SemanticTechniques?.Count ?? 0,
                     channel = ch,
                     cropError = cropError
-                });
+                }, JsonRequestBehavior.AllowGet);
             }
             catch (Exception ex)
             {
@@ -1221,7 +1229,7 @@ namespace Sahtecilik.Controllers
             if (string.IsNullOrWhiteSpace(extension))
                 extension = ".png";
             if (!IsAllowedImageExtension(extension))
-                throw new InvalidOperationException("Sadece .jpg, .jpeg veya .png dosyaları yüklenebilir.");
+                throw new InvalidOperationException("Sadece .jpg, .jpeg, .png, .bmp, .tif veya .tiff dosyaları yüklenebilir.");
 
             var fileName = $"{prefix}_{Guid.NewGuid()}{extension}";
             var filePath = Path.Combine(uploadDir, fileName);
@@ -1254,12 +1262,47 @@ namespace Sahtecilik.Controllers
                 return "data:image/" + (format.Equals(System.Drawing.Imaging.ImageFormat.Jpeg) ? "jpeg" : "png") + ";base64," + Convert.ToBase64String(bytes);
             }
         }
+
+        private JsonResult LargeJson(object data, JsonRequestBehavior behavior)
+        {
+            return new JsonResult
+            {
+                Data = data,
+                JsonRequestBehavior = behavior,
+                MaxJsonLength = int.MaxValue,
+                RecursionLimit = 100
+            };
+        }
+
+        private static string BuildWorkstationImageDataUrl(string physicalPath)
+        {
+            var extension = Path.GetExtension(physicalPath);
+            if (IsBrowserFriendlyImageExtension(extension))
+            {
+                var bytes = System.IO.File.ReadAllBytes(physicalPath);
+                return "data:" + GetImageMimeType(extension) + ";base64," + Convert.ToBase64String(bytes);
+            }
+
+            using (var image = System.Drawing.Image.FromFile(physicalPath))
+            using (var ms = new System.IO.MemoryStream())
+            {
+                image.Save(ms, System.Drawing.Imaging.ImageFormat.Jpeg);
+                return "data:image/jpeg;base64," + Convert.ToBase64String(ms.ToArray());
+            }
+        }
+
+        private static bool IsBrowserFriendlyImageExtension(string extension)
+        {
+            return string.Equals(extension, ".jpg", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(extension, ".jpeg", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(extension, ".png", StringComparison.OrdinalIgnoreCase);
+        }
+
         private string MapVirtualToPhysicalSafe(string virtualPath)
         {
             if (string.IsNullOrEmpty(virtualPath)) return null;
             // Sadece izin verilen klasörler
-            // Not: reference images may be stored under /Uploads/References/ or /Uploads/ReferenceDocuments/
-            var allowedPrefixes = new[] { "/Uploads/Inspections/", "/Uploads/ReferenceDocuments/", "/Uploads/References/" };
+            var allowedPrefixes = new[] { "/Uploads/Inspections/" };
             if (!allowedPrefixes.Any(p => virtualPath.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
                 throw new UnauthorizedAccessException("Geçersiz dosya yolu.");
 
@@ -1271,11 +1314,191 @@ namespace Sahtecilik.Controllers
             return physical;
         }
 
+        private static string BuildReferenceImageToken(ReferenceDocument refDoc, string layer)
+        {
+            if (refDoc == null || string.IsNullOrWhiteSpace(GetReferenceImagePath(refDoc, layer)))
+                return null;
+
+            return "ref:" + refDoc.Id + ":" + layer;
+        }
+
+        private string BuildProtectedReferenceBase64(string token)
+        {
+            var parts = (token ?? string.Empty).Split(':');
+            if (parts.Length != 3 || !int.TryParse(parts[1], out var referenceDocumentId))
+                throw new UnauthorizedAccessException("Geçersiz referans görsel token'ı.");
+
+            var layer = NormalizeReferenceLayer(parts[2]);
+            var refDoc = _referenceDocumentService.GetById(referenceDocumentId);
+            if (refDoc == null)
+                throw new UnauthorizedAccessException("Referans belge bulunamadı.");
+
+            var virtualPath = GetReferenceImagePath(refDoc, layer);
+            var physicalPath = UploadStorage.TryMapUploadsVirtualPath(
+                virtualPath,
+                vp => Server.MapPath("~" + (vp.StartsWith("/") ? vp : "/" + vp)));
+
+            if (string.IsNullOrWhiteSpace(physicalPath) || !System.IO.File.Exists(physicalPath))
+                throw new FileNotFoundException("Referans görsel dosyası bulunamadı.");
+
+            ApplyProtectedImageHeaders();
+
+            var documentLabel = refDoc.DocumentType + " - " + refDoc.Country + " #" + refDoc.Id;
+            var layerLabel = GetReferenceLayerLabel(layer);
+            ProtectedReferenceImageService.LogAccess(GetWatermarkUserLabel(), documentLabel, layerLabel, physicalPath);
+            var bytes = ProtectedReferenceImageService.BuildWatermarkedJpeg(
+                physicalPath,
+                GetWatermarkUserLabel(),
+                documentLabel,
+                layerLabel);
+
+            return "data:image/jpeg;base64," + Convert.ToBase64String(bytes);
+        }
+
+        private static string NormalizeReferenceLayer(string layer)
+        {
+            switch ((layer ?? string.Empty).Trim().ToLowerInvariant())
+            {
+                case "uv": return "uv";
+                case "ir": return "ir";
+                case "watermark": return "watermark";
+                case "micro":
+                case "microprint": return "micro";
+                case "vis":
+                case "visible":
+                default: return "vis";
+            }
+        }
+
+        private static string GetReferenceImagePath(ReferenceDocument doc, string layer)
+        {
+            if (doc == null) return null;
+
+            switch (NormalizeReferenceLayer(layer))
+            {
+                case "uv": return doc.UvImagePath;
+                case "ir": return doc.IrImagePath;
+                case "watermark": return doc.WatermarkImagePath;
+                case "micro": return doc.MicroPrintImagePath;
+                case "vis":
+                default: return doc.VisibleImagePath;
+            }
+        }
+
+        private static string GetLayerKey(ImageChannel channel)
+        {
+            switch (channel)
+            {
+                case ImageChannel.UV: return "uv";
+                case ImageChannel.IR: return "ir";
+                case ImageChannel.Visible:
+                default: return "vis";
+            }
+        }
+
+        private static string GetSubmittedImagePath(InspectionCase inspection, ImageChannel channel)
+        {
+            if (inspection == null) return null;
+
+            switch (channel)
+            {
+                case ImageChannel.UV: return inspection.SubmittedUvImagePath;
+                case ImageChannel.IR: return inspection.SubmittedIrImagePath;
+                case ImageChannel.Visible:
+                default: return inspection.SubmittedImagePath;
+            }
+        }
+
+        private static DocumentRegion ClampRegionToImage(DocumentRegion region, int imageWidth, int imageHeight)
+        {
+            if (region == null) return null;
+            if (imageWidth <= 0 || imageHeight <= 0)
+                return new DocumentRegion
+                {
+                    Id = region.Id,
+                    ReferenceDocumentId = region.ReferenceDocumentId,
+                    RegionType = region.RegionType,
+                    CustomRegionName = region.CustomRegionName,
+                    X = Math.Max(0, region.X),
+                    Y = Math.Max(0, region.Y),
+                    Width = Math.Max(1, region.Width),
+                    Height = Math.Max(1, region.Height)
+                };
+
+            var x = Math.Max(0, Math.Min(imageWidth - 1, region.X));
+            var y = Math.Max(0, Math.Min(imageHeight - 1, region.Y));
+            var width = Math.Max(1, Math.Min(region.Width, imageWidth - x));
+            var height = Math.Max(1, Math.Min(region.Height, imageHeight - y));
+
+            return new DocumentRegion
+            {
+                Id = region.Id,
+                ReferenceDocumentId = region.ReferenceDocumentId,
+                RegionType = region.RegionType,
+                CustomRegionName = region.CustomRegionName,
+                X = x,
+                Y = y,
+                Width = width,
+                Height = height
+            };
+        }
+
+        private static string GetReferenceLayerLabel(string layer)
+        {
+            switch (NormalizeReferenceLayer(layer))
+            {
+                case "uv": return "UV";
+                case "ir": return "IR";
+                case "watermark": return "Filigran";
+                case "micro": return "Mikrobaski";
+                case "vis":
+                default: return "VIS";
+            }
+        }
+
+        private string GetWatermarkUserLabel()
+        {
+            var fullName = (Session["UserFullName"] ?? string.Empty).ToString();
+            var userName = CurrentUserName;
+
+            if (!string.IsNullOrWhiteSpace(fullName) && !string.Equals(fullName, userName, StringComparison.OrdinalIgnoreCase))
+                return fullName + " (" + userName + ")";
+
+            return string.IsNullOrWhiteSpace(userName) ? "Bilinmeyen kullanici" : userName;
+        }
+
+        private void ApplyProtectedImageHeaders()
+        {
+            Response.Cache.SetCacheability(System.Web.HttpCacheability.NoCache);
+            Response.Cache.SetNoStore();
+            Response.Cache.SetRevalidation(System.Web.HttpCacheRevalidation.AllCaches);
+            Response.Cache.SetExpires(DateTime.UtcNow.AddMinutes(-1));
+            Response.AppendHeader("Pragma", "no-cache");
+            Response.AppendHeader("X-Content-Type-Options", "nosniff");
+        }
+
         private static bool IsAllowedImageExtension(string extension)
         {
             return string.Equals(extension, ".jpg", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(extension, ".jpeg", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(extension, ".png", StringComparison.OrdinalIgnoreCase);
+                || string.Equals(extension, ".png", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(extension, ".bmp", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(extension, ".tif", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(extension, ".tiff", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string GetImageMimeType(string extension)
+        {
+            if (string.Equals(extension, ".png", StringComparison.OrdinalIgnoreCase))
+                return "image/png";
+            if (string.Equals(extension, ".gif", StringComparison.OrdinalIgnoreCase))
+                return "image/gif";
+            if (string.Equals(extension, ".bmp", StringComparison.OrdinalIgnoreCase))
+                return "image/bmp";
+            if (string.Equals(extension, ".tif", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(extension, ".tiff", StringComparison.OrdinalIgnoreCase))
+                return "image/tiff";
+            return "image/jpeg";
         }
         private string GetPhysicalPathForPage(InspectionCase insp, bool isReference, int pageIndex)
         {

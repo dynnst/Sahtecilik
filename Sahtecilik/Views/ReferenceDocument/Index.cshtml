@@ -36,7 +36,7 @@ else
                 <div class="card h-100 shadow-sm">
                     @if (!string.IsNullOrEmpty(doc.VisibleImagePath))
                     {
-                        <img src="@Url.Action("Image", "ReferenceDocument", new { path = doc.VisibleImagePath })" class="card-img-top" alt="Görsel"
+                        <img src="@Url.Action("Image", "ReferenceDocument", new { id = doc.Id, layer = "vis" })" class="card-img-top protected-reference-image" alt="Görsel"
                              style="height:160px;object-fit:cover;" />
                     }
                     else

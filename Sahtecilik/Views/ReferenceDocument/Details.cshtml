@@ -3,6 +3,12 @@
 @{
     ViewBag.Title = Model.Document.DocumentType + " - " + Model.Document.Country;
     var offlinePackageImages = ViewBag.OfflinePackageImages as IEnumerable<Tuple<string, string, string, string>>;
+    Func<string, string> layerForPath = p =>
+        string.Equals(p, Model.Document.UvImagePath, StringComparison.OrdinalIgnoreCase) ? "uv" :
+        string.Equals(p, Model.Document.IrImagePath, StringComparison.OrdinalIgnoreCase) ? "ir" :
+        string.Equals(p, Model.Document.WatermarkImagePath, StringComparison.OrdinalIgnoreCase) ? "watermark" :
+        string.Equals(p, Model.Document.MicroPrintImagePath, StringComparison.OrdinalIgnoreCase) ? "micro" :
+        "vis";
 }
 
 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -109,7 +115,7 @@
                                 <td style="width:110px;">
                                     @if (!string.IsNullOrWhiteSpace(img.Item4))
                                     {
-                                        <img src="@img.Item4" alt="@img.Item1" style="width:90px;height:56px;object-fit:contain;background:#111;" />
+                                        <img src="@img.Item4" alt="@img.Item1" class="protected-reference-image" style="width:90px;height:56px;object-fit:contain;background:#111;" />
                                     }
                                 </td>
                             </tr>
@@ -205,8 +211,8 @@
                                 <div class="position-relative d-inline-block w-100" style="line-height:0;">
 
                                     <img id="@item.ImgId"
-                                         src="@Url.Action("Image", "ReferenceDocument", new { path = item.Path })"
-                                         class="d-block w-100"
+                                         src="@Url.Action("Image", "ReferenceDocument", new { id = Model.Document.Id, layer = layerForPath(item.Path) })"
+                                         class="d-block w-100 protected-reference-image"
                                          alt="@item.Label"
                                          style="max-height:500px;object-fit:contain;background:#111;user-select:none;" />
 

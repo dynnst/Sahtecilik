@@ -105,6 +105,18 @@
     @Scripts.Render("~/bundles/jquery")
     <!-- Bootstrap 5 Bundle (Popper dahil) -->
     <script src="~/Scripts/bootstrap.bundle.min.js"></script>
+    <script>
+        document.addEventListener('contextmenu', function (event) {
+            if (event.target && event.target.closest && event.target.closest('.protected-reference-image')) {
+                event.preventDefault();
+            }
+        });
+        document.addEventListener('dragstart', function (event) {
+            if (event.target && event.target.closest && event.target.closest('.protected-reference-image')) {
+                event.preventDefault();
+            }
+        });
+    </script>
     @RenderSection("scripts", required: false)
 </body>
 </html>

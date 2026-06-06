@@ -3,7 +3,14 @@
     ViewBag.Title = "Referans Belge Düzenle";
     Func<string, string> imageUrl = p => string.IsNullOrWhiteSpace(p)
         ? string.Empty
-        : Url.Action("Image", "ReferenceDocument", new { path = p });
+        : Url.Action("Image", "ReferenceDocument", new {
+            id = Model.Id,
+            layer = string.Equals(p, Model.ExistingUvImagePath, StringComparison.OrdinalIgnoreCase) ? "uv"
+                : string.Equals(p, Model.ExistingIrImagePath, StringComparison.OrdinalIgnoreCase) ? "ir"
+                : string.Equals(p, Model.ExistingWatermarkImagePath, StringComparison.OrdinalIgnoreCase) ? "watermark"
+                : string.Equals(p, Model.ExistingMicroPrintImagePath, StringComparison.OrdinalIgnoreCase) ? "micro"
+                : "vis"
+        });
 }
 
 <h2><i class="bi bi-pencil-square"></i> Referans Belge Düzenle</h2>
@@ -69,7 +76,7 @@
                             @if (!string.IsNullOrWhiteSpace(src))
                             {
                                 <div class="d-flex align-items-center gap-2 mb-2">
-                                    <img src="@src" style="height:72px;max-width:130px;object-fit:contain;border-radius:4px;" class="border bg-light" />
+                                    <img src="@src" style="height:72px;max-width:130px;object-fit:contain;border-radius:4px;" class="border bg-light protected-reference-image" />
                                     <div class="small text-muted">
                                         <div>Mevcut görsel korunacak.</div>
                                         <code>@item.Existing</code>
