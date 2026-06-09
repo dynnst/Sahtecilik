@@ -43,6 +43,9 @@ namespace Sahtecilik.ViewModels
         public string IrImageUrl { get; set; }
         public string WatermarkImageUrl { get; set; }
         public string MicroPrintImageUrl { get; set; }
+        [Display(Name = "PDF Sayfası")]
+        [Range(1, 9999, ErrorMessage = "PDF sayfa numarası 1 veya daha büyük olmalıdır.")]
+        public int PdfSelectedPage { get; set; } = 1;
 
         // [Required] kaldırıldı çünkü artık bu bilgiyi oturumdan (Session) otomatik alıyoruz.
         [StringLength(200)]

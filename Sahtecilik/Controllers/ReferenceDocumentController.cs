@@ -397,7 +397,6 @@ namespace Sahtecilik.Controllers
                 return View(vm);
             }
 
-            // Giriş yapan personelin tam adı, yoksa sicil numarası otomatik alınıyor.
             string currentUser = CurrentUserFullName;
 
             var doc = new ReferenceDocument
@@ -411,46 +410,57 @@ namespace Sahtecilik.Controllers
 
             var urlErrors = new List<string>();
             string err;
+            int selectedPage = Math.Max(1, vm.PdfSelectedPage);
 
-            doc.VisibleImagePath = SaveUploadedFile(vm.VisibleImage, "visible");
-            if (doc.VisibleImagePath == null && !string.IsNullOrWhiteSpace(vm.VisibleImageUrl))
+            try
             {
-                doc.VisibleImagePath = SaveFileFromUrl(vm.VisibleImageUrl, "visible", out err);
-                if (doc.VisibleImagePath == null && !string.IsNullOrWhiteSpace(err)) urlErrors.Add("VIS: " + err);
+                doc.VisibleImagePath = SaveUploadedFile(vm.VisibleImage, "visible", selectedPage);
+                if (doc.VisibleImagePath == null && !string.IsNullOrWhiteSpace(vm.VisibleImageUrl))
+                {
+                    doc.VisibleImagePath = SaveFileFromUrl(vm.VisibleImageUrl, "visible", out err, selectedPage);
+                    if (doc.VisibleImagePath == null && !string.IsNullOrWhiteSpace(err)) urlErrors.Add("VIS: " + err);
+                }
+
+                doc.UvImagePath = SaveUploadedFile(vm.UvImage, "uv", selectedPage);
+                if (doc.UvImagePath == null && !string.IsNullOrWhiteSpace(vm.UvImageUrl))
+                {
+                    doc.UvImagePath = SaveFileFromUrl(vm.UvImageUrl, "uv", out err, selectedPage);
+                    if (doc.UvImagePath == null && !string.IsNullOrWhiteSpace(err)) urlErrors.Add("UV: " + err);
+                }
+
+                doc.IrImagePath = SaveUploadedFile(vm.IrImage, "ir", selectedPage);
+                if (doc.IrImagePath == null && !string.IsNullOrWhiteSpace(vm.IrImageUrl))
+                {
+                    doc.IrImagePath = SaveFileFromUrl(vm.IrImageUrl, "ir", out err, selectedPage);
+                    if (doc.IrImagePath == null && !string.IsNullOrWhiteSpace(err)) urlErrors.Add("IR: " + err);
+                }
+
+                doc.WatermarkImagePath = SaveUploadedFile(vm.WatermarkImage, "watermark", selectedPage);
+                if (doc.WatermarkImagePath == null && !string.IsNullOrWhiteSpace(vm.WatermarkImageUrl))
+                {
+                    doc.WatermarkImagePath = SaveFileFromUrl(vm.WatermarkImageUrl, "watermark", out err, selectedPage);
+                    if (doc.WatermarkImagePath == null && !string.IsNullOrWhiteSpace(err)) urlErrors.Add("Filigran: " + err);
+                }
+
+                doc.MicroPrintImagePath = SaveUploadedFile(vm.MicroPrintImage, "microprint", selectedPage);
+                if (doc.MicroPrintImagePath == null && !string.IsNullOrWhiteSpace(vm.MicroPrintImageUrl))
+                {
+                    doc.MicroPrintImagePath = SaveFileFromUrl(vm.MicroPrintImageUrl, "microprint", out err, selectedPage);
+                    if (doc.MicroPrintImagePath == null && !string.IsNullOrWhiteSpace(err)) urlErrors.Add("Mikrobaskı: " + err);
+                }
             }
-
-            doc.UvImagePath = SaveUploadedFile(vm.UvImage, "uv");
-            if (doc.UvImagePath == null && !string.IsNullOrWhiteSpace(vm.UvImageUrl))
+            catch (Exception ex)
             {
-                doc.UvImagePath = SaveFileFromUrl(vm.UvImageUrl, "uv", out err);
-                if (doc.UvImagePath == null && !string.IsNullOrWhiteSpace(err)) urlErrors.Add("UV: " + err);
-            }
-
-            doc.IrImagePath = SaveUploadedFile(vm.IrImage, "ir");
-            if (doc.IrImagePath == null && !string.IsNullOrWhiteSpace(vm.IrImageUrl))
-            {
-                doc.IrImagePath = SaveFileFromUrl(vm.IrImageUrl, "ir", out err);
-                if (doc.IrImagePath == null && !string.IsNullOrWhiteSpace(err)) urlErrors.Add("IR: " + err);
-            }
-
-            doc.WatermarkImagePath = SaveUploadedFile(vm.WatermarkImage, "watermark");
-            if (doc.WatermarkImagePath == null && !string.IsNullOrWhiteSpace(vm.WatermarkImageUrl))
-            {
-                doc.WatermarkImagePath = SaveFileFromUrl(vm.WatermarkImageUrl, "watermark", out err);
-                if (doc.WatermarkImagePath == null && !string.IsNullOrWhiteSpace(err)) urlErrors.Add("Filigran: " + err);
-            }
-
-            doc.MicroPrintImagePath = SaveUploadedFile(vm.MicroPrintImage, "microprint");
-            if (doc.MicroPrintImagePath == null && !string.IsNullOrWhiteSpace(vm.MicroPrintImageUrl))
-            {
-                doc.MicroPrintImagePath = SaveFileFromUrl(vm.MicroPrintImageUrl, "microprint", out err);
-                if (doc.MicroPrintImagePath == null && !string.IsNullOrWhiteSpace(err)) urlErrors.Add("Mikrobaskı: " + err);
+                ModelState.AddModelError(string.Empty, "Görsel/PDF işlenirken hata oluştu: " + ex.Message);
+                vm.CountryList = GetCountryList();
+                return View(vm);
             }
 
             if (doc.VisibleImagePath == null && doc.UvImagePath == null && doc.IrImagePath == null
                 && doc.WatermarkImagePath == null && doc.MicroPrintImagePath == null)
             {
-                ModelState.AddModelError(string.Empty, "En az bir görsel (veya URL) yüklenmelidir. Eğer URL kullanıyorsanız erişilebilir ve geçerli bir format (.jpg, .png, .bmp, .tif, .tiff veya .pdf) olduğuna emin olun.");
+                ModelState.AddModelError(string.Empty, "En az bir görsel veya PDF URL'si yüklenmelidir.");
+
                 if (urlErrors.Any())
                     ModelState.AddModelError(string.Empty, "URL hataları: " + string.Join(" | ", urlErrors));
 
@@ -1431,7 +1441,7 @@ namespace Sahtecilik.Controllers
             return vm;
         }
 
-        private string SaveUploadedFile(HttpPostedFileBase file, string prefix)
+        private string SaveUploadedFile(HttpPostedFileBase file, string prefix, int pdfPageNumber = 1)
         {
             if (file == null || file.ContentLength == 0) return null;
 
@@ -1451,47 +1461,71 @@ namespace Sahtecilik.Controllers
                 {
                     Type pdfDocType = Type.GetType("PdfiumViewer.PdfDocument, PdfiumViewer");
                     if (pdfDocType == null)
-                        throw new Exception("PdfiumViewer kütüphanesi bulunamadı! PDF yükleyebilmek için PdfiumViewer.dll ve pdfium.dll dosyalarını projenin bin klasörüne atın.");
+                        throw new Exception("PdfiumViewer kütüphanesi bulunamadı!");
 
-                    object pdfDoc = pdfDocType.GetMethod("Load", new[] { typeof(string) }).Invoke(null, new object[] { tempPath });
-                    if (pdfDoc != null)
+                    object pdfDoc = null;
+
+                    try
                     {
+                        pdfDoc = pdfDocType
+                            .GetMethod("Load", new[] { typeof(string) })
+                            .Invoke(null, new object[] { tempPath });
+
+                        var pageCountProperty = pdfDocType.GetProperty("PageCount");
+                        int pageCount = Convert.ToInt32(pageCountProperty.GetValue(pdfDoc, null));
+
+                        int pageIndex = Math.Max(0, pdfPageNumber - 1);
+
+                        if (pageIndex >= pageCount)
+                            throw new Exception($"Seçilen sayfa bulunamadı. PDF toplam {pageCount} sayfa.");
+
                         var finalName = $"{prefix}_{Guid.NewGuid()}.jpg";
                         var finalPath = Path.Combine(uploadDir, finalName);
 
-                        var img = (System.Drawing.Image)pdfDocType.GetMethod("Render", new[] { typeof(int), typeof(int), typeof(int), typeof(bool) })
-                                        .Invoke(pdfDoc, new object[] { 0, 300, 300, true });
+                        using (var img = (System.Drawing.Image)pdfDocType
+                            .GetMethod("Render", new[] { typeof(int), typeof(int), typeof(int), typeof(bool) })
+                            .Invoke(pdfDoc, new object[] { pageIndex, 300, 300, true }))
+                        {
+                            img.Save(finalPath, System.Drawing.Imaging.ImageFormat.Jpeg);
+                        }
 
-                        img.Save(finalPath, System.Drawing.Imaging.ImageFormat.Jpeg);
-
-                        var disposeMethod = pdfDocType.GetMethod("Dispose");
-                        if (disposeMethod != null) disposeMethod.Invoke(pdfDoc, null);
-
-                        System.IO.File.Delete(tempPath);
-            return UploadStorage.ToUploadsVirtualPath("References", finalName);
+                        return UploadStorage.ToUploadsVirtualPath("References", finalName);
+                    }
+                    finally
+                    {
+                        if (pdfDoc != null)
+                        {
+                            var disposeMethod = pdfDocType.GetMethod("Dispose");
+                            if (disposeMethod != null)
+                                disposeMethod.Invoke(pdfDoc, null);
+                        }
                     }
                 }
                 catch (Exception ex)
                 {
+                    throw new Exception("PDF görüntüye çevrilemedi: " + ex.Message);
+                }
+                finally
+                {
                     if (System.IO.File.Exists(tempPath))
                         System.IO.File.Delete(tempPath);
-                    throw new Exception("PDF görüntüye çevrilemedi: " + ex.Message);
                 }
             }
 
             var fileName = $"{prefix}_{Guid.NewGuid()}{extension}";
             var filePath = Path.Combine(uploadDir, fileName);
             file.SaveAs(filePath);
+
             return UploadStorage.ToUploadsVirtualPath("References", fileName);
         }
 
         private string SaveFileFromUrl(string url, string prefix)
         {
             string _;
-            return SaveFileFromUrl(url, prefix, out _);
+            return SaveFileFromUrl(url, prefix, out _, 1);
         }
 
-        private string SaveFileFromUrl(string url, string prefix, out string error)
+        private string SaveFileFromUrl(string url, string prefix, out string error, int pdfPageNumber = 1)
         {
             error = null;
             if (string.IsNullOrWhiteSpace(url))
@@ -1558,10 +1592,12 @@ namespace Sahtecilik.Controllers
                         object pdfDoc = pdfDocType.GetMethod("Load", new[] { typeof(string) }).Invoke(null, new object[] { tempPath });
                         if (pdfDoc != null)
                         {
-                            var img = (System.Drawing.Image)pdfDocType.GetMethod("Render", new[] { typeof(int), typeof(int), typeof(int), typeof(bool) })
-                                            .Invoke(pdfDoc, new object[] { 0, 300, 300, true });
-
-                            img.Save(finalPath, System.Drawing.Imaging.ImageFormat.Jpeg);
+                            using (var img = (System.Drawing.Image)pdfDocType
+     .GetMethod("Render", new[] { typeof(int), typeof(int), typeof(int), typeof(bool) })
+     .Invoke(pdfDoc, new object[] { Math.Max(0, pdfPageNumber - 1), 300, 300, true }))
+                            {
+                                img.Save(finalPath, System.Drawing.Imaging.ImageFormat.Jpeg);
+                            }
 
                             var disposeMethod = pdfDocType.GetMethod("Dispose");
                             if (disposeMethod != null) disposeMethod.Invoke(pdfDoc, null);
@@ -1612,6 +1648,166 @@ namespace Sahtecilik.Controllers
             {
                 error = ex.Message;
                 return null;
+            }
+        }
+        [HttpPost]
+        [Authorize(Roles = "Admin,Teacher")]
+        public JsonResult PreviewPdfPagesFromUrl(string pdfUrl)
+        {
+            if (string.IsNullOrWhiteSpace(pdfUrl))
+            {
+                return JsonLarge(new
+                {
+                    success = false,
+                    message = "PDF URL boş."
+                });
+            }
+
+            string tempPath = null;
+
+            try
+            {
+                var uploadDir = UploadStorage.GetUploadDirectory("References");
+
+                ServicePointManager.SecurityProtocol =
+                    SecurityProtocolType.Tls |
+                    SecurityProtocolType.Tls11 |
+                    SecurityProtocolType.Tls12;
+
+                var normalizedUrl = pdfUrl.Trim();
+
+                if (!normalizedUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+                    !normalizedUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                {
+                    normalizedUrl = "http://" + normalizedUrl;
+                }
+
+                Uri uri;
+                if (!Uri.TryCreate(normalizedUrl, UriKind.Absolute, out uri))
+                {
+                    return JsonLarge(new
+                    {
+                        success = false,
+                        message = "Geçersiz URL formatı."
+                    });
+                }
+
+                tempPath = Path.Combine(uploadDir, $"preview_{Guid.NewGuid()}_temp.pdf");
+
+                var request = (HttpWebRequest)WebRequest.Create(uri);
+                request.AllowAutoRedirect = true;
+                request.Timeout = 60000;
+                request.UserAgent = "Mozilla/5.0";
+
+                string contentType;
+
+                using (var response = (HttpWebResponse)request.GetResponse())
+                using (var rs = response.GetResponseStream())
+                using (var fs = System.IO.File.Create(tempPath))
+                {
+                    contentType = (response.ContentType ?? string.Empty).ToLowerInvariant();
+
+                    if (rs == null)
+                        throw new Exception("URL yanıt akışı boş.");
+
+                    rs.CopyTo(fs);
+                }
+
+                var extFromPath = Path.GetExtension(uri.AbsolutePath ?? string.Empty)?.ToLowerInvariant();
+                var isPdf = extFromPath == ".pdf" || contentType.Contains("application/pdf");
+
+                if (!isPdf)
+                {
+                    return JsonLarge(new
+                    {
+                        success = false,
+                        message = "Bu URL PDF dosyası döndürmüyor."
+                    });
+                }
+
+                var pages = RenderPdfPagesToBase64(tempPath, 80);
+
+                return JsonLarge(new
+                {
+                    success = true,
+                    pages = pages
+                });
+            }
+            catch (Exception ex)
+            {
+                return JsonLarge(new
+                {
+                    success = false,
+                    message = "PDF sayfaları alınamadı: " + ex.Message
+                });
+            }
+            finally
+            {
+                if (!string.IsNullOrWhiteSpace(tempPath) && System.IO.File.Exists(tempPath))
+                {
+                    try { System.IO.File.Delete(tempPath); } catch { }
+                }
+            }
+        }
+
+        private JsonResult JsonLarge(object data)
+        {
+            return new JsonResult
+            {
+                Data = data,
+                JsonRequestBehavior = JsonRequestBehavior.DenyGet,
+                MaxJsonLength = int.MaxValue,
+                RecursionLimit = 100
+            };
+        }
+
+        private static List<object> RenderPdfPagesToBase64(string pdfPath, int dpi)
+        {
+            var result = new List<object>();
+
+            Type pdfDocType = Type.GetType("PdfiumViewer.PdfDocument, PdfiumViewer");
+
+            if (pdfDocType == null)
+                throw new Exception("PdfiumViewer kütüphanesi bulunamadı.");
+
+            object pdfDoc = null;
+
+            try
+            {
+                pdfDoc = pdfDocType
+                    .GetMethod("Load", new[] { typeof(string) })
+                    .Invoke(null, new object[] { pdfPath });
+
+                var pageCountProperty = pdfDocType.GetProperty("PageCount");
+                int pageCount = Convert.ToInt32(pageCountProperty.GetValue(pdfDoc, null));
+
+                for (int i = 0; i < pageCount; i++)
+                {
+                    using (var img = (System.Drawing.Image)pdfDocType
+                        .GetMethod("Render", new[] { typeof(int), typeof(int), typeof(int), typeof(bool) })
+                        .Invoke(pdfDoc, new object[] { i, dpi, dpi, true }))
+                    using (var ms = new MemoryStream())
+                    {
+                        img.Save(ms, System.Drawing.Imaging.ImageFormat.Jpeg);
+
+                        result.Add(new
+                        {
+                            pageNumber = i + 1,
+                            imageBase64 = "data:image/jpeg;base64," + Convert.ToBase64String(ms.ToArray())
+                        });
+                    }
+                }
+
+                return result;
+            }
+            finally
+            {
+                if (pdfDoc != null)
+                {
+                    var disposeMethod = pdfDocType.GetMethod("Dispose");
+                    if (disposeMethod != null)
+                        disposeMethod.Invoke(pdfDoc, null);
+                }
             }
         }
 

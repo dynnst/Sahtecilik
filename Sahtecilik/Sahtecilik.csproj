@@ -289,6 +289,7 @@
     <Content Include="Scripts\jquery.validate.unobtrusive.min.js" />
     <Content Include="Scripts\livepdf-viewer.js" />
     <Content Include="Scripts\modernizr-2.8.3.js" />
+    <Content Include="Scripts\tesseract\tesseract.min.js" />
     <Content Include="Uploads\Inspections\0894ed27-ac61-4691-a5de-6c09dd326645.png" />
     <Content Include="Uploads\Inspections\148ba2ca-e5e5-4158-a4fe-156127729375.png" />
     <Content Include="Uploads\Inspections\160c6302-badf-464f-8934-f9505b085452.png" />

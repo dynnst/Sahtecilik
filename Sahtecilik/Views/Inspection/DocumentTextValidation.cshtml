@@ -422,7 +422,7 @@
                         <div class="doc-mrz-actionbar">
                             <input id="mrz-image-file" type="file" class="form-control form-control-sm" accept="image/png,image/jpeg,image/jpg" />
                             <div class="d-flex gap-2">
-                                <button id="btn-mrz-auto-select" class="btn btn-sm btn-outline-primary" type="button" disabled>
+                                <button id="btn-mrz-auto-select" class="btn btn-sm btn-outline-primary d-none" type="button" disabled>
                                     <i class="bi bi-magic"></i> Alt MRZ Alanını Öner
                                 </button>
                                 <button id="btn-mrz-clear-selection" class="btn btn-sm btn-outline-secondary" type="button" disabled>
@@ -439,7 +439,7 @@
                             <button id="btn-mrz-zoom-out" class="btn btn-sm btn-outline-secondary" type="button" disabled>
                                 <i class="bi bi-zoom-out"></i>
                             </button>
-                            <input id="mrz-zoom-range" type="range" class="form-range" min="60" max="280" value="120" disabled />
+                            <input id="mrz-zoom-range" type="range" class="form-range" min="80" max="700" value="250" disabled />
                             <button id="btn-mrz-zoom-in" class="btn btn-sm btn-outline-secondary" type="button" disabled>
                                 <i class="bi bi-zoom-in"></i>
                             </button>
@@ -459,6 +459,17 @@
                             <button id="btn-mrz-ocr" class="btn btn-sm btn-success flex-fill" type="button" disabled>
                                 <i class="bi bi-upc-scan"></i> Seçili MRZ Alanını Oku
                             </button>
+                        </div>
+                        <div class="doc-check-card mt-2" id="mrz-preview-wrap" style="display:none;">
+                            <div class="doc-check-card-hd">
+                                <i class="bi bi-aspect-ratio"></i> Seçilen MRZ Alanı Büyütülmüş Önizleme
+                            </div>
+                            <div class="doc-check-card-bd">
+                                <canvas id="mrz-preview-canvas" style="width:100%; border:1px solid #cbd5e1; background:#fff;"></canvas>
+                                <div class="small text-muted mt-1">
+                                    OCR bu seçilen alan üzerinden çalışır. Yazı net görünmüyorsa resmi yakınlaştırıp MRZ satırını daha dar seçin.
+                                </div>
+                            </div>
                         </div>
                         <div id="ocr-status" class="doc-ocr-status">
                             OCR sonucu metin alanına aktarılır; gerekirse kullanıcı metni manuel düzeltebilir.
@@ -572,6 +583,8 @@
             var mrzZoomInBtn = document.getElementById('btn-mrz-zoom-in');
             var mrzZoomOutBtn = document.getElementById('btn-mrz-zoom-out');
             var mrzZoomFitBtn = document.getElementById('btn-mrz-zoom-fit');
+            var mrzPreviewWrap = document.getElementById('mrz-preview-wrap');
+            var mrzPreviewCanvas = document.getElementById('mrz-preview-canvas');
             var separateCheckTypes = {
                 passport: true,
                 visa: true,
@@ -581,10 +594,10 @@
             var mrzImage = null;
             var mrzSelection = null;
             var mrzDrag = null;
-            var mrzZoom = 1.2;
+            var mrzZoom = 2.5;
             var mrzFitScale = 1;
             var tesseractPromise = null;
-            var tesseractCdn = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+           var tesseractCdn = '/Scripts/tesseract/tesseract.min.js';
 
             var help = {
                 auto: 'Otomatik algılama 11 haneli saf rakamları T.C. kimlik no, MRZ satırlarını ICAO formatı, tek satırlı tam değerleri ise 7-3-1 kontrol hanesi olarak doğrular.',
@@ -633,7 +646,7 @@
                 mrzZoomInBtn.disabled = !enabled;
                 mrzZoomOutBtn.disabled = !enabled;
                 mrzZoomFitBtn.disabled = !enabled;
-                if (autoSelectBtn) autoSelectBtn.disabled = !enabled;
+                if (autoSelectBtn) autoSelectBtn.disabled = true;
             }
 
             function esc(value) {
@@ -755,34 +768,171 @@
 
             function describeSelection() {
                 if (!mrzImage || !mrzSelection) {
-                    setSelectionInfo('Görsel yüklenince MRZ bölgesi için alt alan önerisi alabilir veya doğrudan sürükleyerek seçebilirsiniz.');
+                    setSelectionInfo('Görsel yüklendiğinde resmi yakınlaştırın, sadece MRZ satırlarını kutu içine alın.');
+                    if (mrzPreviewWrap) mrzPreviewWrap.style.display = 'none';
                     return;
                 }
 
                 var naturalW = Math.round(mrzSelection.w * mrzImage.naturalWidth / imageCanvas.width);
                 var naturalH = Math.round(mrzSelection.h * mrzImage.naturalHeight / imageCanvas.height);
                 var ratio = naturalW / Math.max(1, naturalH);
-                var quality = naturalW >= 600 && naturalH >= 70 ? 'OCR için uygun' : 'Daha geniş/yüksek seçim önerilir';
-                setSelectionInfo('Seçim: ' + naturalW + ' x ' + naturalH + ' px, oran ' + ratio.toFixed(1) + ':1. ' + quality + '. MRZ satırlarının tamamı kutunun içinde kalmalı.');
-            }
 
+                var quality = naturalW >= 700 && naturalH >= 80
+                    ? 'OCR için uygun'
+                    : 'Daha yakın zoom yapıp MRZ alanını daha net seçin';
+
+                setSelectionInfo(
+                    'Seçim: ' + naturalW + ' x ' + naturalH +
+                    ' px, oran ' + ratio.toFixed(1) +
+                    ':1. ' + quality + '. Sadece MRZ satırları seçili olmalı.'
+                );
+
+                updateMrzPreview();
+            }
+            function updateMrzPreview() {
+                if (!mrzImage || !mrzSelection || !mrzPreviewCanvas || !mrzPreviewWrap) return;
+
+                var sx = Math.max(0, Math.round(mrzSelection.x * mrzImage.naturalWidth / imageCanvas.width));
+                var sy = Math.max(0, Math.round(mrzSelection.y * mrzImage.naturalHeight / imageCanvas.height));
+                var sw = Math.min(mrzImage.naturalWidth - sx, Math.round(mrzSelection.w * mrzImage.naturalWidth / imageCanvas.width));
+                var sh = Math.min(mrzImage.naturalHeight - sy, Math.round(mrzSelection.h * mrzImage.naturalHeight / imageCanvas.height));
+
+                if (sw < 5 || sh < 5) {
+                    mrzPreviewWrap.style.display = 'none';
+                    return;
+                }
+
+                var scale = 5;
+                mrzPreviewCanvas.width = sw * scale;
+                mrzPreviewCanvas.height = sh * scale;
+
+                var pctx = mrzPreviewCanvas.getContext('2d');
+                pctx.fillStyle = '#ffffff';
+                pctx.fillRect(0, 0, mrzPreviewCanvas.width, mrzPreviewCanvas.height);
+                pctx.imageSmoothingEnabled = true;
+                pctx.imageSmoothingQuality = 'high';
+                pctx.drawImage(mrzImage, sx, sy, sw, sh, 0, 0, mrzPreviewCanvas.width, mrzPreviewCanvas.height);
+
+                mrzPreviewWrap.style.display = 'block';
+            }
             function selectSuggestedBottomMrz() {
                 if (!mrzImage) return;
 
-                var isId = typeEl.value === 'idcard-mrz' || typeEl.value === 'td1';
-                var heightRatio = isId ? 0.25 : 0.20;
-                var topRatio = isId ? 0.69 : 0.74;
-                var marginX = imageCanvas.width * 0.055;
+                var ctx = imageCanvas.getContext('2d');
+                var w = imageCanvas.width;
+                var h = imageCanvas.height;
+
+                ctx.drawImage(mrzImage, 0, 0, w, h);
+
+                var imgData = ctx.getImageData(0, 0, w, h);
+                var data = imgData.data;
+
+                var rows = [];
+
+                for (var y = Math.floor(h * 0.15); y < Math.floor(h * 0.90); y++) {
+                    var darkCount = 0;
+                    var firstX = w;
+                    var lastX = 0;
+
+                    for (var x = 0; x < w; x += 2) {
+                        var i = (y * w + x) * 4;
+                        var r = data[i];
+                        var g = data[i + 1];
+                        var b = data[i + 2];
+
+                        var gray = r * 0.299 + g * 0.587 + b * 0.114;
+
+                        if (gray < 115) {
+                            darkCount++;
+                            if (x < firstX) firstX = x;
+                            if (x > lastX) lastX = x;
+                        }
+                    }
+
+                    var span = lastX - firstX;
+                    var ratio = darkCount / (w / 2);
+
+                    if (ratio > 0.035 && span > w * 0.35) {
+                        rows.push({
+                            y: y,
+                            dark: darkCount,
+                            firstX: firstX,
+                            lastX: lastX,
+                            span: span
+                        });
+                    }
+                }
+
+                if (!rows.length) {
+                    setOcrStatus('MRZ alanı otomatik bulunamadı. Lütfen elle seçin.', 'text-warning');
+                    drawMrzImage();
+                    return;
+                }
+
+                var groups = [];
+                var current = [rows[0]];
+
+                for (var i = 1; i < rows.length; i++) {
+                    if (rows[i].y - rows[i - 1].y <= 4) {
+                        current.push(rows[i]);
+                    } else {
+                        groups.push(current);
+                        current = [rows[i]];
+                    }
+                }
+
+                groups.push(current);
+
+                var candidates = groups
+                    .map(function (g) {
+                        var minY = g[0].y;
+                        var maxY = g[g.length - 1].y;
+                        var minX = Math.min.apply(null, g.map(function (r) { return r.firstX; }));
+                        var maxX = Math.max.apply(null, g.map(function (r) { return r.lastX; }));
+                        var totalDark = g.reduce(function (s, r) { return s + r.dark; }, 0);
+                        var bandH = maxY - minY + 1;
+                        var bandW = maxX - minX;
+
+                        return {
+                            x: minX,
+                            y: minY,
+                            w: bandW,
+                            h: bandH,
+                            score: totalDark + bandW * 2,
+                            centerY: (minY + maxY) / 2
+                        };
+                    })
+                    .filter(function (c) {
+                        return c.w > w * 0.35 && c.h >= 3 && c.centerY > h * 0.20;
+                    });
+
+                if (!candidates.length) {
+                    setOcrStatus('MRZ alanı otomatik bulunamadı. Lütfen elle seçin.', 'text-warning');
+                    drawMrzImage();
+                    return;
+                }
+
+                candidates.sort(function (a, b) {
+                    return b.score - a.score;
+                });
+
+                var best = candidates[0];
+
+                var padX = Math.max(12, best.w * 0.08);
+                var padY = Math.max(16, best.h * 3.5);
+
                 mrzSelection = {
-                    x: marginX,
-                    y: imageCanvas.height * topRatio,
-                    w: imageCanvas.width - (marginX * 2),
-                    h: Math.min(imageCanvas.height * heightRatio, imageCanvas.height * (1 - topRatio) - 8)
+                    x: Math.max(0, best.x - padX),
+                    y: Math.max(0, best.y - padY),
+                    w: Math.min(w - Math.max(0, best.x - padX), best.w + padX * 2),
+                    h: Math.min(h - Math.max(0, best.y - padY), best.h + padY * 2)
                 };
+
                 drawMrzImage();
                 describeSelection();
                 ocrBtn.disabled = false;
-                setOcrStatus('Alt MRZ alanı önerildi. Gerekirse kutuyu yeniden sürükleyerek düzeltin, sonra OCR çalıştırın.', 'text-info');
+
+                setOcrStatus('MRZ alanı görüntü içindeki koyu satırlara göre otomatik seçildi. Kutuyu kontrol edin; gerekirse elle düzeltin.', 'text-info');
             }
 
             function fitMrzCanvas() {
@@ -851,37 +1001,46 @@
             }
 
             function preprocessMrzCrop(crop) {
-                var maxPreparedWidth = 1500;
-                var maxPreparedHeight = 420;
-                var scale = Math.min(2, maxPreparedWidth / Math.max(1, crop.width), maxPreparedHeight / Math.max(1, crop.height));
-                scale = Math.max(0.25, scale);
+                var scale = 3;
+
                 var prepared = document.createElement('canvas');
                 prepared.width = Math.max(1, Math.round(crop.width * scale));
                 prepared.height = Math.max(1, Math.round(crop.height * scale));
+
                 var pctx = prepared.getContext('2d');
+
                 pctx.fillStyle = '#ffffff';
                 pctx.fillRect(0, 0, prepared.width, prepared.height);
+
                 pctx.imageSmoothingEnabled = true;
+                pctx.imageSmoothingQuality = 'high';
                 pctx.drawImage(crop, 0, 0, prepared.width, prepared.height);
 
                 var img = pctx.getImageData(0, 0, prepared.width, prepared.height);
                 var data = img.data;
-                var total = 0;
+
                 for (var i = 0; i < data.length; i += 4) {
-                    var gray = Math.round(data[i] * .299 + data[i + 1] * .587 + data[i + 2] * .114);
-                    total += gray;
+                    var gray = data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114;
+
+                    // Kontrast artırma
+                    gray = (gray - 128) * 1.9 + 128;
+
+                    // Parlaklık hafif artırma
+                    gray = gray + 18;
+
+                    gray = Math.max(0, Math.min(255, gray));
+
+                    // Yumuşak eşikleme
+                    var v = gray > 145 ? 255 : 0;
+
+                    data[i] = v;
+                    data[i + 1] = v;
+                    data[i + 2] = v;
+                    data[i + 3] = 255;
                 }
-                var avg = total / (data.length / 4);
-                var invert = avg < 110;
-                var threshold = invert ? 110 : Math.max(120, Math.min(190, avg * .92));
-                for (var j = 0; j < data.length; j += 4) {
-                    var g = Math.round(data[j] * .299 + data[j + 1] * .587 + data[j + 2] * .114);
-                    if (invert) g = 255 - g;
-                    var v = g > threshold ? 255 : 0;
-                    data[j] = data[j + 1] = data[j + 2] = v;
-                    data[j + 3] = 255;
-                }
+
                 pctx.putImageData(img, 0, 0);
+
                 return prepared;
             }
 
@@ -975,7 +1134,14 @@
                     ];
                     if (td1.every(isLikelyMrzLine)) return td1.join('\n');
                 }
+                if (lines.length >= 2) {
+                    var r1 = repairTd3FirstLine(lines[0]);
+                    var r2 = repairTd3SecondLine(lines[1]);
 
+                    if (r1.length === 44 && r2.length === 44) {
+                        return r1 + '\n' + r2;
+                    }
+                }
                 if (compact.length >= 88) {
                     var first44 = compact.substring(0, 44);
                     var second44 = compact.substring(44, 88);
@@ -1152,39 +1318,98 @@
             }
 
             function repairTd3FirstLine(line) {
-                line = fitMrzLine(line, 44);
-                var chars = line.split('');
-                chars[0] = chars[0] === 'P' ? 'P' : asMrzLetter(chars[0]);
-                chars[1] = '<';
-                for (var i = 2; i <= 4; i++) chars[i] = asMrzLetter(chars[i]);
+                line = String(line || '').toUpperCase().replace(/[^A-Z0-9<]/g, '');
 
-                var name = chars.slice(5).join('');
-                name = name.replace(/C(?=<{1,}|[A-Z]{2,}C)/g, '<');
-                name = name.replace(/C+$/g, function (m) { return '<'.repeat(m.length); });
-                var nameBody = name.replace(/<+$/g, '');
-                if (nameBody.indexOf('<<') < 0) {
-                    name = name.replace(/([A-Z]{2,})(SS|55|II|11|I1|1I|CC|C)([A-Z0-9<])/, '$1<<$3');
+                line = line.replace(/^P0/, 'P<');
+                if (!line.startsWith('P<')) {
+                    line = 'P<' + line.replace(/^P?<?/, '');
                 }
-                name = name.replace(/[S5I1]{5,}$/g, function (m) { return '<'.repeat(m.length); });
-                name = name.replace(/<{3,}/g, function (m) { return '<'.repeat(m.length); });
 
-                return fitMrzLine(chars.slice(0, 5).join('') + name, 44);
+                while (line.length < 44) line += '<';
+                if (line.length > 44) line = line.substring(0, 44);
+
+                var chars = line.split('');
+                chars[0] = 'P';
+                chars[1] = '<';
+
+                for (var i = 2; i <= 4; i++) {
+                    chars[i] = asMrzLetter(chars[i]);
+                }
+
+                var namePart = chars.slice(5).join('');
+
+                namePart = namePart
+                    .replace(/CC/g, '<<')
+                    .replace(/CL/g, '<<')
+                    .replace(/LC/g, '<<')
+                    .replace(/LL/g, '<<')
+                    .replace(/KK/g, '<<')
+                    .replace(/II/g, '<<')
+                    .replace(/[LKIC]{3,}$/g, function (m) {
+                        return '<'.repeat(m.length);
+                    });
+
+                while (namePart.length < 39) namePart += '<';
+                if (namePart.length > 39) namePart = namePart.substring(0, 39);
+
+                return chars.slice(0, 5).join('') + namePart;
             }
 
             function repairTd3SecondLine(line) {
-                line = fitMrzLine(line, 44);
-                var chars = line.split('');
+                line = String(line || '').toUpperCase().replace(/[^A-Z0-9<]/g, '');
 
-                chars[9] = asMrzDigit(chars[9]);
-                for (var c = 10; c <= 12; c++) chars[c] = asMrzLetter(chars[c]);
-                for (var b = 13; b <= 19; b++) chars[b] = asMrzDigit(chars[b]);
+                // VNM, UZB gibi ülke kodunu bulup satırı ona göre hizala
+                var countryMatch = line.match(/[A-Z]{3}/);
+                var countryIndex = countryMatch ? line.indexOf(countryMatch[0]) : -1;
 
-                if (chars[20] !== 'M' && chars[20] !== 'F' && chars[20] !== '<') {
-                    chars[20] = /[0ODQ]/.test(chars[20]) ? 'M' : asMrzLetter(chars[20]);
-                    if (chars[20] !== 'M' && chars[20] !== 'F') chars[20] = '<';
+                if (countryIndex > 10) {
+                    var before = line.substring(0, countryIndex);
+                    var country = line.substring(countryIndex, countryIndex + 3);
+                    var after = line.substring(countryIndex + 3);
+
+                    before = before.replace(/[OQD]/g, '0');
+
+                    var checkDigitMatch = before.match(/[0-9]$/);
+                    var checkDigit = checkDigitMatch ? checkDigitMatch[0] : '<';
+
+                    var docNo = before.substring(0, 9);
+                    while (docNo.length < 9) docNo += '<';
+                    if (docNo.length > 9) docNo = docNo.substring(0, 9);
+
+                    line = docNo + checkDigit + country + after;
                 }
 
-                for (var e = 21; e <= 27; e++) chars[e] = asMrzDigit(chars[e]);
+                while (line.length < 44) line += '<';
+                if (line.length > 44) line = line.substring(0, 44);
+
+                var chars = line.split('');
+
+                for (var i = 0; i <= 8; i++) {
+                    if (chars[i] !== '<') chars[i] = asMrzDigit(chars[i]);
+                }
+
+                chars[9] = asMrzDigit(chars[9]);
+
+                for (var n = 10; n <= 12; n++) {
+                    chars[n] = asMrzLetter(chars[n]);
+                }
+
+                for (var b = 13; b <= 19; b++) {
+                    chars[b] = asMrzDigit(chars[b]);
+                }
+
+                if (chars[20] !== 'M' && chars[20] !== 'F' && chars[20] !== '<') {
+                    chars[20] = '<';
+                }
+
+                for (var e = 21; e <= 27; e++) {
+                    chars[e] = asMrzDigit(chars[e]);
+                }
+
+                for (var p = 28; p <= 41; p++) {
+                    if (/[LKIC]/.test(chars[p])) chars[p] = '<';
+                }
+
                 chars[42] = asMrzDigit(chars[42]);
                 chars[43] = asMrzDigit(chars[43]);
 
@@ -1275,7 +1500,7 @@
                     tessedit_char_whitelist: whitelist || 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<',
                     tessedit_pageseg_mode: String(pageSegMode || 7),
                     tessedit_ocr_engine_mode: '1',
-                    preserve_interword_spaces: '1',
+                    preserve_interword_spaces: '0',
                     user_defined_dpi: '300',
                     logger: function (m) {
                         if (m && m.status) {
@@ -1286,6 +1511,56 @@
                 });
             }
 
+            function recognizeMrzLines(Tesseract, prepared) {
+                var lineCanvases = splitPreparedMrzLines(prepared);
+
+                var jobs = lineCanvases.map(function (lineCanvas, index) {
+                    return recognizeMrzCanvas(
+                        Tesseract,
+                        lineCanvas,
+                        7,
+                        'OCR satır ' + (index + 1),
+                        'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<'
+                    ).then(function (result) {
+                        var raw = result && result.data ? result.data.text : '';
+                        return normalizeOcrMrzLine(raw);
+                    });
+                });
+
+                return Promise.all(jobs).then(function (lines) {
+                    lines = lines
+                        .map(function (x) { return normalizeOcrMrzLine(x); })
+                        .filter(function (x) { return x.length >= 8; });
+
+                    return {
+                        data: {
+                            text: lines.join('\n')
+                        },
+                        lineMode: true
+                    };
+                });
+            }
+
+            function normalizeOcrMrzLine(text) {
+                var s = String(text || '')
+                    .toUpperCase()
+                    .replace(/[«‹]/g, '<')
+                    .replace(/[|!]/g, 'I')
+                    .replace(/[’'`]/g, '')
+                    .replace(/\s+/g, '')
+                    .replace(/[^A-Z0-9<]/g, '');
+
+                // Satır sonunda L/K/I/C gibi okunan filler karakterleri < yap
+                s = s.replace(/[LKIC]{3,}$/g, function (m) {
+                    return '<'.repeat(m.length);
+                });
+
+                // P0 yanlışını P< yap
+                s = s.replace(/^P0/, 'P<');
+
+                return s;
+            }
+
             function withTimeout(promise, timeoutMs, message) {
                 var timer = null;
                 var timeout = new Promise(function (_, reject) {
@@ -1294,8 +1569,12 @@
                     }, timeoutMs);
                 });
 
-                return Promise.race([promise, timeout]).finally(function () {
+                return Promise.race([promise, timeout]).then(function (result) {
                     if (timer) window.clearTimeout(timer);
+                    return result;
+                }).catch(function (error) {
+                    if (timer) window.clearTimeout(timer);
+                    throw error;
                 });
             }
 
@@ -1307,12 +1586,14 @@
 
             function runMrzOcr() {
                 var crop = cropSelectedMrz();
+
                 if (!crop) {
                     setOcrStatus('Önce resim üzerinde MRZ satırlarını kapsayan alanı seçin.', 'text-danger');
                     return;
                 }
 
                 var prepared = preprocessMrzCrop(crop);
+
                 ocrBtn.disabled = true;
                 setOcrStatus('OCR hazırlanıyor...', 'text-info');
 
@@ -1320,6 +1601,7 @@
                     .then(function (Tesseract) {
                         if (prepared.height < 80 && separateCheckTypes[typeEl.value]) {
                             setOcrStatus('OCR çalışıyor; seçilen küçük alan tek parça okunuyor...', 'text-info');
+
                             return withTimeout(
                                 recognizeSingleMrzField(Tesseract, prepared),
                                 30000,
@@ -1327,66 +1609,78 @@
                             );
                         }
 
-                        setOcrStatus('OCR çalışıyor; MRZ alanı tek geçişte okunuyor...', 'text-info');
+                        setOcrStatus('OCR çalışıyor; MRZ satırları ayrı ayrı okunuyor...', 'text-info');
+
                         return withTimeout(
-                            recognizeMrzCanvas(Tesseract, prepared, 6, 'OCR MRZ', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<\n'),
-                            45000,
-                            'OCR 45 saniyede tamamlanmadı. Sadece MRZ satırlarını daha dar seçip yeniden deneyin.'
+                            recognizeMrzLines(Tesseract, prepared),
+                            60000,
+                            'OCR 60 saniyede tamamlanmadı. Sadece MRZ satırlarını daha dar seçip yeniden deneyin.'
                         );
                     })
                     .then(function (result) {
+                        var rawText = result && result.data ? result.data.text : '';
+
                         var extraction = result && result.smallField
-                            ? { text: normalizeOcrSmallField(result.data ? result.data.text : ''), confidence: 70 }
-                            : extractReliableMrzText(result && result.data ? result.data.text : '');
+                            ? {
+                                text: normalizeOcrSmallField(rawText),
+                                confidence: 70
+                            }
+                            : extractReliableMrzText(rawText);
+
                         var text = extraction.text || '';
+
                         if (!text) {
-                            setOcrStatus('OCR MRZ satırlarını ayıramadı. Kutuyu yalnızca MRZ satırlarını kapsayacak şekilde biraz daha dar seçin veya metni manuel girin.', 'text-warning');
+                            var repairedFallback = repairMrzText(rawText);
+
+                            if (repairedFallback) {
+                                text = repairedFallback;
+                            }
+                        }
+
+                        if (!text) {
+                            inputEl.value = rawText || '';
+                            setOcrStatus('OCR metni okudu fakat MRZ formatını güvenli ayıramadı. Metni kontrol edip manuel düzeltin.', 'text-warning');
                             return;
                         }
 
                         inputEl.value = text;
+
                         if (!result.smallField && (typeEl.value === 'auto' || separateCheckTypes[typeEl.value])) {
                             typeEl.value = 'mrz';
                             helpEl.textContent = help.mrz;
                             updateCheckDigitVisibility();
                         }
+
                         if (result.smallField) {
-                            setOcrStatus('Seçilen küçük alan metne aktarıldı. Tam MRZ kontrolü için tüm MRZ satırlarını seçin veya metni manuel kullanın.', 'text-success');
+                            setOcrStatus('Seçilen küçük alan metne aktarıldı. Tam MRZ kontrolü için tüm MRZ satırlarını seçin.', 'text-success');
                         } else if (extraction.confidence < 82) {
-                            setOcrStatus('MRZ adayı aktarıldı fakat OCR güveni orta seviyede. Metni belgeyle karşılaştırıp düzeltin, sonra Hesapla düğmesine basın.', 'text-warning');
+                            setOcrStatus('MRZ satırları aktarıldı fakat OCR güveni orta seviyede. Metni belgeyle karşılaştırıp düzeltin.', 'text-warning');
                         } else {
-                            setOcrStatus('MRZ metni aktarıldı. Gerekirse düzeltip Hesapla düğmesine basın.', 'text-success');
-                            runValidation();
+                            setOcrStatus('MRZ metni aktarıldı. Lütfen metni belgeyle karşılaştırıp düzeltin, sonra Hesapla düğmesine basın.', 'text-success');
+                            // Otomatik hesaplama kapatıldı. Kullanıcı metni kontrol ettikten sonra Hesapla düğmesine basacak.
                         }
                     })
                     .catch(function (error) {
                         setOcrStatus(error.message || 'OCR işlemi tamamlanamadı. MRZ metnini manuel yazabilirsiniz.', 'text-danger');
                     })
-                    .finally(function () {
+                    .then(function () {
+                        ocrBtn.disabled = !(mrzImage && mrzSelection && mrzSelection.w >= 8 && mrzSelection.h >= 8);
+                    }, function () {
                         ocrBtn.disabled = !(mrzImage && mrzSelection && mrzSelection.w >= 8 && mrzSelection.h >= 8);
                     });
             }
 
             function runValidation() {
                 var input = inputEl.value || '';
+
                 if (!input.trim()) {
                     renderEmpty('Lütfen doğrulanacak metni girin.');
                     return;
                 }
 
-                if (typeEl.value === 'mrz'
-                    || typeEl.value === 'passport-mrz'
-                    || typeEl.value === 'idcard-mrz'
-                    || typeEl.value === 'td1'
-                    || typeEl.value === 'td2'
-                    || typeEl.value === 'mrva'
-                    || typeEl.value === 'mrvb') {
-                    var repaired = repairMrzText(input);
-                    if (repaired && repaired !== input) {
-                        inputEl.value = repaired;
-                        input = repaired;
-                    }
-                }
+                // Kullanıcının manuel düzelttiği MRZ metnine dokunmuyoruz.
+                // OCR sonrası otomatik repair işlemi burada tekrar çalışırsa doğru metni bozabiliyor.
+                input = input.trim();
 
                 runBtn.disabled = true;
                 runBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Hesaplanıyor';
@@ -1402,17 +1696,29 @@
                     body: body.toString()
                 })
                     .then(function (response) {
-                        if (!response.ok) throw new Error('Sunucu: ' + response.status);
+                        if (!response.ok) {
+                            throw new Error('Sunucu hatası: ' + response.status);
+                        }
+
                         return response.json();
                     })
                     .then(function (data) {
-                        if (!data.success) throw new Error(data.error || 'Doğrulama yapılamadı.');
+                        if (!data.success) {
+                            throw new Error(data.error || 'Doğrulama yapılamadı.');
+                        }
+
                         renderResult(data.validation || data.Validation);
                     })
                     .catch(function (error) {
-                        resultEl.innerHTML = '<div class="alert alert-danger mb-0">' + esc(error.message) + '</div>';
+                        resultEl.innerHTML =
+                            '<div class="alert alert-danger mb-0">' +
+                            esc(error.message || 'Bilinmeyen hata oluştu.') +
+                            '</div>';
                     })
-                    .finally(function () {
+                    .then(function () {
+                        runBtn.disabled = false;
+                        runBtn.innerHTML = '<i class="bi bi-play-fill"></i> Hesapla';
+                    }, function () {
                         runBtn.disabled = false;
                         runBtn.innerHTML = '<i class="bi bi-play-fill"></i> Hesapla';
                     });
@@ -1426,26 +1732,28 @@
             imageFileEl.addEventListener('change', function () {
                 var file = imageFileEl.files && imageFileEl.files[0];
                 if (!file) return;
-                if (!/^image\/(png|jpeg|jpg)$/i.test(file.type)) {
+                if (file.type && !/^image\/(png|jpeg|jpg)$/i.test(file.type)) {
                     setOcrStatus('Sadece PNG veya JPG görsel yüklenebilir.', 'text-danger');
                     imageFileEl.value = '';
                     return;
                 }
-
+                if (!window.URL || !URL.createObjectURL) {
+                    setOcrStatus('Tarayıcı bu görsel yükleme yöntemini desteklemiyor.', 'text-danger');
+                    return;
+                }
                 var url = URL.createObjectURL(file);
                 var img = new Image();
                 img.onload = function () {
                     URL.revokeObjectURL(url);
                     mrzImage = img;
                     mrzSelection = null;
-                    mrzZoom = 1.2;
+                    mrzZoom = 2.5;
                     imageCanvas.classList.remove('d-none');
-                    imageStageEmpty.classList.add('d-none');
+                    imageStageEmpty.classList.add('d-none');                   
                     fitMrzCanvas();
-                    selectSuggestedBottomMrz();
-                    ocrBtn.disabled = false;
+                    ocrBtn.disabled = true;
                     clearSelectionBtn.disabled = false;
-                    setOcrStatus('Alt MRZ alanı otomatik önerildi. Uymuyorsa kutuyu yeniden sürükleyerek düzeltin.', 'text-info');
+                    setOcrStatus('Görsel yüklendi. Zoom ile MRZ alanına yaklaşın ve sadece MRZ satırlarını seçin.', 'text-info');
                 };
                 img.onerror = function () {
                     URL.revokeObjectURL(url);
@@ -1529,7 +1837,9 @@
                 fitMrzCanvas();
             });
 
-            autoSelectBtn.addEventListener('click', selectSuggestedBottomMrz);
+            if (autoSelectBtn) {
+                autoSelectBtn.addEventListener('click', selectSuggestedBottomMrz);
+            }
             ocrBtn.addEventListener('click', runMrzOcr);
             clearSelectionBtn.addEventListener('click', function () {
                 mrzSelection = null;
