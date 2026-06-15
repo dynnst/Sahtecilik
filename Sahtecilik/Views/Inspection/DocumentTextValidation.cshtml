@@ -597,7 +597,8 @@
             var mrzZoom = 2.5;
             var mrzFitScale = 1;
             var tesseractPromise = null;
-           var tesseractCdn = '/Scripts/tesseract/tesseract.min.js';
+            var tesseractBasePath = '/Scripts/tesseract/';
+            var tesseractCdn = tesseractBasePath + 'tesseract.min.js';
 
             var help = {
                 auto: 'Otomatik algılama 11 haneli saf rakamları T.C. kimlik no, MRZ satırlarını ICAO formatı, tek satırlı tam değerleri ise 7-3-1 kontrol hanesi olarak doğrular.',
@@ -1497,11 +1498,16 @@
 
             function recognizeMrzCanvas(Tesseract, canvas, pageSegMode, loggerPrefix, whitelist) {
                 return Tesseract.recognize(canvas, 'eng', {
+                    workerPath: '/Scripts/tesseract/worker.min.js',
+                    corePath: '/Scripts/tesseract/tesseract-core.wasm.js',
+                    langPath: '/Scripts/tesseract',
+
                     tessedit_char_whitelist: whitelist || 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<',
                     tessedit_pageseg_mode: String(pageSegMode || 7),
                     tessedit_ocr_engine_mode: '1',
                     preserve_interword_spaces: '0',
                     user_defined_dpi: '300',
+
                     logger: function (m) {
                         if (m && m.status) {
                             var progress = m.progress ? ' ' + Math.round(m.progress * 100) + '%' : '';
@@ -1763,7 +1769,7 @@
             });
 
             mrzZoomRange.addEventListener('input', function () {
-                mrzZoom = Math.max(0.6, Math.min(2.8, Number(mrzZoomRange.value || 120) / 100));
+                mrzZoom = Math.max(0.8, Math.min(7, Number(mrzZoomRange.value || 250) / 100));
                 fitMrzCanvas();
             });
 
