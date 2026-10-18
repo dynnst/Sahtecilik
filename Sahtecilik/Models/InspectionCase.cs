@@ -53,6 +53,14 @@ namespace Sahtecilik.Models
         [Display(Name = "Operatör")]
         public string OperatorName { get; set; }
 
+        /// <summary>
+        /// İncelemeyi oluşturan kullanıcının sicil numarası.
+        /// Yetki kontrollerinde OperatorName (serbest metin) yerine bu alan kullanılır.
+        /// </summary>
+        [StringLength(100)]
+        [Display(Name = "Operatör Sicil")]
+        public string OperatorSicil { get; set; }
+
         [ForeignKey("ReferenceDocumentId")]
         public virtual ReferenceDocument ReferenceDocument { get; set; }
     }

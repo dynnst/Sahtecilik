@@ -74,7 +74,7 @@ namespace Sahtecilik.Services
             return list.Where(x => x != null).ToList();
         }
 
-        private static ForensicTechniqueResult AnalyzeWatermarkLayer(Bitmap refB, Bitmap subB)
+        public static ForensicTechniqueResult AnalyzeWatermarkLayer(Bitmap refB, Bitmap subB)
         {
             var glossary = DocumentSecurityGlossary.Find("DOC_WATERMARK");
             var t = NewResult("DOC_WATERMARK", glossary);
@@ -98,7 +98,7 @@ namespace Sahtecilik.Services
             return t;
         }
 
-        private static ForensicTechniqueResult AnalyzeMicroprintLayer(Bitmap refB, Bitmap subB)
+        public static ForensicTechniqueResult AnalyzeMicroprintLayer(Bitmap refB, Bitmap subB)
         {
             var glossary = DocumentSecurityGlossary.Find("DOC_MICROPRINT");
             var t = NewResult("DOC_MICROPRINT", glossary);
@@ -126,7 +126,7 @@ namespace Sahtecilik.Services
             return t;
         }
 
-        private static ForensicTechniqueResult AnalyzeHologramProxy(Bitmap refB, Bitmap subB)
+        public static ForensicTechniqueResult AnalyzeHologramProxy(Bitmap refB, Bitmap subB)
         {
             var glossary = DocumentSecurityGlossary.Find("DOC_HOLOGRAM");
             var t = NewResult("DOC_HOLOGRAM", glossary);
@@ -156,7 +156,7 @@ namespace Sahtecilik.Services
             return t;
         }
 
-        private static ForensicTechniqueResult AnalyzeOviProxy(Bitmap refVis, Bitmap subVis, Bitmap refUv, Bitmap subUv)
+        public static ForensicTechniqueResult AnalyzeOviProxy(Bitmap refVis, Bitmap subVis, Bitmap refUv, Bitmap subUv)
         {
             var glossary = DocumentSecurityGlossary.Find("DOC_OVI");
             var t = NewResult("DOC_OVI", glossary);
@@ -388,10 +388,10 @@ namespace Sahtecilik.Services
             };
         }
 
-        private static bool PathsOk(string a, string b) =>
+        public static bool PathsOk(string a, string b) =>
             !string.IsNullOrEmpty(a) && !string.IsNullOrEmpty(b) && File.Exists(a) && File.Exists(b);
 
-        private static Bitmap Load(string path)
+        public static Bitmap Load(string path)
         {
             try { return new Bitmap(path); }
             catch { return null; }

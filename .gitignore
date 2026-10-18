@@ -361,3 +361,16 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+## =============================================
+## Sahtecilik — Projeye özel eklemeler
+## =============================================
+# Kullanıcı yüklenen görseller — binary, kaynak kodda saklanmaz
+Sahtecilik/Uploads/Inspections/
+Sahtecilik/Uploads/References/
+
+# Uygulama verileri (offline paketler, workstation görselleri)
+Sahtecilik/App_Data/
+
+# Tesseract büyük binary dosyaları — gerekirse Git LFS kullanın
+*.traineddata
+*.wasm

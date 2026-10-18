@@ -1,4 +1,4 @@
-using System;
+ï»¿using System;
 using System.Collections.Generic;
 using System.Configuration;
 using System.IO;
@@ -34,10 +34,10 @@ namespace Sahtecilik
             // No third-party SDK path handling required.
         }
 
-        // ? Rol bilgisini authentication cookie'sinden çýkart
+        // ? Rol bilgisini authentication cookie'sinden ï¿½ï¿½kart
         protected void Application_PostAuthenticateRequest(Object sender, EventArgs e)
         {
-            // Eðer kullanýcý authentication cookie'si varsa
+            // Eï¿½er kullanï¿½cï¿½ authentication cookie'si varsa
             if (Request.IsAuthenticated)
             {
                 var authCookie = Request.Cookies[FormsAuthentication.FormsCookieName];
@@ -49,10 +49,10 @@ namespace Sahtecilik
                         var authTicket = FormsAuthentication.Decrypt(authCookie.Value);
                         if (authTicket != null)
                         {
-                            // userData alanýndan rol bilgisini al
+                            // userData alanï¿½ndan rol bilgisini al
                             var roles = authTicket.UserData.Split(',');
                             
-                            // GenericPrincipal oluþtur ve rol bilgisini ekle
+                            // GenericPrincipal oluï¿½tur ve rol bilgisini ekle
                             var principal = new System.Security.Principal.GenericPrincipal(
                                 new System.Security.Principal.GenericIdentity(authTicket.Name),
                                 roles
@@ -60,14 +60,16 @@ namespace Sahtecilik
 
                             // Context'e ata
                             Context.User = principal;
+                            System.Threading.Thread.CurrentPrincipal = principal;
                         }
                     }
                     catch
                     {
-                        // Cookie decrypt hatasý durumunda - sessizce devam et
+                        // Cookie decrypt hatasï¿½ durumunda - sessizce devam et
                     }
                 }
             }
         }
     }
 }
+

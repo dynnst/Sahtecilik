@@ -1,0 +1,276 @@
+@using Sahtecilik.Models
+@using System.Collections.Generic
+@{
+    int inspectionId = ViewBag.WorkflowInspectionId != null ? (int)ViewBag.WorkflowInspectionId : 0;
+    string docTitle = ViewBag.WorkflowDocTitle as string ?? "Belge";
+    string operatorName = ViewBag.WorkflowOperator as string ?? "Operatör";
+    DateTime? inspectedAt = ViewBag.WorkflowDate as DateTime?;
+    InspectionDecision? decision = ViewBag.WorkflowDecision as InspectionDecision?;
+    string activeStep = ViewBag.WorkflowActiveStep as string ?? "compare";
+    var recentCases = ViewBag.RecentInspections as List<InspectionCase> ?? new List<InspectionCase>();
+}
+
+<style>
+    .workflow-header-card {
+        background: linear-gradient(135deg, rgba(15, 23, 42, 0.95) 0%, rgba(30, 41, 59, 0.9) 100%);
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        border-radius: 12px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+        backdrop-filter: blur(12px);
+        margin-bottom: 16px;
+        color: #f1f5f9;
+        overflow: hidden;
+    }
+
+    .workflow-case-bar {
+        padding: 12px 18px;
+        background: rgba(0, 0, 0, 0.25);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+    }
+
+    .workflow-case-select {
+        background: #1e293b;
+        color: #f8fafc;
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        font-size: 13px;
+        border-radius: 6px;
+        padding: 5px 10px;
+        min-width: 240px;
+        max-width: 320px;
+    }
+    .workflow-case-select:focus {
+        background: #0f172a;
+        color: #fff;
+        border-color: #38bdf8;
+        outline: none;
+        box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.25);
+    }
+
+    .workflow-stepper {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        gap: 1px;
+        background: rgba(255, 255, 255, 0.08);
+    }
+
+    .workflow-step {
+        background: rgba(15, 23, 42, 0.85);
+        padding: 10px 8px;
+        text-align: center;
+        text-decoration: none;
+        color: #94a3b8;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.2s ease;
+        position: relative;
+    }
+    .workflow-step:hover {
+        background: rgba(30, 41, 59, 0.95);
+        color: #f8fafc;
+    }
+    .workflow-step.active {
+        background: #0284c7;
+        color: #ffffff;
+        font-weight: 700;
+        box-shadow: inset 0 -3px 0 #38bdf8, 0 4px 15px rgba(2, 132, 199, 0.4);
+    }
+    .workflow-step.active .step-sub {
+        color: #e0f2fe;
+    }
+    .workflow-step.active .step-icon {
+        color: #ffffff;
+        transform: scale(1.15);
+    }
+
+    .step-icon {
+        font-size: 18px;
+        margin-bottom: 2px;
+        transition: transform 0.2s ease;
+    }
+    .step-title {
+        font-size: 12px;
+        line-height: 1.2;
+        white-space: nowrap;
+    }
+    .step-sub {
+        font-size: 10px;
+        color: #64748b;
+        margin-top: 2px;
+        white-space: nowrap;
+    }
+
+    @@media (max-width: 992px) {
+        .workflow-stepper {
+            grid-template-columns: repeat(3, 1fr);
+            gap: 2px;
+        }
+    }
+    @@media (max-width: 576px) {
+        .workflow-stepper {
+            grid-template-columns: repeat(2, 1fr);
+        }
+    }
+</style>
+
+<div class="workflow-header-card">
+    <!-- 1. VAKA BİLGİ ŞERİDİ & DOSYA SEÇİCİ -->
+    <div class="workflow-case-bar">
+        <div class="d-flex align-items-center flex-wrap gap-2">
+            <span class="badge bg-warning text-dark px-2 py-1 fw-bold">
+                <i class="bi bi-folder2-open me-1"></i>Vaka #@inspectionId
+            </span>
+            <span class="fw-bold text-white fs-6">
+                @docTitle
+            </span>
+            @if (decision.HasValue)
+            {
+                if (decision.Value == InspectionDecision.Approved)
+                {
+                    <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Uygun (Onaylandı)</span>
+                }
+                else if (decision.Value == InspectionDecision.Suspicious)
+                {
+                    <span class="badge bg-danger"><i class="bi bi-exclamation-octagon me-1"></i>Şüpheli / Sahte</span>
+                }
+                else
+                {
+                    <span class="badge bg-warning text-dark"><i class="bi bi-clock-history me-1"></i>Manuel İnceleme</span>
+                }
+            }
+            else
+            {
+                <span class="badge bg-secondary"><i class="bi bi-hourglass-split me-1"></i>Karar Bekliyor</span>
+            }
+            <small class="text-muted ms-2 d-none d-md-inline">
+                <i class="bi bi-person me-1"></i>@(string.IsNullOrWhiteSpace(operatorName) ? "Operatör" : operatorName)
+                @if (inspectedAt.HasValue)
+                {
+                    <span>· @inspectedAt.Value.ToString("dd.MM.yyyy HH:mm")</span>
+                }
+            </small>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            @if (recentCases != null && recentCases.Any())
+            {
+                <div class="d-flex align-items-center gap-1">
+                    <label for="unified-case-switcher" class="small text-muted d-none d-lg-inline text-nowrap">
+                        <i class="bi bi-arrow-left-right me-1"></i>Başka Vaka Seç:
+                    </label>
+                    <select id="unified-case-switcher" class="form-select form-select-sm workflow-case-select" data-active-step="@activeStep" title="İnceleme vakaları arasında geçiş yap">
+                        @foreach (var c in recentCases)
+                        {
+                            var title = c.ReferenceDocument != null ? c.ReferenceDocument.DocumentType + " (" + c.ReferenceDocument.Country + ")" : "İnceleme";
+                            <option value="@c.Id" @(c.Id == inspectionId ? "selected" : "")>
+                                #@c.Id - @title [@c.InspectedAt.ToString("dd.MM")]
+                            </option>
+                        }
+                    </select>
+                </div>
+            }
+
+            <a href="@(inspectionId > 0 ? Url.Action("Index", "Inspection", new { id = inspectionId }) : Url.Action("Index", "Inspection"))" class="btn btn-sm btn-primary text-nowrap fw-bold" title="Tek Ekran Teşhis ve Triage Masası">
+                <i class="bi bi-shield-shaded me-1"></i>Teşhis Masası
+            </a>
+            <a href="@Url.Action("History", "Inspection")" class="btn btn-sm btn-outline-light text-nowrap" title="İnceleme Geçmişi Listesi">
+                <i class="bi bi-archive me-1"></i>Geçmiş
+            </a>
+            <a href="@Url.Action("Index", "Inspection")" class="btn btn-sm btn-success text-nowrap" title="Yeni Belge Sorgula">
+                <i class="bi bi-plus-lg me-1"></i>Yeni Sorgu
+            </a>
+        </div>
+    </div>
+
+    <!-- 2. YEDİ ADIMLI ADLİ İNCELEME İŞ AKIŞI (WORKFLOW STEPPER) -->
+    <div class="workflow-stepper">
+        <!-- Adım 0: Ana Teşhis Masası -->
+        <a href="@(inspectionId > 0 ? Url.Action("Index", "Inspection", new { id = inspectionId }) : Url.Action("Index", "Inspection"))"
+           class="workflow-step @(activeStep == "hub" ? "active" : "")"
+           title="Ana Teşhis Masası: Tüm boyutların konsolide edildiği tek sorgu ve teşhis merkezi">
+            <i class="bi bi-shield-shaded step-icon text-info"></i>
+            <span class="step-title">⚡ Teşhis Masası</span>
+            <span class="step-sub">Triage & Özet</span>
+        </a>
+
+        <!-- Adım 1: Karşılaştırma & ROI -->
+        <a href="@Url.Action("Compare", "Inspection", new { id = inspectionId })"
+           class="workflow-step @(activeStep == "compare" ? "active" : "")"
+           title="1. Adım: Hızlı spektral katmanlar, ROI belge bölgeleri ve benzerlik skorları">
+            <i class="bi bi-layout-split step-icon text-cyan"></i>
+            <span class="step-title">1. Karşılaştırma & ROI</span>
+            <span class="step-sub">Katmanlar & Bölgeler</span>
+        </a>
+
+        <!-- Adım 2: Adli Çalışma İstasyonu -->
+        <a href="@Url.Action("ForensicWorkstation", "Inspection", new { id = inspectionId })"
+           class="workflow-step @(activeStep == "workstation" ? "active" : "")"
+           title="2. Adım: Detaylı çizim araçları, ısı haritası, piksel farkı ve serbest poligon analizi">
+            <i class="bi bi-cpu step-icon text-warning"></i>
+            <span class="step-title">2. Adli İstasyon</span>
+            <span class="step-sub">Anotasyon & Isı Haritası</span>
+        </a>
+
+        <!-- Adım 3: Güvenlik Unsurları Kataloğu -->
+        <a href="@Url.Action("SecurityTermAnalysis", "Inspection", new { id = inspectionId })"
+           class="workflow-step @(activeStep == "security-term" ? "active" : "")"
+           title="3. Adım: Giyoş, filigran, mikrobaskı, OVI, UV floresans algoritmik tekil testleri">
+            <i class="bi bi-shield-lock step-icon text-info"></i>
+            <span class="step-title">3. Güvenlik Unsurları</span>
+            <span class="step-sub">Giyoş, Filigran, OVI</span>
+        </a>
+
+        <!-- Adım 4: Canlı PDF & Spektral Analiz -->
+        <a href="@Url.Action("LivePdfViewer", "Inspection")"
+           class="workflow-step @(activeStep == "pdf" ? "active" : "")"
+           title="4. Adım: RAM'de canlı PDF görselleştirici, spektral renk ayrımı ve adli büyüteç">
+            <i class="bi bi-file-earmark-pdf step-icon text-danger"></i>
+            <span class="step-title">4. PDF Adli Analiz</span>
+            <span class="step-sub">Spektral & Renk Ayrımı</span>
+        </a>
+
+        <!-- Adım 5: Metin & MRZ Doğrulama -->
+        <a href="@(inspectionId > 0 ? Url.Action("DocumentTextValidation", "Inspection", new { id = inspectionId }) : Url.Action("DocumentTextValidation", "Inspection"))"
+           class="workflow-step @(activeStep == "text-validation" ? "active" : "")"
+           title="5. Adım: ICAO Doc 9303 pasaport sağlama haneleri ve TCKN algoritması">
+            <i class="bi bi-calculator step-icon text-success"></i>
+            <span class="step-title">5. Metin & MRZ Kontrol</span>
+            <span class="step-sub">Doc 9303 & TCKN</span>
+        </a>
+
+        <!-- Adım 6: Karar & Resmi Adli Rapor -->
+        <a href="@Url.Action("OfficialReport", "Inspection", new { id = inspectionId })"
+           target="_blank"
+           class="workflow-step"
+           title="6. Adım: Resmi adli inceleme raporunu oluştur ve yazdır / PDF olarak indir">
+            <i class="bi bi-printer step-icon text-primary"></i>
+            <span class="step-title">6. Resmi Adli Rapor</span>
+            <span class="step-sub">Yazdır / İndir</span>
+        </a>
+    </div>
+</div>
+
+<script>
+    (function () {
+        var switcher = document.getElementById('unified-case-switcher');
+        if (switcher) {
+            switcher.addEventListener('change', function () {
+                var newId = this.value;
+                if (!newId) return;
+                var step = this.getAttribute('data-active-step') || 'compare';
+                var action = 'Compare';
+                if (step === 'workstation') action = 'ForensicWorkstation';
+                else if (step === 'security-term') action = 'SecurityTermAnalysis';
+                else if (step === 'text-validation') action = 'DocumentTextValidation';
+                else if (step === 'hub') action = 'Index';
+                window.location.href = '/Inspection/' + action + '/' + newId;
+            });
+        }
+    })();
+</script>

@@ -1,13 +1,14 @@
-using System;
+ï»¿using System;
 using System.Web.Mvc;
 using Sahtecilik.Helpers;
+using Sahtecilik.Infrastructure;
 
 namespace Sahtecilik.Controllers
 {
     /// <summary>
-    /// Admin tarafýndan sistem istatistiklerini ve kullanýcý bilgilerini görüntülemek için
+    /// Admin tarafÄ±ndan sistem istatistiklerini ve kullanÄ±cÄ± bilgilerini gÃ¶rÃ¼ntÃ¼lemek iÃ§in
     /// </summary>
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = AppRoles.Admin)]
     public class AdminController : Controller
     {
         // GET: Admin/Dashboard
@@ -31,7 +32,7 @@ namespace Sahtecilik.Controllers
 
             if (!UserRoleHelper.UserExists(sicil))
             {
-                ViewBag.ErrorMessage = $"? Sicil {sicil} sistemde bulunamadý!";
+                ViewBag.ErrorMessage = $"? Sicil {sicil} sistemde bulunamadÄ±!";
                 return View();
             }
 
@@ -52,10 +53,10 @@ namespace Sahtecilik.Controllers
         public ActionResult UserQuickCheck(string sicil)
         {
             if (string.IsNullOrEmpty(sicil))
-                return Json(new { success = false, message = "Sicil numarasý boþ" }, JsonRequestBehavior.AllowGet);
+                return Json(new { success = false, message = "Sicil numarasÄ± boÅŸ" }, JsonRequestBehavior.AllowGet);
 
             if (!UserRoleHelper.UserExists(sicil))
-                return Json(new { success = false, message = $"Sicil {sicil} bulunamadý" }, JsonRequestBehavior.AllowGet);
+                return Json(new { success = false, message = $"Sicil {sicil} bulunamadÄ±" }, JsonRequestBehavior.AllowGet);
 
             var (fullName, role, isActive, lastLogin) = UserRoleHelper.GetUserInfoBySicil(sicil);
 
@@ -82,3 +83,5 @@ namespace Sahtecilik.Controllers
         }
     }
 }
+
+

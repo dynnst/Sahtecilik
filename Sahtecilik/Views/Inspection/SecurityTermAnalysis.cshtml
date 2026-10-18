@@ -1,194 +1,479 @@
-﻿@model Sahtecilik.ViewModels.ComparisonViewModel
+@model Sahtecilik.ViewModels.ComparisonViewModel
 @using Sahtecilik.Services
 @using System.Linq
 @{
     Layout = "~/Views/Shared/_Layout.cshtml";
-    ViewBag.Title = "Tekil Belge Güvenliği Analizi";
+    ViewBag.Title = "Güvenlik Terimi ve Adli Belge Analizi";
+
     Func<string, string> imageUrl = p => string.IsNullOrWhiteSpace(p)
         ? string.Empty
         : Url.Action("Image", "Inspection", new { path = p });
+
     Func<string, string> referenceImageUrl = layer => Model.ReferenceDocument == null
         ? string.Empty
         : Url.Action("Image", "ReferenceDocument", new { id = Model.ReferenceDocument.Id, layer = layer });
+
+    var recentInspections = ViewBag.RecentInspections as List<Sahtecilik.Models.InspectionCase> ?? new List<Sahtecilik.Models.InspectionCase>();
+
+    bool hasRefUv = !string.IsNullOrWhiteSpace(Model.ReferenceUvImageUrl);
+    bool hasSubUv = !string.IsNullOrWhiteSpace(Model.SubmittedUvImageUrl);
+    bool hasUv = hasRefUv || hasSubUv;
+
+    bool hasRefIr = !string.IsNullOrWhiteSpace(Model.ReferenceIrImageUrl);
+    bool hasSubIr = !string.IsNullOrWhiteSpace(Model.SubmittedIrImageUrl);
+    bool hasIr = hasRefIr || hasSubIr;
+
+    bool hasRefWm = !string.IsNullOrWhiteSpace(Model.ReferenceWatermarkImageUrl);
+    bool hasSubWm = !string.IsNullOrWhiteSpace(Model.SubmittedWatermarkImageUrl);
+    bool hasWm = hasRefWm || hasSubWm;
+
+    bool hasRefMicro = !string.IsNullOrWhiteSpace(Model.ReferenceMicroPrintImageUrl);
+    bool hasSubMicro = !string.IsNullOrWhiteSpace(Model.SubmittedMicroPrintImageUrl);
+    bool hasMicro = hasRefMicro || hasSubMicro;
 }
 
 @section styles {
     <style>
+        :root {
+            --term-bg: #0b1120;
+            --term-card-bg: rgba(15, 23, 42, 0.78);
+            --term-border: rgba(255, 255, 255, 0.12);
+            --term-accent-cyan: #06b6d4;
+            --term-accent-amber: #f59e0b;
+            --term-accent-emerald: #10b981;
+            --term-accent-rose: #f43f5e;
+        }
+
         body {
-            background:
-                linear-gradient(135deg, rgba(15, 23, 42, .92), rgba(30, 41, 59, .82)),
-                radial-gradient(circle at top left, rgba(14, 165, 233, .22), transparent 34%),
-                #0f172a;
+            background: linear-gradient(145deg, #070b14 0%, #0b1120 40%, #0f172a 100%);
+            color: #f1f5f9;
         }
 
         .term-page {
-            color: #e5edf8;
+            color: #e2e8f0;
+            padding-bottom: 50px;
+        }
+
+        .forensic-hero {
+            background: linear-gradient(135deg, rgba(30, 41, 59, 0.85) 0%, rgba(15, 23, 42, 0.95) 100%);
+            border: 1px solid var(--term-border);
+            border-radius: 12px;
+            padding: 16px 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(12px);
         }
 
         .glass-panel {
-            background: rgba(255, 255, 255, .10);
-            border: 1px solid rgba(255, 255, 255, .18);
-            box-shadow: 0 18px 50px rgba(0, 0, 0, .24);
+            background: var(--term-card-bg);
+            border: 1px solid var(--term-border);
+            box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35);
             backdrop-filter: blur(14px);
-            border-radius: 8px;
+            border-radius: 12px;
         }
 
-        .glass-panel .text-muted,
-        .term-page .text-muted {
-            color: #b9c5d6 !important;
+        .forensic-select {
+            background-color: #1e293b;
+            color: #f8fafc;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            font-size: 13px;
+        }
+        .forensic-select:focus {
+            background-color: #0f172a;
+            color: #fff;
+            border-color: var(--term-accent-cyan);
+            box-shadow: 0 0 0 0.25rem rgba(6, 182, 212, 0.25);
         }
 
-        .term-toolbar {
-            display: grid;
-            grid-template-columns: minmax(220px, 1fr) minmax(170px, 240px);
-            gap: 8px;
+        /* Spektral Katman Butonları */
+        .layer-tabs .btn {
+            color: #cbd5e1;
+            border-color: rgba(255, 255, 255, 0.2);
+            font-size: 13px;
+            font-weight: 500;
+            padding: 5px 14px;
+            position: relative;
+            background: rgba(15, 23, 42, 0.6);
+            transition: all 0.2s ease;
         }
-
-        .term-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-            gap: 7px;
-            max-height: 300px;
-            overflow-y: auto;
-            padding: 8px;
-            border-radius: 8px;
-            background: rgba(15, 23, 42, .42);
-            border: 1px solid rgba(255, 255, 255, .14);
+        .layer-tabs .btn:hover {
+            background: rgba(56, 189, 248, 0.2);
+            color: #fff;
+            border-color: #38bdf8;
         }
-
-        .term-btn {
-            min-height: 36px;
-            text-align: left;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-            font-size: 12px;
-            border-color: rgba(255, 255, 255, .32);
-            color: #edf6ff;
-            background: rgba(255, 255, 255, .08);
+        .layer-tabs .btn.active {
+            background: #0284c7;
+            border-color: #38bdf8;
+            color: #fff;
+            font-weight: 700;
+            box-shadow: 0 0 14px rgba(56, 189, 248, 0.5);
         }
-
-        .term-btn:hover,
-        .term-btn.active {
-            background: #facc15;
-            color: #111827;
-            border-color: #facc15;
+        .layer-badge-dot {
+            display: inline-block;
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            margin-left: 6px;
         }
+        .layer-badge-dot.available { background-color: #10b981; box-shadow: 0 0 6px #10b981; }
+        .layer-badge-dot.missing { background-color: #64748b; }
 
-        .term-btn.is-hidden {
-            display: none;
-        }
-
+        /* Görüntüleme Sahnesi */
         .image-stage {
             display: grid;
             grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 12px;
+            gap: 14px;
+            position: relative;
         }
 
         .image-box {
-            min-height: 360px;
-            background: rgba(2, 6, 23, .62);
-            border: 1px solid rgba(255, 255, 255, .18);
-            border-radius: 8px;
+            min-height: 440px;
+            background: #020617;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            border-radius: 10px;
             overflow: hidden;
+            position: relative;
+            box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.8);
         }
 
-        .image-box img {
-            width: 100%;
-            height: 460px;
+        .image-box-header {
+            background: rgba(15, 23, 42, 0.9);
+            padding: 8px 14px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 5;
+            position: relative;
+        }
+
+        .image-viewport {
+            height: 440px;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: grab;
+            background-image: 
+                radial-gradient(rgba(255,255,255,0.06) 1px, transparent 1px),
+                radial-gradient(rgba(255,255,255,0.03) 1px, transparent 1px);
+            background-size: 20px 20px;
+            background-position: 0 0, 10px 10px;
+        }
+        .image-viewport.is-dragging { cursor: grabbing; }
+
+        .image-viewport img {
+            max-width: 100%;
+            max-height: 100%;
             object-fit: contain;
-            background: #05070c;
-            cursor: pointer;
+            transform-origin: center center;
+            transition: transform 0.08s ease-out;
+            will-change: transform;
+            user-select: none;
+            -webkit-user-drag: none;
         }
 
-        .layer-tabs .btn {
-            color: #e5edf8;
-            border-color: rgba(255, 255, 255, .3);
+        /* Karşılaştırma Modları: Perde & Blend */
+        .compare-stage-curtain {
+            position: relative;
+            height: 480px;
+            background: #020617;
+            border-radius: 10px;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            display: none;
         }
-
-        .layer-tabs .btn.active {
+        .curtain-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .curtain-layer img {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+            user-select: none;
+            -webkit-user-drag: none;
+        }
+        .curtain-sub-wrap {
+            position: absolute;
+            top: 0;
+            left: 0;
+            height: 100%;
+            overflow: hidden;
+            width: 50%;
+            border-right: 2px solid #38bdf8;
+            box-shadow: 2px 0 10px rgba(56, 189, 248, 0.7);
+            z-index: 10;
+        }
+        .curtain-sub-wrap .curtain-layer {
+            width: 100%;
+            height: 100%;
+        }
+        .curtain-handle {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 38px;
+            height: 38px;
             background: #38bdf8;
-            border-color: #38bdf8;
-            color: #082f49;
-            font-weight: 700;
+            color: #0b1120;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: ew-resize;
+            box-shadow: 0 0 14px rgba(56, 189, 248, 0.9);
+            z-index: 20;
+            font-size: 14px;
         }
 
-        .result-card {
-            background: rgba(248, 250, 252, .94);
-            color: #172033;
-            border-radius: 8px;
+        /* Overlay / Blend Modu */
+        .difference-active #curtain-sub-img {
+            mix-blend-mode: difference;
         }
 
-        .result-card .text-muted {
-            color: #64748b !important;
+        /* Yakınlaştırma Araç Çubuğu */
+        .zoom-floating-bar {
+            position: absolute;
+            bottom: 12px;
+            right: 12px;
+            background: rgba(15, 23, 42, 0.88);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 30px;
+            padding: 4px 10px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            z-index: 20;
+            backdrop-filter: blur(8px);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
         }
 
-        .method-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-            gap: 8px;
-        }
-
-        .method-card {
-            background: rgba(15, 23, 42, .38);
-            border: 1px solid rgba(255, 255, 255, .14);
-            border-radius: 8px;
-            padding: 10px;
-        }
-
-        .method-card ul {
-            margin-bottom: 0;
-            padding-left: 18px;
-        }
-
-        .method-card li {
-            margin-bottom: 4px;
-            font-size: 12px;
-        }
-
-        .relation-pills {
+        /* Terim Butonları Izgarası */
+        .filter-pills {
             display: flex;
             flex-wrap: wrap;
-            gap: 5px;
+            gap: 6px;
+            margin-bottom: 10px;
+        }
+        .filter-pill {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            color: #cbd5e1;
+            font-size: 11.5px;
+            padding: 3px 10px;
+            border-radius: 20px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .filter-pill:hover,
+        .filter-pill.active {
+            background: var(--term-accent-amber);
+            color: #0f172a;
+            border-color: var(--term-accent-amber);
+            font-weight: 600;
         }
 
-        .relation-pills .badge {
-            white-space: normal;
+        .term-grid-container {
+            max-height: 480px;
+            overflow-y: auto;
+            padding: 8px;
+            border-radius: 8px;
+            background: rgba(10, 15, 29, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .term-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+            gap: 8px;
+        }
+        .term-btn {
+            min-height: 42px;
             text-align: left;
-            line-height: 1.35;
+            font-size: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            color: #f1f5f9;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 6px;
+            padding: 6px 10px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            transition: all 0.15s ease;
+            position: relative;
+        }
+        .term-btn:hover {
+            background: rgba(245, 158, 11, 0.18);
+            border-color: #f59e0b;
+            color: #fff;
+            transform: translateY(-1px);
+        }
+        .term-btn.active {
+            background: #f59e0b;
+            color: #0f172a;
+            border-color: #f59e0b;
+            font-weight: 600;
+            box-shadow: 0 0 12px rgba(245, 158, 11, 0.5);
+        }
+        .term-btn .term-layer-tag {
+            font-size: 9.5px;
+            font-weight: 700;
+            padding: 1px 5px;
+            border-radius: 3px;
+            background: rgba(0, 0, 0, 0.35);
+            color: #93c5fd;
+            display: inline-block;
+            margin-top: 3px;
+            align-self: flex-start;
+        }
+        .term-btn.active .term-layer-tag {
+            background: rgba(0, 0, 0, 0.2);
+            color: #1e293b;
         }
 
+        /* Adli Analiz Sonuç Kartı */
+        .result-panel {
+            background: #0f172a;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            border-radius: 12px;
+            padding: 18px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+        }
+
+        .verdict-header {
+            background: rgba(30, 41, 59, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 10px;
+            padding: 14px 18px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+
+        .score-radial {
+            width: 72px;
+            height: 72px;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            font-weight: 800;
+            font-size: 18px;
+        }
+        .score-radial.score-high {
+            background: radial-gradient(circle, #022c22 40%, transparent 70%);
+            border: 3px solid #10b981;
+            color: #34d399;
+            box-shadow: 0 0 18px rgba(16, 185, 129, 0.4);
+        }
+        .score-radial.score-mid {
+            background: radial-gradient(circle, #451a03 40%, transparent 70%);
+            border: 3px solid #f59e0b;
+            color: #fbbf24;
+            box-shadow: 0 0 18px rgba(245, 158, 11, 0.4);
+        }
+        .score-radial.score-low {
+            background: radial-gradient(circle, #4c0519 40%, transparent 70%);
+            border: 3px solid #f43f5e;
+            color: #fb7185;
+            box-shadow: 0 0 18px rgba(244, 63, 94, 0.4);
+        }
+
+        .technique-card {
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            padding: 12px;
+            margin-bottom: 10px;
+            transition: all 0.15s ease;
+        }
+        .technique-card:hover {
+            border-color: rgba(255, 255, 255, 0.22);
+            background: rgba(30, 41, 59, 0.65);
+        }
+
+        .protocol-box {
+            background: rgba(2, 6, 23, 0.55);
+            border-left: 3px solid var(--term-accent-cyan);
+            border-radius: 0 6px 6px 0;
+            padding: 10px 14px;
+            margin-bottom: 10px;
+            font-size: 12.5px;
+        }
+        .risk-box {
+            background: rgba(76, 5, 25, 0.25);
+            border-left: 3px solid var(--term-accent-rose);
+            border-radius: 0 6px 6px 0;
+            padding: 10px 14px;
+            margin-bottom: 12px;
+            font-size: 12.5px;
+        }
+
+        /* Kursiyer Kitabı Metodoloji Akordeonu */
+        .method-accordion .accordion-item {
+            background: rgba(15, 23, 42, 0.65);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            margin-bottom: 6px;
+            border-radius: 8px !important;
+            overflow: hidden;
+        }
+        .method-accordion .accordion-button {
+            background: rgba(30, 41, 59, 0.7);
+            color: #f1f5f9;
+            font-size: 13px;
+            font-weight: 600;
+            padding: 10px 16px;
+        }
+        .method-accordion .accordion-button:not(.collapsed) {
+            background: rgba(2, 132, 199, 0.25);
+            color: #38bdf8;
+            box-shadow: none;
+        }
+        .method-accordion .accordion-button::after {
+            filter: invert(1);
+        }
+        .method-accordion .accordion-body {
+            background: rgba(15, 23, 42, 0.85);
+            color: #cbd5e1;
+            font-size: 12.5px;
+            padding: 12px 18px;
+        }
+
+        /* Modal Büyütme */
         .zoom-modal-stage {
             height: 82vh;
             overflow: hidden;
-            background: #05070c;
+            background: #020617;
             cursor: grab;
             user-select: none;
             touch-action: none;
+            position: relative;
         }
-
-        .zoom-modal-stage.is-dragging {
-            cursor: grabbing;
-        }
-
+        .zoom-modal-stage.is-dragging { cursor: grabbing; }
         .zoom-modal-stage img {
             max-width: 100%;
             max-height: 100%;
             object-fit: contain;
             transform-origin: center center;
-            transition: transform .08s ease-out;
+            transition: transform 0.08s ease-out;
             will-change: transform;
         }
 
         @@media (max-width: 992px) {
-            .image-stage,
-            .term-toolbar {
-                grid-template-columns: 1fr;
-            }
-
-            .image-box img {
-                height: 320px;
-            }
+            .image-stage { grid-template-columns: 1fr; }
+            .image-box { min-height: 340px; }
+            .image-viewport { height: 340px; }
         }
     </style>
 }
@@ -196,139 +481,326 @@
 <div class="term-page container-fluid py-3"
      data-inspection-id="@Model.Inspection.Id"
      data-term-analyze-url="@Url.Action("AnalyzeSecurityTerm", "Inspection")">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-        <div>
-            <h4 class="mb-1"><i class="bi bi-shield-lock text-warning me-2"></i>Tekil Belge Güvenliği Analizi</h4>
-            <div class="small text-muted">
-                İnceleme #@Model.Inspection.Id · @Model.ReferenceDocument.DocumentType - @Model.ReferenceDocument.Country · yalnızca yüklenen görseller üzerinden
-            </div>
-        </div>
-        <div class="d-flex gap-2">
-            <a href="@Url.Action("Compare", "Inspection", new { id = Model.Inspection.Id })" class="btn btn-sm btn-outline-light">
-                <i class="bi bi-layout-split"></i> Compare
-            </a>
-            <a href="@Url.Action("ForensicWorkstation", "Inspection", new { id = Model.Inspection.Id })" class="btn btn-sm btn-warning">
-                <i class="bi bi-cpu"></i> Workstation
-            </a>
-        </div>
-    </div>
 
+    <!-- Birleşik Adli İnceleme İş Akışı Şeridi (Workflow Header) -->
+    @{
+        ViewBag.WorkflowInspectionId = Model.Inspection.Id;
+        ViewBag.WorkflowDocTitle = Model.ReferenceDocument != null ? Model.ReferenceDocument.DocumentType + " — " + Model.ReferenceDocument.Country : "Belge";
+        ViewBag.WorkflowOperator = Model.OperatorName;
+        ViewBag.WorkflowDate = Model.Inspection.InspectedAt;
+        ViewBag.WorkflowDecision = Model.Inspection.Decision;
+        ViewBag.WorkflowActiveStep = "security-term";
+    }
+    @Html.Partial("_InspectionWorkflowHeader")
+
+    <!-- SPEKTRAL KATMAN VE KARŞILAŞTIRMA KONSOLU -->
     <div class="glass-panel p-3 mb-3">
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-            <div class="btn-group btn-group-sm layer-tabs" id="term-layer-tabs">
-                <button type="button" class="btn active" data-channel="vis">VIS</button>
-                <button type="button" class="btn" data-channel="uv">UV</button>
-                <button type="button" class="btn" data-channel="ir">IR</button>
-                <button type="button" class="btn" data-channel="watermark">Filigran</button>
-                <button type="button" class="btn" data-channel="micro">Mikrobaskı</button>
+            <div class="d-flex align-items-center gap-2">
+                <span class="small text-muted fw-bold text-uppercase"><i class="bi bi-layers-half me-1"></i>Spektrum:</span>
+                <div class="btn-group btn-group-sm layer-tabs" id="term-layer-tabs">
+                    <button type="button" class="btn active" data-channel="vis">
+                        VIS <span class="layer-badge-dot available" title="Görünür Işık Yüklü"></span>
+                    </button>
+                    <button type="button" class="btn" data-channel="uv">
+                        UV <span class="layer-badge-dot @(hasUv ? "available" : "missing")" title="@(hasUv ? "UV Floresans Yüklü" : "UV Görseli Yok")"></span>
+                    </button>
+                    <button type="button" class="btn" data-channel="ir">
+                        IR <span class="layer-badge-dot @(hasIr ? "available" : "missing")" title="@(hasIr ? "Kızılötesi Soğurma Yüklü" : "IR Görseli Yok")"></span>
+                    </button>
+                    <button type="button" class="btn" data-channel="watermark">
+                        Filigran <span class="layer-badge-dot @(hasWm ? "available" : "missing")" title="@(hasWm ? "Filigran Katmanı Yüklü" : "Filigran Görseli Yok")"></span>
+                    </button>
+                    <button type="button" class="btn" data-channel="micro">
+                        Mikrobaskı <span class="layer-badge-dot @(hasMicro ? "available" : "missing")" title="@(hasMicro ? "Mikrobaskı Katmanı Yüklü" : "Mikro Görsel Yok")"></span>
+                    </button>
+                </div>
             </div>
-            <small class="text-muted">Görsele tıklayınca büyük hali açılır.</small>
+
+            <!-- Karşılaştırma Modları -->
+            <div class="d-flex align-items-center gap-2">
+                <span class="small text-muted fw-bold text-uppercase"><i class="bi bi-sliders me-1"></i>Mod:</span>
+                <div class="btn-group btn-group-sm" id="view-mode-tabs">
+                    <button type="button" class="btn btn-outline-light active" data-mode="side">Yan Yana</button>
+                    <button type="button" class="btn btn-outline-light" data-mode="curtain">Perde (Slider)</button>
+                    <button type="button" class="btn btn-outline-light" data-mode="overlay">Örtüştür (Blend)</button>
+                    <button type="button" class="btn btn-outline-light" data-mode="diff">Fark (Difference)</button>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-warning ms-1" id="btn-sync-reset" title="Yakınlaştırma ve konumu sıfırla">
+                    <i class="bi bi-arrow-counterclockwise"></i>
+                </button>
+            </div>
         </div>
 
-        <div class="image-stage">
+        <!-- 1. YAN YANA GÖRÜNÜM -->
+        <div class="image-stage" id="stage-side-by-side">
+            <!-- REFERANS KUTUSU -->
             <div class="image-box">
-                <div class="px-3 py-2 d-flex justify-content-between align-items-center">
-                    <strong><i class="bi bi-shield-check text-success me-1"></i>Referans</strong>
-                    <span class="badge bg-success" id="ref-layer-label">VIS</span>
+                <div class="image-box-header">
+                    <div>
+                        <strong class="text-success"><i class="bi bi-shield-check me-1"></i>Referans Belge</strong>
+                        <span class="badge bg-success ms-1" id="ref-layer-label">VIS</span>
+                    </div>
+                    <div class="d-flex align-items-center gap-1">
+                        <span class="badge bg-dark border border-secondary" id="ref-zoom-badge">100%</span>
+                        <button type="button" class="btn btn-xs btn-outline-light py-0 px-1 btn-open-popup" data-target="ref" title="Tam Ekran İncele">
+                            <i class="bi bi-arrows-fullscreen"></i>
+                        </button>
+                    </div>
                 </div>
-                <img id="term-ref-image"
-                     src="@referenceImageUrl("vis")"
-                     data-vis="@referenceImageUrl("vis")"
-                     data-uv="@(!string.IsNullOrWhiteSpace(Model.ReferenceUvImageUrl) ? referenceImageUrl("uv") : string.Empty)"
-                     data-ir="@(!string.IsNullOrWhiteSpace(Model.ReferenceIrImageUrl) ? referenceImageUrl("ir") : string.Empty)"
-                     data-watermark="@(!string.IsNullOrWhiteSpace(Model.ReferenceWatermarkImageUrl) ? referenceImageUrl("watermark") : string.Empty)"
-                     data-micro="@(!string.IsNullOrWhiteSpace(Model.ReferenceMicroPrintImageUrl) ? referenceImageUrl("micro") : string.Empty)"
-                     data-image-popup="Referans Belge"
-                     class="protected-reference-image" />
+                <div class="image-viewport" id="ref-viewport">
+                    <img id="term-ref-image"
+                         src="@referenceImageUrl("vis")"
+                         data-vis="@referenceImageUrl("vis")"
+                         data-uv="@(!string.IsNullOrWhiteSpace(Model.ReferenceUvImageUrl) ? referenceImageUrl("uv") : string.Empty)"
+                         data-ir="@(!string.IsNullOrWhiteSpace(Model.ReferenceIrImageUrl) ? referenceImageUrl("ir") : string.Empty)"
+                         data-watermark="@(!string.IsNullOrWhiteSpace(Model.ReferenceWatermarkImageUrl) ? referenceImageUrl("watermark") : string.Empty)"
+                         data-micro="@(!string.IsNullOrWhiteSpace(Model.ReferenceMicroPrintImageUrl) ? referenceImageUrl("micro") : string.Empty)"
+                         data-image-popup="Referans Belge Orijinal Görseli"
+                         class="protected-reference-image"
+                         alt="Referans Belge" />
+                </div>
             </div>
+
+            <!-- İNCELENEN KUTUSU -->
             <div class="image-box">
-                <div class="px-3 py-2 d-flex justify-content-between align-items-center">
-                    <strong><i class="bi bi-question-circle text-info me-1"></i>İncelenen</strong>
-                    <span class="badge bg-info text-dark" id="sub-layer-label">VIS</span>
+                <div class="image-box-header">
+                    <div>
+                        <strong class="text-info"><i class="bi bi-question-circle me-1"></i>İncelenen Şüpheli Belge</strong>
+                        <span class="badge bg-info text-dark ms-1" id="sub-layer-label">VIS</span>
+                    </div>
+                    <div class="d-flex align-items-center gap-1">
+                        <span class="badge bg-dark border border-secondary" id="sub-zoom-badge">100%</span>
+                        <button type="button" class="btn btn-xs btn-outline-light py-0 px-1 btn-open-popup" data-target="sub" title="Tam Ekran İncele">
+                            <i class="bi bi-arrows-fullscreen"></i>
+                        </button>
+                    </div>
                 </div>
-                <img id="term-sub-image"
-                     src="@imageUrl(Model.SubmittedImageUrl)"
-                     data-vis="@imageUrl(Model.SubmittedImageUrl)"
-                     data-uv="@imageUrl(Model.SubmittedUvImageUrl)"
-                     data-ir="@imageUrl(Model.SubmittedIrImageUrl)"
-                     data-watermark="@imageUrl(Model.SubmittedWatermarkImageUrl)"
-                     data-micro="@imageUrl(Model.SubmittedMicroPrintImageUrl)"
-                     data-image-popup="İncelenen Belge" />
+                <div class="image-viewport" id="sub-viewport">
+                    <img id="term-sub-image"
+                         src="@imageUrl(Model.SubmittedImageUrl)"
+                         data-vis="@imageUrl(Model.SubmittedImageUrl)"
+                         data-uv="@imageUrl(Model.SubmittedUvImageUrl)"
+                         data-ir="@imageUrl(Model.SubmittedIrImageUrl)"
+                         data-watermark="@imageUrl(Model.SubmittedWatermarkImageUrl)"
+                         data-micro="@imageUrl(Model.SubmittedMicroPrintImageUrl)"
+                         data-image-popup="İncelenen Şüpheli Belge Görseli"
+                         alt="İncelenen Belge" />
+                </div>
             </div>
+
+            <!-- Yüzen Yakınlaştırma Araç Çubuğu -->
+            <div class="zoom-floating-bar">
+                <small class="text-muted me-1"><i class="bi bi-search me-1"></i>Büyütme:</small>
+                <button type="button" class="btn btn-xs btn-outline-light py-0 px-2" id="btn-zoom-out" title="Uzaklaştır"><i class="bi bi-dash"></i></button>
+                <span class="small fw-bold text-warning" id="shared-zoom-label">100%</span>
+                <button type="button" class="btn btn-xs btn-outline-light py-0 px-2" id="btn-zoom-in" title="Yakınlaştır"><i class="bi bi-plus"></i></button>
+                <button type="button" class="btn btn-xs btn-outline-warning py-0 px-2" id="btn-zoom-reset" title="Sıfırla">Sıfırla</button>
+            </div>
+        </div>
+
+        <!-- 2. PERDE / BLEND GÖRÜNÜMÜ (Gizli başlar) -->
+        <div class="compare-stage-curtain" id="stage-curtain">
+            <!-- Alttaki Referans -->
+            <div class="curtain-layer">
+                <img id="curtain-ref-img" src="@referenceImageUrl("vis")" alt="Referans Katmanı" />
+            </div>
+            <!-- Üstteki İncelenen (Perde) -->
+            <div class="curtain-sub-wrap" id="curtain-wrap">
+                <div class="curtain-layer">
+                    <img id="curtain-sub-img" src="@imageUrl(Model.SubmittedImageUrl)" alt="İncelenen Katmanı" />
+                </div>
+            </div>
+            <!-- Perde Tutamacı -->
+            <div class="curtain-handle" id="curtain-slider-handle">
+                <i class="bi bi-arrows-expand-vertical" style="transform: rotate(90deg);"></i>
+            </div>
+            <!-- Saydamlık Slider Kontrolü (Overlay / Diff modunda görünür) -->
+            <div class="zoom-floating-bar" id="curtain-controls" style="left: 12px; right: auto; display: none;">
+                <label for="blend-opacity-range" class="small text-muted me-2">Saydamlık:</label>
+                <input type="range" class="form-range" id="blend-opacity-range" min="0" max="100" value="50" style="width: 140px;" />
+                <span class="small fw-bold text-cyan ms-1" id="blend-opacity-label">50%</span>
+            </div>
+        </div>
+
+        <!-- Katman Yok Uyarı Alanı -->
+        <div id="layer-missing-alert" class="alert alert-warning py-2 px-3 mt-2 mb-0 d-none">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i>
+            <span id="layer-missing-text">Bu spektral katman için henüz bir görüntü yüklenmemiş.</span>
         </div>
     </div>
 
+    <!-- KURSİYER KİTABI METODOLOJİ AKORDEONU (Kompakt ve açılır kapanır) -->
     <div class="glass-panel p-3 mb-3">
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-            <h6 class="mb-0"><i class="bi bi-clipboard2-check text-warning me-1"></i>Kursiyer Kitabı Metodik Kontrol</h6>
-            <small class="text-muted">Bir bulgu varsa ilişkili alanları da kontrol edin.</small>
+            <div>
+                <span class="fw-bold text-warning"><i class="bi bi-journal-bookmark me-1"></i>Kursiyer Kitabı Metodik Kontrol Kılavuzu</span>
+                <span class="small text-muted ms-2">(Pasaport ve Belge İnceleme Standartları)</span>
+            </div>
+            <button class="btn btn-xs btn-outline-light" type="button" data-bs-toggle="collapse" data-bs-target="#methodologyCollapse" aria-expanded="false" aria-controls="methodologyCollapse">
+                <i class="bi bi-chevron-down me-1"></i>Metodoloji Rehberini Göster / Gizle
+            </button>
         </div>
-        <div class="method-grid mb-3">
-            @foreach (var group in DocumentInspectionMethodology.Checklists)
-            {
-                <div class="method-card">
-                    <div class="fw-semibold mb-1">@group.Title</div>
-                    <ul>
-                        @foreach (var item in group.Items)
-                        {
-                            <li>@item</li>
-                        }
-                    </ul>
-                </div>
-            }
-        </div>
-        <div class="method-card">
-            <div class="fw-semibold mb-2">Alanlar Arası İlişkiler</div>
-            <div class="relation-pills">
-                @foreach (var rel in DocumentInspectionMethodology.AreaRelations)
+
+        <div class="collapse" id="methodologyCollapse">
+            <div class="accordion method-accordion mt-2" id="methodAccordion">
+                @for (int i = 0; i < DocumentInspectionMethodology.Checklists.Count; i++)
                 {
-                    <span class="badge bg-light text-dark">
-                        @rel.FindingArea → @string.Join(" · ", rel.AlsoCheck)
-                    </span>
+                    var group = DocumentInspectionMethodology.Checklists[i];
+                    <div class="accordion-item">
+                        <h2 class="accordion-header" id="heading-@i">
+                            <button class="accordion-button @(i > 0 ? "collapsed" : "")" type="button" data-bs-toggle="collapse" data-bs-target="#collapse-@i" aria-expanded="@(i == 0 ? "true" : "false")" aria-controls="collapse-@i">
+                                <i class="bi bi-check2-circle text-warning me-2"></i>@group.Title
+                            </button>
+                        </h2>
+                        <div id="collapse-@i" class="accordion-collapse collapse @(i == 0 ? "show" : "")" data-bs-parent="#methodAccordion">
+                            <div class="accordion-body">
+                                <ul class="mb-0 ps-3">
+                                    @foreach (var item in group.Items)
+                                    {
+                                        <li class="mb-1">@item</li>
+                                    }
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
                 }
+
+                <div class="accordion-item">
+                    <h2 class="accordion-header" id="heading-relations">
+                        <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapse-relations" aria-expanded="false" aria-controls="collapse-relations">
+                            <i class="bi bi-diagram-3 text-info me-2"></i>Alanlar Arası Çapraz Kontrol İlişkileri
+                        </button>
+                    </h2>
+                    <div id="collapse-relations" class="accordion-collapse collapse" data-bs-parent="#methodAccordion">
+                        <div class="accordion-body">
+                            <div class="d-flex flex-wrap gap-2">
+                                @foreach (var rel in DocumentInspectionMethodology.AreaRelations)
+                                {
+                                    <div class="p-2 border rounded bg-dark border-secondary small">
+                                        <strong class="text-warning">@rel.FindingArea</strong>
+                                        <div class="text-muted mt-1"><i class="bi bi-arrow-return-right me-1"></i>Ayrıca Kontrol Edin: @string.Join(", ", rel.AlsoCheck)</div>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
 
+    <!-- ANA İNCELEME ÇALIŞMA ALANI: TERİMLER & ADLİ ANALİZ SONUCU -->
     <div class="row g-3">
-        <div class="col-xl-7">
+        <!-- SOL PANEL: GÜVENLİK TERİMLERİ GEZGİNİ -->
+        <div class="col-xl-6 col-lg-6">
             <div class="glass-panel p-3 h-100">
                 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-                    <h6 class="mb-0"><i class="bi bi-list-check text-warning me-1"></i>Güvenlik Terimleri</h6>
-                    <small class="text-muted"><span id="term-count">@DocumentSecurityGlossary.AllTerms.Count</span> terim gösteriliyor</small>
+                    <h6 class="mb-0 text-white fw-bold">
+                        <i class="bi bi-collection text-warning me-2"></i>Güvenlik Unsurları & Terim Kataloğu
+                    </h6>
+                    <small class="text-muted">
+                        Toplam <span id="term-count" class="badge bg-warning text-dark">@DocumentSecurityGlossary.AllTerms.Count</span> terim
+                    </small>
                 </div>
-                <div class="term-toolbar mb-2">
-                    <div class="input-group input-group-sm">
-                        <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
-                        <input type="search" id="term-search" class="form-control" placeholder="Terim ara..." autocomplete="off" />
+
+                <!-- Hızlı Kategori Filtre Hapları -->
+                <div class="filter-pills" id="term-filter-pills">
+                    <span class="filter-pill active" data-filter="all">Tümü</span>
+                    <span class="filter-pill" data-filter="phase1"><i class="bi bi-star-fill text-warning me-1"></i>Öncelikli (Faz-1)</span>
+                    <span class="filter-pill" data-filter="course"><i class="bi bi-mortarboard-fill text-info me-1"></i>Kursiyer Kitabı</span>
+                    <span class="filter-pill" data-filter="paper">Kağıt & Lif</span>
+                    <span class="filter-pill" data-filter="print">Baskı & Giyoş</span>
+                    <span class="filter-pill" data-filter="optics">Optik & OVD</span>
+                    <span class="filter-pill" data-filter="spectral">UV / IR Işık</span>
+                    <span class="filter-pill" data-filter="mrz">MRZ & Veri</span>
+                </div>
+
+                <!-- Arama ve Kategori Seçimi -->
+                <div class="row g-2 mb-2">
+                    <div class="col-sm-7">
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-dark border-secondary text-muted"><i class="bi bi-search"></i></span>
+                            <input type="search" id="term-search" class="form-control form-control-sm bg-dark border-secondary text-light" placeholder="Terim adı, baskı, optik ara..." autocomplete="off" />
+                        </div>
                     </div>
-                    <select id="term-category" class="form-select form-select-sm">
-                        <option value="">Tüm kategoriler</option>
-                        @foreach (var category in DocumentSecurityGlossary.AllTerms.Select(t => t.CategoryTr).Distinct().OrderBy(c => c))
-                        {
-                            <option value="@category">@category</option>
-                        }
-                    </select>
+                    <div class="col-sm-5">
+                        <select id="term-category" class="form-select form-select-sm forensic-select">
+                            <option value="">Tüm Sınıflar</option>
+                            @foreach (var category in DocumentSecurityGlossary.AllTerms.Select(t => t.CategoryTr).Distinct().OrderBy(c => c))
+                            {
+                                <option value="@category">@category</option>
+                            }
+                        </select>
+                    </div>
                 </div>
-                <div class="term-grid" id="term-buttons">
-                    @foreach (var term in DocumentSecurityGlossary.AllTerms)
-                    {
-                        <button type="button"
-                                class="btn btn-sm term-btn"
-                                data-term-id="@term.TechniqueId"
-                                data-category="@term.CategoryTr"
-                                title="@term.TitleTr">
-                            @term.TitleTr
-                        </button>
-                    }
+
+                <!-- Terim Butonları Izgarası -->
+                <div class="term-grid-container">
+                    <div class="term-grid" id="term-buttons">
+                        @foreach (var term in DocumentSecurityGlossary.AllTerms)
+                        {
+                            var reqLayer = term.RequiredLayers != null && term.RequiredLayers.Any() ? term.RequiredLayers[0].ToUpper() : "VIS";
+                            bool isPhase1 = term.Phase == 1;
+                            bool isCourse = term.TechniqueId.StartsWith("COURSE_");
+
+                            <button type="button"
+                                    class="btn term-btn"
+                                    data-term-id="@term.TechniqueId"
+                                    data-category="@term.CategoryTr"
+                                    data-phase="@term.Phase"
+                                    data-is-course="@(isCourse ? "true" : "false")"
+                                    data-primary-layer="@(term.RequiredLayers != null && term.RequiredLayers.Any() ? term.RequiredLayers[0].ToLowerInvariant() : "vis")"
+                                    title="@term.TitleTr">
+                                <div class="d-flex justify-content-between align-items-center w-100">
+                                    <span class="text-truncate fw-semibold">
+                                        @if (isPhase1)
+                                        {
+                                            <i class="bi bi-star-fill text-warning me-1" title="Faz-1 Öncelikli Güvenlik Unsuru"></i>
+                                        }
+                                        else if (isCourse)
+                                        {
+                                            <i class="bi bi-mortarboard text-info me-1" title="Kursiyer Eğitimi Analizi"></i>
+                                        }
+                                        @term.TitleTr
+                                    </span>
+                                </div>
+                                <div class="d-flex align-items-center justify-content-between w-100 mt-1">
+                                    <span class="term-layer-tag">@reqLayer</span>
+                                    <small class="text-muted" style="font-size:10px;">@term.CategoryTr</small>
+                                </div>
+                            </button>
+                        }
+                    </div>
                 </div>
             </div>
         </div>
-        <div class="col-xl-5">
+
+        <!-- SAĞ PANEL: KAPSAMLI ADLİ ANALİZ SONUÇLARI -->
+        <div class="col-xl-6 col-lg-6">
             <div class="glass-panel p-3 h-100">
-                <h6 class="mb-2"><i class="bi bi-activity text-info me-1"></i>Analiz Sonucu</h6>
-                <div id="term-result" class="result-card p-3 small">
-                    <span class="text-muted"><i class="bi bi-cursor"></i> Analiz için bir güvenlik terimi seçin.</span>
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h6 class="mb-0 text-white fw-bold">
+                        <i class="bi bi-cpu-fill text-info me-2"></i>Adli Karşılaştırma & Analiz Raporu
+                    </h6>
+                    <div id="verdict-actions" class="d-none">
+                        <button type="button" class="btn btn-xs btn-outline-light me-1" id="btn-print-report" title="Raporu Yazdır">
+                            <i class="bi bi-printer"></i>
+                        </button>
+                        <button type="button" class="btn btn-xs btn-outline-warning" id="btn-copy-to-notes" title="Bulguyu İnceleme Notuna Ekle">
+                            <i class="bi bi-clipboard-plus me-1"></i>Notlara Aktar
+                        </button>
+                    </div>
+                </div>
+
+                <div id="term-result" class="result-panel">
+                    <div class="text-center py-5">
+                        <i class="bi bi-cursor-fill text-warning fs-1 d-block mb-3 animate-pulse"></i>
+                        <h6 class="text-light fw-bold">Güvenlik Terimi Seçiniz</h6>
+                        <p class="text-muted small mb-0 max-w-sm mx-auto">
+                            Sol taraftaki katalogdan incelemek istediğiniz güvenlik unsuruna (Giyoş, Filigran, Hologram, OVI, Mikrobaskı vb.) tıklayarak görüntü tabanlı algoritmayı başlatabilirsiniz.
+                        </p>
+                    </div>
                 </div>
             </div>
         </div>
@@ -337,15 +809,18 @@
     @Html.AntiForgeryToken()
 </div>
 
+<!-- BÜYÜK GÖRSEL / TAM EKRAN MODAL -->
 <div class="modal fade" id="termImageModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered">
-        <div class="modal-content bg-dark text-white">
+        <div class="modal-content bg-dark text-white border-secondary">
             <div class="modal-header border-secondary py-2">
-                <h6 class="modal-title" id="termImageModalTitle">Görsel</h6>
+                <h6 class="modal-title" id="termImageModalTitle">
+                    <i class="bi bi-zoom-in text-warning me-2"></i>Yüksek Çözünürlüklü Görüntü
+                </h6>
                 <div class="ms-auto me-3 d-flex align-items-center gap-2">
-                    <button type="button" class="btn btn-sm btn-outline-light" id="termImageZoomOut" title="Uzaklaştır"><i class="bi bi-zoom-out"></i></button>
+                    <button type="button" class="btn btn-sm btn-outline-light" id="termImageZoomOut" title="Uzaklaştır"><i class="bi bi-dash"></i></button>
                     <span class="badge bg-secondary" id="termImageZoomLabel">100%</span>
-                    <button type="button" class="btn btn-sm btn-outline-light" id="termImageZoomIn" title="Yakınlaştır"><i class="bi bi-zoom-in"></i></button>
+                    <button type="button" class="btn btn-sm btn-outline-light" id="termImageZoomIn" title="Yakınlaştır"><i class="bi bi-plus"></i></button>
                     <button type="button" class="btn btn-sm btn-outline-warning" id="termImageZoomReset" title="Sıfırla">Sıfırla</button>
                 </div>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
@@ -372,76 +847,378 @@
             var count = document.getElementById('term-count');
             var refImg = document.getElementById('term-ref-image');
             var subImg = document.getElementById('term-sub-image');
+            var curtainRefImg = document.getElementById('curtain-ref-img');
+            var curtainSubImg = document.getElementById('curtain-sub-img');
+            var layerMissingAlert = document.getElementById('layer-missing-alert');
+            var layerMissingText = document.getElementById('layer-missing-text');
+            var verdictActions = document.getElementById('verdict-actions');
+
+            var currentActiveChannel = 'vis';
+            var currentActiveMode = 'side';
+            var lastAnalysisData = null;
 
             function esc(s) {
                 return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
             }
 
-            function bar(score, badge) {
-                var pct = Math.max(0, Math.min(100, Number(score) || 0));
-                return '<div class="progress my-2" style="height:7px"><div class="progress-bar bg-' + esc(badge || 'secondary') + '" style="width:' + pct + '%"></div></div>';
+            // Case Switcher
+            var caseSwitcher = document.getElementById('case-switcher');
+            if (caseSwitcher) {
+                caseSwitcher.addEventListener('change', function () {
+                    var newId = this.value;
+                    if (newId) {
+                        window.location.href = '@Url.Action("SecurityTermAnalysis", "Inspection")/' + newId;
+                    }
+                });
             }
+
+            // Spektral Katman Değişimi
+            function switchLayer(ch, isUserManual) {
+                currentActiveChannel = ch;
+                document.querySelectorAll('#term-layer-tabs button').forEach(function (b) {
+                    b.classList.toggle('active', b.getAttribute('data-channel') === ch);
+                });
+
+                var refSrc = refImg.getAttribute('data-' + ch) || '';
+                var subSrc = subImg.getAttribute('data-' + ch) || '';
+
+                var hasImages = refSrc !== '' || subSrc !== '';
+
+                if (hasImages) {
+                    refImg.src = refSrc;
+                    subImg.src = subSrc;
+                    if (curtainRefImg) curtainRefImg.src = refSrc;
+                    if (curtainSubImg) curtainSubImg.src = subSrc;
+                    layerMissingAlert.classList.add('d-none');
+                } else {
+                    refImg.src = '';
+                    subImg.src = '';
+                    if (curtainRefImg) curtainRefImg.src = '';
+                    if (curtainSubImg) curtainSubImg.src = '';
+                    layerMissingText.textContent = ch.toUpperCase() + ' spektral katmanı bu inceleme için yüklenmemiştir.';
+                    layerMissingAlert.classList.remove('d-none');
+                }
+
+                document.getElementById('ref-layer-label').textContent = ch.toUpperCase();
+                document.getElementById('sub-layer-label').textContent = ch.toUpperCase();
+            }
+
+            document.querySelectorAll('#term-layer-tabs button').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    switchLayer(this.getAttribute('data-channel'), true);
+                });
+            });
+
+            // Karşılaştırma Modu Değişimi (Yan Yana, Perde, Blend, Diff)
+            var stageSide = document.getElementById('stage-side-by-side');
+            var stageCurtain = document.getElementById('stage-curtain');
+            var curtainControls = document.getElementById('curtain-controls');
+            var blendSlider = document.getElementById('blend-opacity-range');
+            var blendLabel = document.getElementById('blend-opacity-label');
+
+            document.querySelectorAll('#view-mode-tabs button').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    document.querySelectorAll('#view-mode-tabs button').forEach(function (b) { b.classList.remove('active'); });
+                    this.classList.add('active');
+                    currentActiveMode = this.getAttribute('data-mode');
+
+                    if (currentActiveMode === 'side') {
+                        stageSide.style.display = 'grid';
+                        stageCurtain.style.display = 'none';
+                        curtainControls.style.display = 'none';
+                        stageCurtain.classList.remove('difference-active');
+                    } else if (currentActiveMode === 'curtain') {
+                        stageSide.style.display = 'none';
+                        stageCurtain.style.display = 'block';
+                        curtainControls.style.display = 'none';
+                        stageCurtain.classList.remove('difference-active');
+                        document.getElementById('curtain-wrap').style.width = '50%';
+                        document.getElementById('curtain-wrap').style.opacity = '1';
+                        document.getElementById('curtain-slider-handle').style.display = 'flex';
+                        document.getElementById('curtain-slider-handle').style.left = '50%';
+                    } else if (currentActiveMode === 'overlay') {
+                        stageSide.style.display = 'none';
+                        stageCurtain.style.display = 'block';
+                        curtainControls.style.display = 'flex';
+                        stageCurtain.classList.remove('difference-active');
+                        document.getElementById('curtain-wrap').style.width = '100%';
+                        document.getElementById('curtain-wrap').style.opacity = (blendSlider.value / 100);
+                        document.getElementById('curtain-slider-handle').style.display = 'none';
+                    } else if (currentActiveMode === 'diff') {
+                        stageSide.style.display = 'none';
+                        stageCurtain.style.display = 'block';
+                        curtainControls.style.display = 'none';
+                        stageCurtain.classList.add('difference-active');
+                        document.getElementById('curtain-wrap').style.width = '100%';
+                        document.getElementById('curtain-wrap').style.opacity = '1';
+                        document.getElementById('curtain-slider-handle').style.display = 'none';
+                    }
+                });
+            });
+
+            if (blendSlider) {
+                blendSlider.addEventListener('input', function () {
+                    var val = this.value;
+                    blendLabel.textContent = val + '%';
+                    if (currentActiveMode === 'overlay') {
+                        document.getElementById('curtain-wrap').style.opacity = (val / 100);
+                    }
+                });
+            }
+
+            // Perde Slider Etkileşimi
+            var isCurtainDragging = false;
+            var curtainHandle = document.getElementById('curtain-slider-handle');
+            var curtainWrap = document.getElementById('curtain-wrap');
+
+            if (curtainHandle && stageCurtain) {
+                function updateCurtain(clientX) {
+                    var rect = stageCurtain.getBoundingClientRect();
+                    var x = clientX - rect.left;
+                    var pct = Math.max(0, Math.min(100, (x / rect.width) * 100));
+                    curtainWrap.style.width = pct + '%';
+                    curtainHandle.style.left = pct + '%';
+                }
+
+                curtainHandle.addEventListener('pointerdown', function (e) {
+                    if (currentActiveMode !== 'curtain') return;
+                    isCurtainDragging = true;
+                    curtainHandle.setPointerCapture(e.pointerId);
+                });
+
+                stageCurtain.addEventListener('pointermove', function (e) {
+                    if (!isCurtainDragging || currentActiveMode !== 'curtain') return;
+                    updateCurtain(e.clientX);
+                });
+
+                stageCurtain.addEventListener('pointerup', function (e) {
+                    isCurtainDragging = false;
+                    try { curtainHandle.releasePointerCapture(e.pointerId); } catch (_) { }
+                });
+            }
+
+            // Senkronize Büyüteç ve Kaydırma
+            var syncZoom = { scale: 1, x: 0, y: 0, isDragging: false, sx: 0, sy: 0, ox: 0, oy: 0 };
+            var refViewport = document.getElementById('ref-viewport');
+            var subViewport = document.getElementById('sub-viewport');
+            var sharedZoomLabel = document.getElementById('shared-zoom-label');
+            var refZoomBadge = document.getElementById('ref-zoom-badge');
+            var subZoomBadge = document.getElementById('sub-zoom-badge');
+
+            function applySyncZoom() {
+                var transformStr = 'translate(' + syncZoom.x + 'px,' + syncZoom.y + 'px) scale(' + syncZoom.scale + ')';
+                if (refImg) refImg.style.transform = transformStr;
+                if (subImg) subImg.style.transform = transformStr;
+                var pctText = Math.round(syncZoom.scale * 100) + '%';
+                if (sharedZoomLabel) sharedZoomLabel.textContent = pctText;
+                if (refZoomBadge) refZoomBadge.textContent = pctText;
+                if (subZoomBadge) subZoomBadge.textContent = pctText;
+            }
+
+            function resetSyncZoom() {
+                syncZoom.scale = 1;
+                syncZoom.x = 0;
+                syncZoom.y = 0;
+                applySyncZoom();
+            }
+
+            function changeSyncZoom(delta) {
+                var next = Math.max(1, Math.min(8, syncZoom.scale + delta));
+                if (next === 1) {
+                    syncZoom.x = 0;
+                    syncZoom.y = 0;
+                }
+                syncZoom.scale = next;
+                applySyncZoom();
+            }
+
+            document.getElementById('btn-zoom-in').addEventListener('click', function () { changeSyncZoom(0.25); });
+            document.getElementById('btn-zoom-out').addEventListener('click', function () { changeSyncZoom(-0.25); });
+            document.getElementById('btn-zoom-reset').addEventListener('click', resetSyncZoom);
+            document.getElementById('btn-sync-reset').addEventListener('click', resetSyncZoom);
+
+            function setupViewportPan(vp) {
+                if (!vp) return;
+                vp.addEventListener('wheel', function (e) {
+                    e.preventDefault();
+                    changeSyncZoom(e.deltaY < 0 ? 0.25 : -0.25);
+                }, { passive: false });
+
+                vp.addEventListener('pointerdown', function (e) {
+                    if (syncZoom.scale <= 1) return;
+                    syncZoom.isDragging = true;
+                    syncZoom.sx = e.clientX;
+                    syncZoom.sy = e.clientY;
+                    syncZoom.ox = syncZoom.x;
+                    syncZoom.oy = syncZoom.y;
+                    vp.classList.add('is-dragging');
+                    vp.setPointerCapture(e.pointerId);
+                });
+
+                vp.addEventListener('pointermove', function (e) {
+                    if (!syncZoom.isDragging) return;
+                    syncZoom.x = syncZoom.ox + (e.clientX - syncZoom.sx);
+                    syncZoom.y = syncZoom.oy + (e.clientY - syncZoom.sy);
+                    applySyncZoom();
+                });
+
+                vp.addEventListener('pointerup', function (e) {
+                    syncZoom.isDragging = false;
+                    vp.classList.remove('is-dragging');
+                    try { vp.releasePointerCapture(e.pointerId); } catch (_) { }
+                });
+
+                vp.addEventListener('dblclick', function () {
+                    if (syncZoom.scale === 1) changeSyncZoom(1);
+                    else resetSyncZoom();
+                });
+            }
+
+            setupViewportPan(refViewport);
+            setupViewportPan(subViewport);
+
+            // Terim Filtreleme (Arama, Kategori, Haplar)
+            var currentFilterPill = 'all';
 
             function filterTerms() {
                 var q = (search && search.value || '').toLocaleLowerCase('tr-TR').trim();
                 var cat = category && category.value || '';
                 var visible = 0;
+
                 document.querySelectorAll('.term-btn').forEach(function (btn) {
-                    var ok = (!q || (btn.textContent || '').toLocaleLowerCase('tr-TR').indexOf(q) >= 0)
-                        && (!cat || btn.getAttribute('data-category') === cat);
-                    btn.classList.toggle('is-hidden', !ok);
+                    var text = (btn.textContent || '').toLocaleLowerCase('tr-TR');
+                    var btnCat = btn.getAttribute('data-category') || '';
+                    var isPhase1 = btn.getAttribute('data-phase') === '1';
+                    var isCourse = btn.getAttribute('data-is-course') === 'true';
+
+                    var matchesQuery = !q || text.indexOf(q) >= 0;
+                    var matchesCat = !cat || btnCat === cat;
+
+                    var matchesPill = true;
+                    if (currentFilterPill === 'phase1') matchesPill = isPhase1;
+                    else if (currentFilterPill === 'course') matchesPill = isCourse;
+                    else if (currentFilterPill === 'paper') matchesPill = btnCat.indexOf('Kağıt') >= 0;
+                    else if (currentFilterPill === 'print') matchesPill = btnCat.indexOf('Baskı') >= 0 || btnCat.indexOf('Desen') >= 0;
+                    else if (currentFilterPill === 'optics') matchesPill = btnCat.indexOf('Optik') >= 0;
+                    else if (currentFilterPill === 'spectral') matchesPill = btnCat.indexOf('mürekkep') >= 0 || btnCat.indexOf('Işık') >= 0;
+                    else if (currentFilterPill === 'mrz') matchesPill = btnCat.indexOf('MRZ') >= 0 || btnCat.indexOf('Kişiselleştirme') >= 0 || btnCat.indexOf('Biyometri') >= 0;
+
+                    var ok = matchesQuery && matchesCat && matchesPill;
+                    btn.classList.toggle('d-none', !ok);
                     if (ok) visible++;
                 });
+
                 if (count) count.textContent = visible;
-            }
-
-            function render(d) {
-                if (!d.available) {
-                    result.innerHTML = '<div class="alert alert-secondary mb-0">'
-                        + '<div class="fw-semibold">' + esc(d.term && d.term.title) + '</div>'
-                        + '<div>' + esc(d.message) + '</div>'
-                        + '</div>';
-                    return;
-                }
-
-                var tech = (d.techniques || []).map(function (t) {
-                    return '<div class="border rounded p-2 mb-2 bg-white">'
-                        + '<div class="d-flex justify-content-between gap-2">'
-                        + '<div><div class="fw-semibold">' + esc(t.title) + '</div><div class="text-muted" style="font-size:11px">' + esc(t.description) + '</div></div>'
-                        + '<span class="badge bg-' + esc(t.badge) + (t.badge === 'warning' ? ' text-dark' : '') + '">' + (Number(t.score) || 0).toFixed(1) + '%</span>'
-                        + '</div>'
-                        + bar(t.score, t.badge)
-                        + '<ul class="mb-0 ps-3">' + (t.findings || []).map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul>'
-                        + '</div>';
-                }).join('');
-
-                result.innerHTML = '<div class="d-flex justify-content-between gap-2 align-items-start">'
-                    + '<div><div class="fw-bold">' + esc(d.term.title) + '</div><div class="text-muted">' + esc(d.term.category) + ' · ' + esc(d.layer).toUpperCase() + '</div></div>'
-                    + '<span class="badge bg-' + esc(d.badge) + (d.badge === 'warning' ? ' text-dark' : '') + ' fs-6">' + (Number(d.score) || 0).toFixed(1) + '%</span>'
-                    + '</div>'
-                    + bar(d.score, d.badge)
-                    + '<p class="mb-2">' + esc(d.term.description) + '</p>'
-                    + '<div class="border rounded bg-white p-2 mb-2"><strong>Beklenen:</strong><br />' + esc(d.term.expected) + '</div>'
-                    + '<div class="border rounded bg-white p-2 mb-2"><strong>Risk belirtisi:</strong><br />' + esc(d.term.risk) + '</div>'
-                    + '<div class="mb-2"><span class="badge bg-secondary">Gerekli görüntü</span> ' + esc(d.term.requiredDevice) + '</div>'
-                    + tech;
             }
 
             if (search) search.addEventListener('input', filterTerms);
             if (category) category.addEventListener('change', filterTerms);
-            filterTerms();
 
+            document.querySelectorAll('#term-filter-pills .filter-pill').forEach(function (pill) {
+                pill.addEventListener('click', function () {
+                    document.querySelectorAll('#term-filter-pills .filter-pill').forEach(function (p) { p.classList.remove('active'); });
+                    this.classList.add('active');
+                    currentFilterPill = this.getAttribute('data-filter');
+                    filterTerms();
+                });
+            });
+
+            // Analiz Sonucu Render
+            function renderResult(d) {
+                lastAnalysisData = d;
+                verdictActions.classList.remove('d-none');
+
+                if (!d.available) {
+                    result.innerHTML = '<div class="alert alert-secondary mb-0 p-3">'
+                        + '<div class="d-flex align-items-center gap-2 mb-2">'
+                        + '<i class="bi bi-info-circle-fill fs-4 text-warning"></i>'
+                        + '<div><strong class="fs-6">' + esc(d.term && d.term.title) + '</strong><br /><span class="badge bg-secondary">' + esc(d.statusLabel || 'Katman Gerekli') + '</span></div>'
+                        + '</div>'
+                        + '<p class="mb-2">' + esc(d.message) + '</p>'
+                        + '<div class="small text-muted border-top border-secondary pt-2 mt-2">Gerekli Ekipman / Çekim: <strong>' + esc(d.term && d.term.requiredDevice) + '</strong></div>'
+                        + '</div>';
+                    return;
+                }
+
+                var score = Number(d.score) || 0;
+                var scoreClass = score >= 80 ? 'score-high' : (score >= 55 ? 'score-mid' : 'score-low');
+                var badgeBg = d.badge === 'success' ? 'bg-success' : (d.badge === 'warning' ? 'bg-warning text-dark' : 'bg-danger');
+
+                var fallbackNotice = '';
+                if (d.isFallback && d.fallbackNote) {
+                    fallbackNotice = '<div class="alert alert-info py-1 px-2 mb-2 small"><i class="bi bi-info-circle me-1"></i>' + esc(d.fallbackNote) + '</div>';
+                }
+
+                var techHtml = (d.techniques || []).map(function (t) {
+                    var tScore = Number(t.score) || 0;
+                    var tBadge = t.badge === 'success' ? 'bg-success' : (t.badge === 'warning' ? 'bg-warning text-dark' : 'bg-danger');
+                    var findings = (t.findings || []).map(function (f) {
+                        return '<li class="mb-1"><i class="bi bi-arrow-right-short text-warning me-1"></i>' + esc(f) + '</li>';
+                    }).join('');
+
+                    return '<div class="technique-card">'
+                        + '<div class="d-flex justify-content-between align-items-start gap-2 mb-1">'
+                        + '<div><span class="fw-bold text-light">' + esc(t.title) + '</span><div class="text-muted" style="font-size:11px;">' + esc(t.description) + '</div></div>'
+                        + '<span class="badge ' + tBadge + ' fs-6">' + tScore.toFixed(1) + '%</span>'
+                        + '</div>'
+                        + '<div class="progress my-2" style="height:6px; background: rgba(255,255,255,0.08);">'
+                        + '<div class="progress-bar ' + tBadge + '" style="width:' + Math.min(100, tScore) + '%"></div>'
+                        + '</div>'
+                        + '<ul class="mb-0 ps-2 list-unstyled small text-light">' + findings + '</ul>'
+                        + '</div>';
+                }).join('');
+
+                result.innerHTML = '<div class="verdict-header">'
+                    + '<div>'
+                    + '<div class="d-flex align-items-center gap-2 mb-1">'
+                    + '<span class="badge ' + badgeBg + ' px-2 py-1">' + esc(d.statusLabel || 'Analiz Tamamlandı') + '</span>'
+                    + '<span class="badge bg-dark border border-secondary text-info text-uppercase">' + esc(d.layer) + ' Spektrumu</span>'
+                    + '</div>'
+                    + '<h5 class="fw-bold text-white mb-0">' + esc(d.term.title) + '</h5>'
+                    + '<small class="text-muted">' + esc(d.term.category) + ' Sınıfı Unsur</small>'
+                    + '</div>'
+                    + '<div class="score-radial ' + scoreClass + '">' + score.toFixed(1) + '<span style="font-size:10px;">%</span></div>'
+                    + '</div>'
+                    + fallbackNotice
+                    + '<div class="protocol-box">'
+                    + '<strong class="text-cyan"><i class="bi bi-eye me-1"></i>Beklenen Orijinal Standart:</strong>'
+                    + '<div class="text-light mt-1">' + esc(d.term.expected) + '</div>'
+                    + '</div>'
+                    + '<div class="risk-box">'
+                    + '<strong class="text-danger"><i class="bi bi-exclamation-triangle-fill me-1"></i>Tahrifat & Sahtecilik Belirtileri:</strong>'
+                    + '<div class="text-light mt-1">' + esc(d.term.risk) + '</div>'
+                    + '</div>'
+                    + '<div class="mb-3 d-flex align-items-center gap-2">'
+                    + '<span class="badge bg-secondary"><i class="bi bi-camera me-1"></i>Gerekli İnceleme Işığı:</span>'
+                    + '<span class="small text-light">' + esc(d.term.requiredDevice) + '</span>'
+                    + '</div>'
+                    + '<h6 class="text-white fw-bold mt-3 mb-2"><i class="bi bi-diagram-2 me-1"></i>Algoritmik Adli Teknik Analizleri:</h6>'
+                    + techHtml;
+            }
+
+            // Terim Seçimi & AJAX Analiz
             document.getElementById('term-buttons').addEventListener('click', function (e) {
                 var btn = e.target.closest('.term-btn');
                 if (!btn) return;
+
                 document.querySelectorAll('.term-btn').forEach(function (b) { b.classList.remove('active'); });
                 btn.classList.add('active');
-                result.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Seçilen terim analiz ediliyor...';
+
+                var primaryLayer = btn.getAttribute('data-primary-layer') || 'vis';
+                // Otomatik olarak o katmana geç (varsa)
+                switchLayer(primaryLayer, false);
+
+                result.innerHTML = '<div class="text-center py-5">'
+                    + '<div class="spinner-border text-warning mb-3" style="width: 2.5rem; height: 2.5rem;" role="status"></div>'
+                    + '<h6 class="text-light fw-bold">Adli Analiz Yürütülüyor...</h6>'
+                    + '<p class="text-muted small">Algoritmalar referans ve şüpheli görüntü katmanlarını karşılaştırıyor.</p>'
+                    + '</div>';
 
                 var form = new FormData();
                 form.append('__RequestVerificationToken', token ? token.value : '');
                 form.append('inspectionId', root.getAttribute('data-inspection-id'));
                 form.append('termId', btn.getAttribute('data-term-id'));
+                form.append('preferredLayer', currentActiveChannel);
 
                 fetch(root.getAttribute('data-term-analyze-url'), {
                     method: 'POST',
@@ -451,108 +1228,133 @@
                 .then(function (r) { return r.json(); })
                 .then(function (d) {
                     if (!d.success) {
-                        result.innerHTML = '<div class="alert alert-danger mb-0">' + esc(d.error || 'Analiz çalıştırılamadı.') + '</div>';
+                        result.innerHTML = '<div class="alert alert-danger mb-0 p-3">'
+                            + '<i class="bi bi-exclamation-octagon-fill fs-5 me-2"></i>'
+                            + esc(d.error || 'Analiz çalıştırılamadı.')
+                            + '</div>';
                         return;
                     }
-                    render(d);
+                    renderResult(d);
                 })
                 .catch(function (err) {
-                    result.innerHTML = '<div class="alert alert-danger mb-0">' + esc(err.message) + '</div>';
+                    result.innerHTML = '<div class="alert alert-danger mb-0 p-3">'
+                        + '<i class="bi bi-wifi-off fs-5 me-2"></i>Bağlantı hatası: ' + esc(err.message)
+                        + '</div>';
                 });
             });
 
-            document.querySelectorAll('#term-layer-tabs button').forEach(function (btn) {
-                btn.addEventListener('click', function () {
-                    document.querySelectorAll('#term-layer-tabs button').forEach(function (b) { b.classList.remove('active'); });
-                    btn.classList.add('active');
-                    var ch = btn.getAttribute('data-channel');
-                    refImg.src = refImg.getAttribute('data-' + ch) || '';
-                    subImg.src = subImg.getAttribute('data-' + ch) || '';
-                    document.getElementById('ref-layer-label').textContent = ch.toUpperCase();
-                    document.getElementById('sub-layer-label').textContent = ch.toUpperCase();
+            // Notlara Kopyala Butonu
+            var btnCopyToNotes = document.getElementById('btn-copy-to-notes');
+            if (btnCopyToNotes) {
+                btnCopyToNotes.addEventListener('click', function () {
+                    if (!lastAnalysisData) return;
+                    var d = lastAnalysisData;
+                    var text = '[' + d.term.title + '] Skoru: %' + Number(d.score).toFixed(1) + ' (' + d.statusLabel + '). ' + d.message;
+                    navigator.clipboard.writeText(text).then(function () {
+                        var originalHtml = btnCopyToNotes.innerHTML;
+                        btnCopyToNotes.innerHTML = '<i class="bi bi-check-lg text-success me-1"></i>Kopyalandı!';
+                        setTimeout(function () { btnCopyToNotes.innerHTML = originalHtml; }, 2000);
+                    });
                 });
-            });
-
-            var zoomState = { scale: 1, x: 0, y: 0, dragging: false, sx: 0, sy: 0, ox: 0, oy: 0 };
-            var zoomImg = document.getElementById('termImageModalImg');
-            var zoomStage = document.getElementById('termImageModalStage');
-            var zoomLabel = document.getElementById('termImageZoomLabel');
-
-            function applyImageZoom() {
-                if (!zoomImg) return;
-                zoomImg.style.transform = 'translate(' + zoomState.x + 'px,' + zoomState.y + 'px) scale(' + zoomState.scale + ')';
-                if (zoomLabel) zoomLabel.textContent = Math.round(zoomState.scale * 100) + '%';
             }
 
-            function resetImageZoom() {
-                zoomState.scale = 1;
-                zoomState.x = 0;
-                zoomState.y = 0;
-                applyImageZoom();
+            // Rapor Yazdır Butonu
+            var btnPrint = document.getElementById('btn-print-report');
+            if (btnPrint) {
+                btnPrint.addEventListener('click', function () {
+                    window.print();
+                });
             }
 
-            function changeImageZoom(delta) {
-                var next = Math.max(1, Math.min(8, zoomState.scale + delta));
+            // Modal Yakınlaştırma İşlemleri
+            var modalZoomState = { scale: 1, x: 0, y: 0, dragging: false, sx: 0, sy: 0, ox: 0, oy: 0 };
+            var modalImg = document.getElementById('termImageModalImg');
+            var modalStage = document.getElementById('termImageModalStage');
+            var modalLabel = document.getElementById('termImageZoomLabel');
+
+            function applyModalZoom() {
+                if (!modalImg) return;
+                modalImg.style.transform = 'translate(' + modalZoomState.x + 'px,' + modalZoomState.y + 'px) scale(' + modalZoomState.scale + ')';
+                if (modalLabel) modalLabel.textContent = Math.round(modalZoomState.scale * 100) + '%';
+            }
+
+            function resetModalZoom() {
+                modalZoomState.scale = 1;
+                modalZoomState.x = 0;
+                modalZoomState.y = 0;
+                applyModalZoom();
+            }
+
+            function changeModalZoom(delta) {
+                var next = Math.max(1, Math.min(8, modalZoomState.scale + delta));
                 if (next === 1) {
-                    zoomState.x = 0;
-                    zoomState.y = 0;
+                    modalZoomState.x = 0;
+                    modalZoomState.y = 0;
                 }
-                zoomState.scale = next;
-                applyImageZoom();
+                modalZoomState.scale = next;
+                applyModalZoom();
             }
 
-            var zoomInBtn = document.getElementById('termImageZoomIn');
-            var zoomOutBtn = document.getElementById('termImageZoomOut');
-            var zoomResetBtn = document.getElementById('termImageZoomReset');
-            if (zoomInBtn) zoomInBtn.addEventListener('click', function () { changeImageZoom(0.25); });
-            if (zoomOutBtn) zoomOutBtn.addEventListener('click', function () { changeImageZoom(-0.25); });
-            if (zoomResetBtn) zoomResetBtn.addEventListener('click', resetImageZoom);
+            var mIn = document.getElementById('termImageZoomIn');
+            var mOut = document.getElementById('termImageZoomOut');
+            var mReset = document.getElementById('termImageZoomReset');
+            if (mIn) mIn.addEventListener('click', function () { changeModalZoom(0.25); });
+            if (mOut) mOut.addEventListener('click', function () { changeModalZoom(-0.25); });
+            if (mReset) mReset.addEventListener('click', resetModalZoom);
 
-            if (zoomStage) {
-                zoomStage.addEventListener('wheel', function (e) {
+            if (modalStage) {
+                modalStage.addEventListener('wheel', function (e) {
                     e.preventDefault();
-                    changeImageZoom(e.deltaY < 0 ? 0.25 : -0.25);
+                    changeModalZoom(e.deltaY < 0 ? 0.25 : -0.25);
                 }, { passive: false });
 
-                zoomStage.addEventListener('pointerdown', function (e) {
-                    if (zoomState.scale <= 1) return;
-                    zoomState.dragging = true;
-                    zoomState.sx = e.clientX;
-                    zoomState.sy = e.clientY;
-                    zoomState.ox = zoomState.x;
-                    zoomState.oy = zoomState.y;
-                    zoomStage.classList.add('is-dragging');
-                    zoomStage.setPointerCapture(e.pointerId);
+                modalStage.addEventListener('pointerdown', function (e) {
+                    if (modalZoomState.scale <= 1) return;
+                    modalZoomState.dragging = true;
+                    modalZoomState.sx = e.clientX;
+                    modalZoomState.sy = e.clientY;
+                    modalZoomState.ox = modalZoomState.x;
+                    modalZoomState.oy = modalZoomState.y;
+                    modalStage.classList.add('is-dragging');
+                    modalStage.setPointerCapture(e.pointerId);
                 });
 
-                zoomStage.addEventListener('pointermove', function (e) {
-                    if (!zoomState.dragging) return;
-                    zoomState.x = zoomState.ox + (e.clientX - zoomState.sx);
-                    zoomState.y = zoomState.oy + (e.clientY - zoomState.sy);
-                    applyImageZoom();
+                modalStage.addEventListener('pointermove', function (e) {
+                    if (!modalZoomState.dragging) return;
+                    modalZoomState.x = modalZoomState.ox + (e.clientX - modalZoomState.sx);
+                    modalZoomState.y = modalZoomState.oy + (e.clientY - modalZoomState.sy);
+                    applyModalZoom();
                 });
 
-                zoomStage.addEventListener('pointerup', function (e) {
-                    zoomState.dragging = false;
-                    zoomStage.classList.remove('is-dragging');
-                    try { zoomStage.releasePointerCapture(e.pointerId); } catch (_) { }
+                modalStage.addEventListener('pointerup', function (e) {
+                    modalZoomState.dragging = false;
+                    modalStage.classList.remove('is-dragging');
+                    try { modalStage.releasePointerCapture(e.pointerId); } catch (_) { }
                 });
 
-                zoomStage.addEventListener('dblclick', function () {
-                    if (zoomState.scale === 1) changeImageZoom(1);
-                    else resetImageZoom();
+                modalStage.addEventListener('dblclick', function () {
+                    if (modalZoomState.scale === 1) changeModalZoom(1);
+                    else resetModalZoom();
                 });
             }
 
-            document.addEventListener('click', function (e) {
-                var img = e.target.closest('img[data-image-popup]');
-                if (!img || !img.getAttribute('src')) return;
-                var modal = document.getElementById('termImageModal');
-                document.getElementById('termImageModalImg').src = img.getAttribute('src');
-                document.getElementById('termImageModalTitle').textContent = img.getAttribute('data-image-popup') || 'Görsel';
-                resetImageZoom();
-                if (window.bootstrap) window.bootstrap.Modal.getOrCreateInstance(modal).show();
+            // Pop-up Açma Tetikleyicileri
+            document.querySelectorAll('.btn-open-popup').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var target = this.getAttribute('data-target');
+                    var img = target === 'ref' ? refImg : subImg;
+                    if (!img || !img.src) return;
+
+                    var modal = document.getElementById('termImageModal');
+                    modalImg.src = img.src;
+                    document.getElementById('termImageModalTitle').textContent = img.getAttribute('data-image-popup') || 'Belge Görseli';
+                    resetModalZoom();
+                    if (window.bootstrap) window.bootstrap.Modal.getOrCreateInstance(modal).show();
+                });
             });
+
+            // İlk açılışta filtrelemeyi çalıştır
+            filterTerms();
         })();
     </script>
 }

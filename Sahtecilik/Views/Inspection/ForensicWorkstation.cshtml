@@ -1,4 +1,4 @@
-﻿@model Sahtecilik.Models.InspectionCase
+@model Sahtecilik.Models.InspectionCase
 
 @{
     ViewBag.Title = "Forensic Workstation";
@@ -10,6 +10,17 @@
     <link href="~/Content/forensic/forensic-workstation.css?v=20260603-annotation-help" rel="stylesheet" />
     <link href="~/Content/forensic/analysis-panel.css?v=20260603-annotation-help" rel="stylesheet" />
     <style>
+        #ws-layout {
+            height: calc(100vh - 190px) !important;
+            min-height: 720px;
+            width: 100% !important;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            overflow: hidden;
+            margin-bottom: 20px;
+        }
+
         #ws-layout .text-muted,
         #ws-layout .text-body-secondary {
             color: var(--ws-muted, #c4cce4) !important;
@@ -49,49 +60,18 @@
         #ws-layout .ws-annotation-help li::marker {
             color: #93c5fd !important;
         }
-
-        .security-floating-cta {
-            position: relative;
-            z-index: 2;
-            display: flex;
-            align-items: center;
-            gap: 14px;
-            width: min(920px, calc(100vw - 28px));
-            margin: 6px auto 8px;
-            padding: 8px 12px;
-            border-radius: 8px;
-            border: 2px solid #facc15;
-            background: linear-gradient(90deg, rgba(17, 24, 39, .96), rgba(120, 53, 15, .96));
-            color: #fff;
-            box-shadow: 0 8px 24px rgba(0, 0, 0, .25);
-        }
-
-        .security-floating-cta .btn {
-            font-weight: 800;
-            white-space: nowrap;
-            padding: 6px 14px;
-        }
-
-        @@media (max-width: 720px) {
-            .security-floating-cta {
-                align-items: stretch;
-                flex-direction: column;
-            }
-        }
     </style>
 }
 
-@if (inspId.HasValue)
+@if (Model != null)
 {
-    <div class="security-floating-cta">
-        <div>
-            <div class="fw-bold"><i class="bi bi-lightning-charge-fill text-warning me-1"></i> İnce güvenlik terimi analizi önerilir</div>
-            <div class="small text-white-50">Tek tek belge güvenlik özelliklerini yalnızca yüklenen görseller üzerinden analiz etmek için özel sayfaya geçin.</div>
-        </div>
-        <a href="@Url.Action("SecurityTermAnalysis", "Inspection", new { id = inspId.Value })" class="btn btn-warning btn-lg">
-            <i class="bi bi-shield-lock"></i> İnce analiz için buraya tıkla
-        </a>
-    </div>
+    ViewBag.WorkflowInspectionId = Model.Id;
+    ViewBag.WorkflowDocTitle = Model.ReferenceDocument != null ? Model.ReferenceDocument.DocumentType + " — " + Model.ReferenceDocument.Country : "İnceleme Dosyası #" + Model.Id;
+    ViewBag.WorkflowOperator = Model.OperatorName;
+    ViewBag.WorkflowDate = Model.InspectedAt;
+    ViewBag.WorkflowDecision = Model.Decision;
+    ViewBag.WorkflowActiveStep = "workstation";
+    @Html.Partial("_InspectionWorkflowHeader")
 }
 
 <div id="ws-layout">
@@ -153,7 +133,13 @@
         <button id="btn-zoom-fit" class="btn btn-sm btn-outline-secondary">Sığdır</button>
 
         <div class="ms-auto d-flex gap-2">
-            <a href="@Url.Action("DocumentTextValidation", "Inspection")" class="btn btn-sm btn-outline-light" target="_blank">
+            @if (inspId.HasValue)
+            {
+                <a href="@Url.Action("Compare", "Inspection", new { id = inspId.Value })" class="btn btn-sm btn-primary fw-bold">
+                    <i class="bi bi-layout-split me-1"></i> Karşılaştırma & Karar
+                </a>
+            }
+            <a href="@(inspId.HasValue ? Url.Action("DocumentTextValidation", "Inspection", new { id = inspId.Value }) : Url.Action("DocumentTextValidation", "Inspection"))" class="btn btn-sm btn-outline-light" target="_blank">
                 <i class="bi bi-calculator"></i> Kontrol Hesapla
             </a>
             <button id="btn-forensics" class="btn btn-sm btn-warning fw-bold"><i class="bi bi-cpu"></i> Detaylı Analiz</button>
@@ -162,9 +148,14 @@
                     <i class="bi bi-download"></i> İndir
                 </button>
                 <ul class="dropdown-menu dropdown-menu-end ws-dropdown">
+                    @if (inspId.HasValue)
+                    {
+                        <li><a class="dropdown-item" href="@Url.Action("OfficialReport", "Inspection", new { id = inspId.Value })" target="_blank"><i class="bi bi-printer me-2 text-primary"></i>Resmi Adli Rapor (Yazdır / PDF)</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                    }
                     <li><a class="dropdown-item" href="#" id="btn-export-json"><i class="bi bi-filetype-json me-2 text-info"></i>JSON</a></li>
                     <li><a class="dropdown-item" href="#" id="btn-export-jpeg"><i class="bi bi-file-image me-2 text-warning"></i>JPEG</a></li>
-                    <li><a class="dropdown-item" href="#" id="btn-export-pdf"><i class="bi bi-file-pdf me-2 text-danger"></i>PDF Rapor</a></li>
+                    <li><a class="dropdown-item" href="#" id="btn-export-pdf"><i class="bi bi-file-pdf me-2 text-danger"></i>Canvas PDF</a></li>
                 </ul>
             </div>
             <button id="btn-analyze" class="btn btn-sm btn-info fw-bold"><i class="bi bi-microscope"></i> Analiz</button>

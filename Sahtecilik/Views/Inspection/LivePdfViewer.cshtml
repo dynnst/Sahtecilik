@@ -1,5 +1,5 @@
 @{
-    ViewBag.Title = "PDF Gorunt�leyici & Adli Analiz";
+    ViewBag.Title = "PDF Görüntüleyici & Adli Analiz";
     Layout = "~/Views/Shared/_Layout.cshtml";
 }
 
@@ -7,47 +7,110 @@
 
 <div class="row">
     <div class="col-lg-10 offset-lg-1">
+        <!-- Hızlı Adli İnceleme Gezinme Çubuğu -->
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 py-2 px-3 bg-dark rounded-3 border border-secondary shadow-sm">
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge bg-primary text-white"><i class="bi bi-file-earmark-pdf me-1"></i>Adli PDF İstasyonu</span>
+                <span class="small text-muted d-none d-md-inline">RAM'de Güvenli Spektral & Katman İnceleme Aracı</span>
+            </div>
+            <div class="btn-group btn-group-sm">
+                <a href="@Url.Action("Compare", "Inspection")" class="btn btn-outline-light" title="1. Adım: Belge Karşılaştırma"><i class="bi bi-layout-split me-1 text-info"></i>Karşılaştır</a>
+                <a href="@Url.Action("ForensicWorkstation", "Inspection")" class="btn btn-outline-light" title="2. Adım: Forensic Workstation"><i class="bi bi-cpu me-1 text-warning"></i>Workstation</a>
+                <a href="@Url.Action("SecurityTermAnalysis", "Inspection")" class="btn btn-outline-light" title="3. Adım: Güvenlik Unsurları Analizi"><i class="bi bi-shield-lock me-1 text-cyan"></i>Güvenlik Unsurları</a>
+                <a href="@Url.Action("DocumentTextValidation", "Inspection")" class="btn btn-outline-light" title="5. Adım: Metin & MRZ Doğrulama"><i class="bi bi-calculator me-1 text-success"></i>Metin & MRZ</a>
+                <a href="@Url.Action("History", "Inspection")" class="btn btn-outline-secondary" title="İnceleme Geçmişi"><i class="bi bi-clock-history me-1"></i>Geçmiş</a>
+            </div>
+        </div>
+
         <div class="card shadow-lg border-0 rounded-4 mb-4 overflow-hidden">
             <div class="card-header bg-gradient-primary text-white d-flex align-items-center justify-content-between flex-wrap gap-2 border-0">
-                <div><i class="bi bi-file-earmark-pdf-fill fs-4 me-2"></i> PDF Bellek Gorunt�leyici &amp; Adli Analiz Motoru</div>
+                <div class="fw-bold"><i class="bi bi-file-earmark-pdf-fill fs-4 me-2"></i> PDF Bellek Görüntüleyici &amp; Adli Analiz Motoru</div>
                 <span class="badge bg-light text-dark small px-3 py-2 rounded-pill shadow-sm">
-                    <i class="bi bi-memory"></i> RAM � Diske Yazilmaz � Multi-pass � False-Positive Azaltmali
+                    <i class="bi bi-memory"></i> RAM · Diske Yazılmaz · Multi-pass · False-Positive Azaltmalı
                 </span>
             </div>
             <div class="card-body p-4">
                 <div class="alert alert-info small mb-4 rounded-3 border-start border-info border-4">
                     <i class="bi bi-cpu me-1"></i> <strong>Multi-pass Confidence Engine:</strong>
-                    Tek metrik sapmalari alarm �retmez. En az 3 metrik birlikte sapiyorsa risk skoru y�kselir.
-                    Scanner g�r�lt�s�, JPEG sikistirma ve eski belge deformasyonu otomatik olarak normal aralik olarak tanimlanir.
+                    Tek metrik sapmaları alarm üretmez. En az 3 metrik birlikte sapıyorsa risk skoru yükselir.
+                    Tarayıcı gürültüsü, JPEG sıkıştırma ve eski belge deformasyonu otomatik olarak normal aralık olarak tanımlanır.
                 </div>
-                <div class="input-group mb-3 shadow-sm">
-                    <input type="text" id="pdfUrlInput" class="form-control rounded-start-3"
-                           placeholder="http://10.155.0.193/.../belge.pdf" />
-                    <select id="dpiSelector" class="form-select" style="max-width:140px">
-                        <option value="150" selected>150 DPI (Hizli)</option>
-                        <option value="300">300 DPI (Net)</option>
-                    </select>
-                    <button id="btnLoadPdf" class="btn btn-primary fw-bold rounded-end-3 px-4">
-                        <i class="bi bi-arrow-right-circle me-1"></i> Ac
-                    </button>
+
+                <!-- Giriş Kaynağı Seçimi (Sekmeler) -->
+                <ul class="nav nav-pills mb-3" id="pills-tab" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active fw-semibold" id="tab-file" data-bs-toggle="pill" data-bs-target="#panel-file" type="button" role="tab">
+                            <i class="bi bi-upload me-1"></i> Bilgisayardan PDF Seç
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link fw-semibold" id="tab-url" data-bs-toggle="pill" data-bs-target="#panel-url" type="button" role="tab">
+                            <i class="bi bi-link-45deg me-1"></i> Ağ / URL Adresi ile Aç
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content mb-3" id="pills-tabContent">
+                    <!-- Dosya Yükleme Paneli -->
+                    <div class="tab-pane fade show active" id="panel-file" role="tabpanel">
+                        <div class="p-3 border rounded-3 bg-light text-center" id="dropZone" style="border: 2px dashed #0d6efd !important; cursor: pointer;">
+                            <i class="bi bi-cloud-arrow-up text-primary fs-1 d-block mb-2"></i>
+                            <span class="fw-bold text-dark">PDF dosyasını buraya sürükleyin</span> veya <span class="text-primary text-decoration-underline">dosya seçin</span>
+                            <div class="small text-muted mt-1">Maksimum 50 MB · Sadece doğrudan RAM belleğe yüklenir</div>
+                            <input type="file" id="pdfFileInput" class="d-none" accept="application/pdf,.pdf" />
+                            <div id="selectedFileName" class="mt-2 text-success fw-bold d-none">
+                                <i class="bi bi-check-circle-fill me-1"></i> <span id="fileNameLabel"></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- URL Paneli -->
+                    <div class="tab-pane fade" id="panel-url" role="tabpanel">
+                        <div class="input-group shadow-sm">
+                            <span class="input-group-text bg-light"><i class="bi bi-globe"></i></span>
+                            <input type="text" id="pdfUrlInput" class="form-control"
+                                   placeholder="http://10.155.0.193/.../belge.pdf veya https://.../pasaport.pdf" />
+                        </div>
+                        <div class="form-text small text-muted mt-1">İntranet veya web üzerinden doğrudan erişilebilen PDF adresi.</div>
+                    </div>
                 </div>
-                <div class="d-flex gap-4 align-items-center flex-wrap bg-light p-3 rounded-3">
+
+                <!-- DPI ve Açma Butonu -->
+                <div class="row g-2 align-items-center mb-3">
+                    <div class="col-md-4 col-sm-6">
+                        <div class="input-group shadow-sm">
+                            <span class="input-group-text bg-white small"><i class="bi bi-display me-1"></i> Çözünürlük</span>
+                            <select id="dpiSelector" class="form-select">
+                                <option value="150" selected>150 DPI (Hızlı)</option>
+                                <option value="300">300 DPI (Net - Yüksek Kalite)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="col-md-8 col-sm-6 text-end">
+                        <button id="btnLoadPdf" class="btn btn-primary fw-bold px-4 py-2 shadow-sm rounded-3 w-100 w-md-auto">
+                            <i class="bi bi-play-circle-fill me-1"></i> PDF'yi Bellekte Aç &amp; İncele
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Adli Analiz Kontrolleri -->
+                <div class="d-flex gap-4 align-items-center flex-wrap bg-light p-3 rounded-3 border">
                     <div class="form-check form-switch">
                         <input class="form-check-input" type="checkbox" id="chkAnalyze" />
                         <label class="form-check-label fw-semibold" for="chkAnalyze">
-                            <i class="bi bi-microscope me-1 text-primary"></i> Adli Analiz + Heatmap
+                            <i class="bi bi-microscope me-1 text-primary"></i> Adli Analiz Motorunu Çalıştır
                         </label>
                     </div>
                     <div class="form-check form-switch">
                         <input class="form-check-input" type="checkbox" id="chkHeatmap" checked />
                         <label class="form-check-label" for="chkHeatmap">
-                            <i class="bi bi-thermometer-half me-1 text-danger"></i> Isi Haritasi
+                            <i class="bi bi-thermometer-half me-1 text-danger"></i> Isı Haritası (Heatmap)
                         </label>
                     </div>
                     <div class="form-check form-switch">
                         <input class="form-check-input" type="checkbox" id="chkOcr" checked />
                         <label class="form-check-label" for="chkOcr">
-                            <i class="bi bi-textarea-t me-1 text-info"></i> Metin B�lgeleri
+                            <i class="bi bi-textarea-t me-1 text-info"></i> Metin / Güvenlik Bölgeleri
                         </label>
                     </div>
                 </div>
@@ -57,7 +120,7 @@
         <div id="pdfError" class="alert alert-danger d-none fw-semibold mb-3 rounded-3"></div>
         <div id="pdfLoading" class="text-center d-none my-5">
             <div class="spinner-border text-primary" style="width:3rem;height:3rem;" role="status"></div>
-            <h5 class="mt-3 text-secondary">PDF Indiriliyor...</h5>
+            <h5 class="mt-3 text-secondary">PDF RAM Belleğe Alınıyor...</h5>
         </div>
         <div id="pdfPageCount" class="alert alert-success d-none fw-bold text-center mb-3 rounded-3"></div>
         <div id="pdfContainer" class="d-none flex-column align-items-center gap-4"></div>

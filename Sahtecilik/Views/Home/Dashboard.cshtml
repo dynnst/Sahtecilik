@@ -1,4 +1,4 @@
-﻿@using Sahtecilik.Models
+@using Sahtecilik.Models
 @{
     ViewBag.Title = "Kontrol Paneli";
     var recentCases = ViewBag.RecentCases as IEnumerable<InspectionCase> ?? new List<InspectionCase>();
@@ -34,7 +34,7 @@
     <div class="page-header">
         <h2><i class="bi bi-speedometer2 me-2"></i> Kontrol Paneli</h2>
         <div class="d-flex gap-2">
-            @Html.ActionLink("+ Yeni İnceleme", "Create", "Inspection", null, new { @class = "btn-primary-custom" })
+            @Html.ActionLink("⚡ Adli Teşhis Masası", "Index", "Inspection", null, new { @class = "btn-primary-custom" })
             @Html.ActionLink("+ Referans Ekle", "Create", "ReferenceDocument", null, new { @class = "btn-outline-custom" })
         </div>
     </div>

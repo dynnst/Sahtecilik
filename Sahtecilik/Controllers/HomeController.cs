@@ -1,14 +1,34 @@
-﻿using System.Data.Entity; // .Include metodu için gerekli
+using System.Data.Entity;
 using System.Linq;
 using System.Web.Mvc;
 using Sahtecilik.Data;
+using Sahtecilik.Infrastructure;
 using Sahtecilik.Models;
 
 namespace Sahtecilik.Controllers
 {
     public class HomeController : Controller
     {
-        private readonly AppDbContext _context = new AppDbContext();
+        private AppDbContext _context;
+        private AppDbContext Db => _context ?? (_context = new AppDbContext());
+
+        public HomeController()
+        {
+            _context = new AppDbContext();
+        }
+
+        // DI container için
+        public HomeController(AppDbContext context)
+        {
+            _context = context ?? new AppDbContext();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                _context?.Dispose();
+            base.Dispose(disposing);
+        }
 
         [AllowAnonymous]
         public ActionResult Index()
@@ -19,32 +39,26 @@ namespace Sahtecilik.Controllers
         [Authorize]
         public ActionResult Dashboard()
         {
-            // İstatistik veri sayıları çekiliyor
-            ViewBag.TotalReferences = _context.ReferenceDocuments.Count();
-            ViewBag.TotalInspections = _context.InspectionCases.Count();
-            ViewBag.Approved = _context.InspectionCases.Count(i => i.Decision == InspectionDecision.Approved);
-            ViewBag.Suspicious = _context.InspectionCases.Count(i => i.Decision == InspectionDecision.Suspicious);
-            ViewBag.ManualReview = _context.InspectionCases.Count(i => i.Decision == InspectionDecision.ManualReview);
-            ViewBag.Pending = _context.InspectionCases.Count(i => i.Decision == null);
+            var db = Db;
 
-            // Son 5 inceleme ilişkili tablosuyla birlikte belleğe çekiliyor (.ToList() ile)
-            ViewBag.RecentCases = _context.InspectionCases
-                .Include(i => i.ReferenceDocument) // String yerine daha güvenli olan Lambda kullanımı
-                .OrderByDescending(i => i.InspectedAt)
-                .Take(5)
-                .ToList();
+            // İstatistik veri sayıları çekiliyor
+            ViewBag.TotalReferences = db.ReferenceDocuments != null ? db.ReferenceDocuments.Count() : 0;
+            ViewBag.TotalInspections = db.InspectionCases != null ? db.InspectionCases.Count() : 0;
+            ViewBag.Approved     = db.InspectionCases != null ? db.InspectionCases.Count(i => i.Decision == InspectionDecision.Approved) : 0;
+            ViewBag.Suspicious   = db.InspectionCases != null ? db.InspectionCases.Count(i => i.Decision == InspectionDecision.Suspicious) : 0;
+            ViewBag.ManualReview = db.InspectionCases != null ? db.InspectionCases.Count(i => i.Decision == InspectionDecision.ManualReview) : 0;
+            ViewBag.Pending      = db.InspectionCases != null ? db.InspectionCases.Count(i => i.Decision == null) : 0;
+
+            // Son 5 inceleme ilişkili tablosuyla birlikte belleğe çekiliyor
+            ViewBag.RecentCases = db.InspectionCases != null
+                ? db.InspectionCases
+                    .Include(i => i.ReferenceDocument)
+                    .OrderByDescending(i => i.InspectedAt)
+                    .Take(5)
+                    .ToList()
+                : new System.Collections.Generic.List<InspectionCase>();
 
             return View();
-        }
-
-        // Controller kapandığında veritabanı bağlantısını güvenli bir şekilde kapatır
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
-            {
-                _context.Dispose();
-            }
-            base.Dispose(disposing);
         }
     }
 }

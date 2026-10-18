@@ -33,14 +33,24 @@ namespace Sahtecilik.Services
             return inspection.Id;
         }
 
-        public void SaveDecision(int id, InspectionDecision decision, string operatorNote, string operatorName)
+        /// <summary>
+        /// Karar kaydeder. operatorSicil parametresi yetki denetimleri için kullanılır;
+        /// operatorName ise görüntüleme amaçlı tutulur.
+        /// </summary>
+        public void SaveDecision(int id, InspectionDecision decision, string operatorNote,
+            string operatorName, string operatorSicil = null)
         {
             var inspection = _context.InspectionCases.Find(id);
             if (inspection == null) return;
 
-            inspection.Decision = decision;
-            inspection.OperatorNote = operatorNote;
-            inspection.OperatorName = operatorName;
+            inspection.Decision      = decision;
+            inspection.OperatorNote  = operatorNote;
+            inspection.OperatorName  = operatorName;
+
+            // Yalnızca dolu gelirse sicil alanını güncelle (geriye dönük uyumluluk için)
+            if (!string.IsNullOrWhiteSpace(operatorSicil))
+                inspection.OperatorSicil = operatorSicil;
+
             _context.Entry(inspection).State = EntityState.Modified;
             _context.SaveChanges();
         }

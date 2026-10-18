@@ -13,11 +13,40 @@ namespace Sahtecilik.Services
             get
             {
                 var configured = ConfigurationManager.AppSettings["UploadStorageRoot"];
-                var root = string.IsNullOrWhiteSpace(configured)
-                    ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "sahte")
-                    : configured.Trim();
+                if (!string.IsNullOrWhiteSpace(configured))
+                {
+                    return Path.GetFullPath(configured.Trim());
+                }
 
-                return Path.GetFullPath(root);
+                // Web uygulaması içinde çalışıyorsa varsayılan olarak web kök dizinini kullan
+                if (System.Web.Hosting.HostingEnvironment.IsHosted)
+                {
+                    var appRoot = System.Web.Hosting.HostingEnvironment.MapPath("~/");
+                    if (!string.IsNullOrWhiteSpace(appRoot))
+                        return Path.GetFullPath(appRoot);
+                }
+
+                // Web dışında veya test ortamında uygulama dizinini kullan
+                var baseDir = AppDomain.CurrentDomain.BaseDirectory;
+                if (!string.IsNullOrWhiteSpace(baseDir) && !baseDir.Contains("System32") && !baseDir.Contains("SysWOW64"))
+                {
+                    var cur = new DirectoryInfo(baseDir);
+                    while (cur != null)
+                    {
+                        if (File.Exists(Path.Combine(cur.FullName, "Web.config")))
+                            return cur.FullName;
+                        cur = cur.Parent;
+                    }
+                    return Path.GetFullPath(baseDir);
+                }
+
+                // Proje dizini kontrolü
+                var projPath = @"c:\Users\fb\source\repos\Sahtecilik-master\Sahtecilik-master\Sahtecilik";
+                if (Directory.Exists(projPath))
+                    return projPath;
+
+                // Son çare yedek yol
+                return Path.GetFullPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "sahte"));
             }
         }
 
@@ -64,6 +93,14 @@ namespace Sahtecilik.Services
             var external = GetSafePath(Path.Combine(RootPath, "Uploads"), relative);
             if (File.Exists(external))
                 return external;
+
+            try
+            {
+                var desktopSahte = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "sahte", "Uploads", relative);
+                if (File.Exists(desktopSahte))
+                    return desktopSahte;
+            }
+            catch { }
 
             return legacyMapPath != null ? legacyMapPath(virtualPath) : external;
         }

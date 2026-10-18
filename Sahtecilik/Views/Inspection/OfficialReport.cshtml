@@ -1,0 +1,520 @@
+@model Sahtecilik.ViewModels.ComparisonViewModel
+@using Sahtecilik.Models
+@using Sahtecilik.Services
+@using System.Linq
+@{
+    Layout = null; // Bağımsız resmi rapor sayfası
+    var insp = Model.Inspection;
+    var refDoc = Model.ReferenceDocument;
+    var forensic = Model.ForensicReport;
+    var mrz = Model.MrzResult;
+
+    double overallScore = forensic != null ? forensic.CombinedOverallScore : (Model.OverallSimilarity ?? 0);
+    string verdictText = forensic != null ? forensic.CombinedVerdict : (overallScore >= 80 ? "Orijinallik Lehine Güçlü Sinyal" : overallScore >= 55 ? "Kontrollü İnceleme Önerilir" : "Sahtecilik / Tahrifat Riski Yüksek");
+    string badgeCls = overallScore >= 80 ? "success" : overallScore >= 55 ? "warning" : "danger";
+
+    Func<string, string> imgUrl = p => string.IsNullOrWhiteSpace(p) ? "" : Url.Action("Image", "Inspection", new { path = p });
+    Func<string, string> refImgUrl = layer => refDoc == null ? "" : Url.Action("Image", "ReferenceDocument", new { id = refDoc.Id, layer = layer });
+
+    var allTechniques = (forensic?.ForensicByChannel?.SelectMany(b => b.Techniques) ?? Enumerable.Empty<ForensicTechniqueResult>())
+        .Concat(forensic?.PriorityTechniques ?? Enumerable.Empty<ForensicTechniqueResult>())
+        .Concat(forensic?.SemanticTechniques ?? Enumerable.Empty<ForensicTechniqueResult>())
+        .ToList();
+
+    string reportNo = $"RPR-{insp.Id:D6}-{insp.InspectedAt:yyyy}";
+}
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Adli Belge İnceleme ve Kriminal Tespit Raporu - @reportNo</title>
+    <link href="~/Content/bootstrap.min.css" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <style>
+        @@page {
+            size: A4;
+            margin: 12mm 15mm 15mm 15mm;
+        }
+
+        body {
+            background-color: #f8fafc;
+            color: #1e293b;
+            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', Arial, sans-serif;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        .report-sheet {
+            max-width: 960px;
+            margin: 20px auto;
+            background: #ffffff;
+            padding: 35px 40px;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08);
+            border-radius: 4px;
+        }
+
+        .official-header {
+            border-bottom: 2px solid #0f172a;
+            padding-bottom: 15px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .official-header h6 {
+            font-size: 13px;
+            letter-spacing: 1px;
+            font-weight: 700;
+            margin-bottom: 2px;
+            color: #475569;
+        }
+
+        .official-header h4 {
+            font-size: 18px;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            color: #0f172a;
+            margin-top: 6px;
+            margin-bottom: 0;
+            text-transform: uppercase;
+        }
+
+        .meta-table td, .meta-table th {
+            padding: 5px 8px;
+            font-size: 12px;
+        }
+
+        .section-title {
+            background: #f1f5f9;
+            border-left: 4px solid #0f172a;
+            padding: 6px 10px;
+            font-weight: 700;
+            font-size: 13px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-top: 20px;
+            margin-bottom: 12px;
+            color: #0f172a;
+        }
+
+        .comparison-img-card {
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+            overflow: hidden;
+            background: #0f172a;
+            text-align: center;
+        }
+
+        .comparison-img-card img {
+            width: 100%;
+            height: 180px;
+            object-fit: contain;
+            background: #000;
+        }
+
+        .comparison-img-card .label {
+            padding: 4px;
+            font-size: 11px;
+            font-weight: 600;
+            background: #e2e8f0;
+            color: #1e293b;
+        }
+
+        .verdict-banner {
+            border: 2px solid;
+            border-radius: 6px;
+            padding: 16px 20px;
+            margin: 20px 0;
+        }
+
+        .verdict-success {
+            background-color: #f0fdf4;
+            border-color: #22c55e;
+            color: #14532d;
+        }
+
+        .verdict-warning {
+            background-color: #fefce8;
+            border-color: #eab308;
+            color: #713f12;
+        }
+
+        .verdict-danger {
+            background-color: #fef2f2;
+            border-color: #ef4444;
+            color: #7f1d1d;
+        }
+
+        .signature-block {
+            margin-top: 40px;
+            padding-top: 15px;
+        }
+
+        .signature-line {
+            width: 80%;
+            border-bottom: 1px dashed #64748b;
+            margin: 45px auto 8px auto;
+        }
+
+        .no-print-toolbar {
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+            background: #0f172a;
+            color: white;
+            padding: 10px 20px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        @@media print {
+            body {
+                background: #ffffff !important;
+                color: #000000 !important;
+                font-size: 11px;
+            }
+            .no-print-toolbar {
+                display: none !important;
+            }
+            .report-sheet {
+                box-shadow: none !important;
+                border: none !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                max-width: 100% !important;
+            }
+            .comparison-img-card img {
+                height: 140px;
+            }
+            .page-break {
+                page-break-before: always;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- YAZDIRMA VE GERİ DÖNÜŞ PANELİ -->
+    <div class="no-print-toolbar d-flex justify-content-between align-items-center">
+        <div>
+            <i class="bi bi-shield-check text-warning me-2 fs-5"></i>
+            <strong>Resmi Adli Belge İnceleme Raporu</strong> — İnceleme #@insp.Id
+        </div>
+        <div class="d-flex gap-2">
+            <button onclick="window.print()" class="btn btn-primary btn-sm fw-bold">
+                <i class="bi bi-printer-fill me-1"></i> Raporu Yazdır / PDF Olarak Kaydet
+            </button>
+            <a href="@Url.Action("Compare", "Inspection", new { id = insp.Id })" class="btn btn-outline-light btn-sm">
+                <i class="bi bi-arrow-left me-1"></i> İncelemeye Geri Dön
+            </a>
+        </div>
+    </div>
+
+    <!-- RAPOR KAĞIDI -->
+    <div class="report-sheet">
+        <!-- BAŞLIK -->
+        <div class="official-header">
+            <h6>T.C. İÇİŞLERİ BAKANLIĞI</h6>
+            <h6>EMNİYET GENEL MÜDÜRLÜĞÜ KRİMİNAL DAİRE BAŞKANLIĞI</h6>
+            <h6>BELGE İNCELEME VE SAHTECİLİK TESPİT ŞUBE MÜDÜRLÜĞÜ</h6>
+            <h4>ADLİ BELGE İNCELEME VE KRİMİNAL TESPİT UZMANLIK RAPORU</h4>
+        </div>
+
+        <!-- ÜST METADATA TABLOSU -->
+        <div class="row g-2 mb-3">
+            <div class="col-6">
+                <table class="table table-sm table-bordered meta-table mb-0">
+                    <tr>
+                        <th style="width: 35%;" class="bg-light">Rapor / Kayıt No:</th>
+                        <td class="fw-bold">@reportNo</td>
+                    </tr>
+                    <tr>
+                        <th class="bg-light">İnceleme Dosya ID:</th>
+                        <td>#@insp.Id</td>
+                    </tr>
+                    <tr>
+                        <th class="bg-light">İnceleme Tarihi:</th>
+                        <td>@insp.InspectedAt.ToString("dd.MM.yyyy HH:mm:ss")</td>
+                    </tr>
+                    <tr>
+                        <th class="bg-light">İnceleme Yöntemi:</th>
+                        <td>@(insp.ImageSource == "gemalto" ? "Gemalto 3M Optik Spektral Tarayıcı" : "Yüksek Çözünürlüklü Adli Tarama / Yükleme")</td>
+                    </tr>
+                </table>
+            </div>
+            <div class="col-6">
+                <table class="table table-sm table-bordered meta-table mb-0">
+                    <tr>
+                        <th style="width: 35%;" class="bg-light">Belge Türü:</th>
+                        <td class="fw-bold">@refDoc.DocumentType</td>
+                    </tr>
+                    <tr>
+                        <th class="bg-light">Menşei Ülke:</th>
+                        <td>@refDoc.Country</td>
+                    </tr>
+                    <tr>
+                        <th class="bg-light">Uzman / Operatör:</th>
+                        <td>@(!string.IsNullOrEmpty(insp.OperatorName) ? insp.OperatorName : "Adli Belge İnceleme Uzmanı")</td>
+                    </tr>
+                    <tr>
+                        <th class="bg-light">Operatör Sicil No:</th>
+                        <td><span class="badge bg-secondary">@(insp.OperatorSicil ?? "000000")</span></td>
+                    </tr>
+                </table>
+            </div>
+        </div>
+
+        <!-- NİHAİ ADLİ HÜKÜM KARTI -->
+        <div class="verdict-banner verdict-@badgeCls">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-uppercase small fw-bold" style="letter-spacing: 1px;">Adli Belge Kriminal Hüküm Özeti</div>
+                    <h3 class="mb-0 fw-bold">@verdictText</h3>
+                </div>
+                <div class="text-end">
+                    <div class="small fw-semibold">Bileşik Adli Benzerlik Skoru</div>
+                    <div class="display-6 fw-bold">%@overallScore.ToString("F1")</div>
+                </div>
+            </div>
+            @if (forensic?.ProfessionalAssessment != null)
+            {
+                <hr class="my-2" style="border-color: currentColor; opacity: 0.25;" />
+                <div class="small">
+                    <strong>Kriminal Değerlendirme Mütalaası:</strong> @forensic.ProfessionalAssessment.ExecutiveSummary
+                </div>
+            }
+        </div>
+
+        <!-- 1. ICAO 9303 MRZ DOĞRULAMA (EĞER MEVCUTSA) -->
+        <div class="section-title"><i class="bi bi-upc-scan me-1"></i> 1. ICAO 9303 Makine Okunabilir Alan (MRZ) & Matematiksel Kontrol</div>
+        @if (mrz != null && mrz.Success)
+        {
+            <table class="table table-sm table-bordered meta-table mb-3 align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th>Alan Adı</th>
+                        <th>Okunan Değer</th>
+                        <th>Kontrol Hanesi (Mod 7-3-1)</th>
+                        <th>Adli Durum</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td class="fw-semibold">Belge Numarası</td>
+                        <td><code>@(mrz.DocumentNumber ?? "—")</code></td>
+                        <td>@(mrz.DocumentNumberCheckValid ? "Doğrulandı" : "Hatalı Hane")</td>
+                        <td><span class="badge bg-@(mrz.DocumentNumberCheckValid ? "success" : "danger")">@(mrz.DocumentNumberCheckValid ? "GEÇERLİ" : "ŞÜPHELİ")</span></td>
+                    </tr>
+                    <tr>
+                        <td class="fw-semibold">Doğum Tarihi</td>
+                        <td><code>@(mrz.BirthDate ?? "—")</code></td>
+                        <td>@(mrz.BirthDateCheckValid ? "Doğrulandı" : "Hatalı Hane")</td>
+                        <td><span class="badge bg-@(mrz.BirthDateCheckValid ? "success" : "danger")">@(mrz.BirthDateCheckValid ? "GEÇERLİ" : "ŞÜPHELİ")</span></td>
+                    </tr>
+                    <tr>
+                        <td class="fw-semibold">Geçerlilik Tarihi</td>
+                        <td><code>@(mrz.ExpiryDate ?? "—")</code></td>
+                        <td>@(mrz.ExpiryDateCheckValid ? "Doğrulandı" : "Hatalı Hane")</td>
+                        <td><span class="badge bg-@(mrz.ExpiryDateCheckValid ? "success" : "danger")">@(mrz.ExpiryDateCheckValid ? "GEÇERLİ" : "ŞÜPHELİ")</span></td>
+                    </tr>
+                    <tr>
+                        <td class="fw-semibold">Genel Bütünleşik Kontrol</td>
+                        <td>TD-Format: @mrz.DocumentType</td>
+                        <td>@(mrz.CompositeCheckValid ? "Tam Bütünlük Sağlandı" : "Bütünleşik Doğrulama Hatası")</td>
+                        <td><span class="badge bg-@(mrz.CompositeCheckValid ? "success" : "danger")">@(mrz.CompositeCheckValid ? "GEÇERLİ" : "ŞÜPHELİ")</span></td>
+                    </tr>
+                </tbody>
+            </table>
+        }
+        else
+        {
+            <div class="alert alert-light border small text-muted py-2 mb-3">
+                <i class="bi bi-info-circle me-1"></i> Bu belge tipinde veya sunulan yüzeyde ICAO 9303 standardında MRZ alanı tespit edilmemiştir veya doğrudan görsel güvenlik unsurları üzerinden değerlendirme yapılmıştır.
+            </div>
+        }
+
+        <!-- 2. GÖRSEL VE SPEKTRAL İNCELEME (YAN YANA KARŞILAŞTIRMA) -->
+        <div class="section-title"><i class="bi bi-images me-1"></i> 2. Spektral Katman İnceleme ve Optik Karşılaştırma Matrisi</div>
+        <div class="row g-2 mb-3">
+            <!-- VIS -->
+            <div class="col-6">
+                <div class="comparison-img-card">
+                    <div class="label">REFERANS (ORİJİNAL) — VIS (Görünür Işık)</div>
+                    @if (!string.IsNullOrEmpty(refDoc.VisibleImagePath))
+                    {
+                        <img src="@refImgUrl("vis")" alt="Referans VIS" />
+                    }
+                    else
+                    {
+                        <div class="text-white-50 p-4 small">Referans VIS görseli yok</div>
+                    }
+                </div>
+            </div>
+            <div class="col-6">
+                <div class="comparison-img-card">
+                    <div class="label">ŞÜPHELİ / İNCELENEN — VIS (Görünür Işık)</div>
+                    @if (!string.IsNullOrEmpty(insp.SubmittedImagePath))
+                    {
+                        <img src="@imgUrl(insp.SubmittedImagePath)" alt="İncelenen VIS" />
+                    }
+                    else
+                    {
+                        <div class="text-white-50 p-4 small">İncelenen VIS görseli yok</div>
+                    }
+                </div>
+            </div>
+
+            <!-- UV -->
+            @if (!string.IsNullOrEmpty(refDoc.UvImagePath) || !string.IsNullOrEmpty(insp.SubmittedUvImagePath))
+            {
+                <div class="col-6 mt-2">
+                    <div class="comparison-img-card">
+                        <div class="label">REFERANS (ORİJİNAL) — UV (365nm Floresans)</div>
+                        @if (!string.IsNullOrEmpty(refDoc.UvImagePath))
+                        {
+                            <img src="@refImgUrl("uv")" alt="Referans UV" />
+                        }
+                        else
+                        {
+                            <div class="text-white-50 p-4 small">Referans UV görseli yok</div>
+                        }
+                    </div>
+                </div>
+                <div class="col-6 mt-2">
+                    <div class="comparison-img-card">
+                        <div class="label">ŞÜPHELİ / İNCELENEN — UV (365nm Floresans)</div>
+                        @if (!string.IsNullOrEmpty(insp.SubmittedUvImagePath))
+                        {
+                            <img src="@imgUrl(insp.SubmittedUvImagePath)" alt="İncelenen UV" />
+                        }
+                        else
+                        {
+                            <div class="text-white-50 p-4 small">İncelenen UV görseli yok</div>
+                        }
+                    </div>
+                </div>
+            }
+
+            <!-- IR -->
+            @if (!string.IsNullOrEmpty(refDoc.IrImagePath) || !string.IsNullOrEmpty(insp.SubmittedIrImagePath))
+            {
+                <div class="col-6 mt-2">
+                    <div class="comparison-img-card">
+                        <div class="label">REFERANS (ORİJİNAL) — IR (850nm Absorpsiyon)</div>
+                        @if (!string.IsNullOrEmpty(refDoc.IrImagePath))
+                        {
+                            <img src="@refImgUrl("ir")" alt="Referans IR" />
+                        }
+                        else
+                        {
+                            <div class="text-white-50 p-4 small">Referans IR görseli yok</div>
+                        }
+                    </div>
+                </div>
+                <div class="col-6 mt-2">
+                    <div class="comparison-img-card">
+                        <div class="label">ŞÜPHELİ / İNCELENEN — IR (850nm Absorpsiyon)</div>
+                        @if (!string.IsNullOrEmpty(insp.SubmittedIrImagePath))
+                        {
+                            <img src="@imgUrl(insp.SubmittedIrImagePath)" alt="İncelenen IR" />
+                        }
+                        else
+                        {
+                            <div class="text-white-50 p-4 small">İncelenen IR görseli yok</div>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+
+        <!-- 3. KRİMİNAL LABORATUVAR TESTLERİ VE BULGULARI -->
+        <div class="section-title"><i class="bi bi-microscope me-1"></i> 3. Kriminal Algoritma ve Adli Güvenlik Test Bulguları</div>
+        <table class="table table-sm table-bordered meta-table mb-3 align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th style="width: 28%;">Adli Analiz Metodu</th>
+                    <th style="width: 12%; text-align: center;">Skor</th>
+                    <th style="width: 15%; text-align: center;">Kriminal Değer</th>
+                    <th>Tespit ve Bulgular</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (allTechniques.Any())
+                {
+                    foreach (var tech in allTechniques)
+                    {
+                        <tr>
+                            <td class="fw-semibold">
+                                @tech.Title
+                                <div class="text-muted" style="font-size: 10px;">@tech.Description</div>
+                            </td>
+                            <td class="text-center fw-bold">
+                                %@tech.ScorePercent.ToString("F1")
+                            </td>
+                            <td class="text-center">
+                                <span class="badge bg-@tech.BadgeClass @(tech.BadgeClass == "warning" ? "text-dark" : "")">
+                                    @(tech.ScorePercent >= 80 ? "UYUMLU" : tech.ScorePercent >= 55 ? "KONTROLLÜ" : "SAPMA/RİSK")
+                                </span>
+                            </td>
+                            <td class="small">
+                                <ul class="mb-0 ps-3">
+                                    @foreach (var finding in tech.Findings ?? Enumerable.Empty<string>())
+                                    {
+                                        <li>@finding</li>
+                                    }
+                                </ul>
+                            </td>
+                        </tr>
+                    }
+                }
+                else
+                {
+                    <tr>
+                        <td colspan="4" class="text-center text-muted">Özel teknik verisi bulunamadı.</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <!-- 4. UZMAN DEĞERLENDİRMESİ VE GEREKÇELİ SONUÇ -->
+        <div class="section-title"><i class="bi bi-chat-left-quote me-1"></i> 4. Operatör / Adli Belge Uzmanı Mütalaası</div>
+        <div class="border rounded p-3 bg-light mb-3">
+            <div class="mb-2">
+                <strong>Uzman Kararı:</strong>
+                <span class="badge bg-@(insp.Decision == InspectionDecision.Approved ? "success" : insp.Decision == InspectionDecision.Suspicious ? "danger" : "warning text-dark") fs-6 ms-1">
+                    @(insp.Decision == InspectionDecision.Approved ? "ONAYLANDI (ORİJİNAL)" :
+                      insp.Decision == InspectionDecision.Suspicious ? "ŞÜPHELİ / SAHTECİLİK TESPİTİ" :
+                      insp.Decision == InspectionDecision.ManualReview ? "MANUEL LABORATUVAR İNCELEMESİ" : "KARAR VERİLMEDİ")
+                </span>
+            </div>
+            <div>
+                <strong>Uzman Notları ve Gerekçe:</strong>
+                <p class="mb-0 mt-1 fst-italic">
+                    @(!string.IsNullOrEmpty(insp.OperatorNote) ? insp.OperatorNote : "Sistem üzerinde otomatik kriminal testler tamamlanmış olup, adli analiz bulguları yukarıda listelenmiştir.")
+                </p>
+            </div>
+        </div>
+
+        <!-- 5. İMZA VE ONAY BLOĞU -->
+        <div class="signature-block">
+            <div class="row text-center">
+                <div class="col-6">
+                    <div class="fw-bold">İncelemeyi Yapan Adli Belge Uzmanı</div>
+                    <div class="small text-muted">@(!string.IsNullOrEmpty(insp.OperatorName) ? insp.OperatorName : "Sistem Operatörü")</div>
+                    <div class="small text-muted">Sicil No: @(insp.OperatorSicil ?? "000000")</div>
+                    <div class="signature-line"></div>
+                    <div class="small text-muted">(İmza / Mühür)</div>
+                </div>
+                <div class="col-6">
+                    <div class="fw-bold">Adli Belge İnceleme Laboratuvar Şube Amiri</div>
+                    <div class="small text-muted">Kriminal İnceleme Şube Müdürlüğü</div>
+                    <div class="small text-muted">Onay Tarihi: @insp.InspectedAt.ToString("dd.MM.yyyy")</div>
+                    <div class="signature-line"></div>
+                    <div class="small text-muted">(Onay / Resmî Mühür)</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</body>
+</html>

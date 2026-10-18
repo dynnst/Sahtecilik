@@ -1,4 +1,4 @@
-using System;
+ï»¿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
@@ -6,7 +6,7 @@ using System.IO;
 using System.Net.Http;
 using System.Reflection;
 using System.Threading.Tasks;
-using System.Web; // HttpRuntime Cache için
+using System.Web; // HttpRuntime Cache iÃ§in
 
 namespace Sahtecilik.Services
 {
@@ -17,8 +17,8 @@ namespace Sahtecilik.Services
     }
 
     /// <summary>
-    /// Aðdaki URL üzerinden PDF'yi RAM'e depolayarak sayfa bazlý Lazy Render iþlemini yapar.
-    /// Diske asla veri yazýlmaz. RAM'deki yük Limit ve Sliding Expiration ile yönetilir.
+    /// AÄŸdaki URL veya yÃ¼klenen PDF dosyasÄ±nÄ± RAM'e depolayarak sayfa bazlÄ± Lazy Render iÅŸlemini yapar.
+    /// Diske asla veri yazÄ±lmaz. RAM'deki yÃ¼k Limit ve Sliding Expiration ile yÃ¶netilir.
     /// </summary>
     public class PdfRenderService
     {
@@ -36,21 +36,89 @@ namespace Sahtecilik.Services
         private static string UrlCacheKey(string url) => "pdfurl_" + url;
 
         /// <summary>
-        /// PDF dosyasýný belleðe indirir, sayfa sayýsýný öðrenir ve RAM Cache'te tutar.
-        /// Ayný URL için zaten geçerli bir oturum varsa tekrar indirmez.
+        /// DoÄŸrudan byte dizisi (Ã¶rn: yÃ¼klenen dosya) Ã¼zerinden PDF oturumu baÅŸlatÄ±r.
+        /// </summary>
+        public PdfSessionInfo InitializePdfSessionFromBytes(byte[] pdfBytes)
+        {
+            if (pdfBytes == null || pdfBytes.Length < 5)
+                throw new Exception("PDF iÃ§eriÄŸi boÅŸ veya geÃ§ersiz.");
+
+            if (pdfBytes.Length > 50 * 1024 * 1024)
+                throw new Exception("PDF dosya boyutu Ã§ok bÃ¼yÃ¼k (Maks. 50MB izni var).");
+
+            if (pdfBytes[0] != 0x25 || pdfBytes[1] != 0x50 || pdfBytes[2] != 0x44 || pdfBytes[3] != 0x46)
+            {
+                var preview = System.Text.Encoding.ASCII.GetString(pdfBytes, 0, Math.Min(64, pdfBytes.Length))
+                                  .Replace("\r", " ").Replace("\n", " ").Trim();
+                throw new Exception(
+                    $"YÃ¼klenen dosya geÃ§erli bir PDF deÄŸil (%PDF baÅŸlÄ±ÄŸÄ± bulunamadÄ±, ilk byte'lar: \"{preview}\"). " +
+                    "LÃ¼tfen doÄŸrudan bir PDF dosyasÄ± seÃ§tiÄŸinizden emin olun.");
+            }
+
+            int pageCount = GetPdfPageCount(pdfBytes);
+            string sessionId = Guid.NewGuid().ToString("N");
+
+            // Bellekte tut (10 Dakika hareketsiz kalÄ±nca silinir Memory Leak olmaz)
+            HttpRuntime.Cache.Insert(
+                sessionId,
+                pdfBytes,
+                null,
+                System.Web.Caching.Cache.NoAbsoluteExpiration,
+                TimeSpan.FromMinutes(10)
+            );
+
+            return new PdfSessionInfo { SessionId = sessionId, PageCount = pageCount };
+        }
+
+        private static int GetPdfPageCount(byte[] pdfBytes)
+        {
+            try
+            {
+                Assembly pdfiumAssembly = Assembly.Load("PdfiumViewer");
+                Type pdfDocType = pdfiumAssembly.GetType("PdfiumViewer.PdfDocument");
+                var loadMethod = pdfDocType.GetMethod("Load", new[] { typeof(Stream) });
+
+                using (var ms = new MemoryStream(pdfBytes))
+                {
+                    object document = null;
+                    try
+                    {
+                        document = loadMethod.Invoke(null, new object[] { ms });
+                        var pageCountProp = pdfDocType.GetProperty("PageCount");
+                        return (int)pageCountProp.GetValue(document);
+                    }
+                    finally
+                    {
+                        if (document != null)
+                            pdfDocType.GetMethod("Dispose")?.Invoke(document, null);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                if (ex is TargetInvocationException tie && (tie.InnerException is DllNotFoundException || tie.InnerException?.Message.Contains("pdfium") == true))
+                    throw new Exception("NATIVE HATA: pdfium.dll eksik veya uyumsuz!", tie.InnerException);
+
+                throw new Exception("PDF mimarisi Ã§Ã¶zÃ¼mlenemedi. GeÃ§erli bir PDF olduÄŸundan emin olun.", ex);
+            }
+        }
+
+        /// <summary>
+        /// PDF dosyasÄ±nÄ± belleÄŸe indirir, sayfa sayÄ±sÄ±nÄ± Ã¶ÄŸrenir ve RAM Cache'te tutar.
+        /// AynÄ± URL iÃ§in zaten geÃ§erli bir oturum varsa tekrar indirmez.
         /// </summary>
         public async Task<PdfSessionInfo> InitializePdfSessionAsync(string url)
         {
             if (string.IsNullOrWhiteSpace(url))
-                throw new ArgumentException("PDF URL boþ olamaz.");
-            
+                throw new ArgumentException("PDF URL boÅŸ olamaz.");
+
             if (!url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
                 url = "http://" + url;
 
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
-                throw new ArgumentException("Geçersiz URL formatý.");
+                throw new ArgumentException("GeÃ§ersiz URL formatÄ±.");
 
-            // Ayný URL için zaten geçerli bir oturum varsa tekrar indirme
+            // AynÄ± URL iÃ§in zaten geÃ§erli bir oturum varsa tekrar indirme
             var urlKey = UrlCacheKey(url);
             if (HttpRuntime.Cache.Get(urlKey) is PdfSessionInfo existing &&
                 HttpRuntime.Cache.Get(existing.SessionId) is byte[])
@@ -62,75 +130,17 @@ namespace Sahtecilik.Services
             {
                 response.EnsureSuccessStatusCode();
 
-                // Maksimum dosya boyutu kontrolü (Riskli büyük dosyalarý RAM'den koruma) - Örn: 50MB
+                // Maksimum dosya boyutu kontrolÃ¼ (Riskli bÃ¼yÃ¼k dosyalarÄ± RAM'den koruma) - Ã–rn: 50MB
                 var contentLength = response.Content.Headers.ContentLength;
                 if (contentLength.HasValue && contentLength.Value > 50 * 1024 * 1024)
-                    throw new Exception("PDF dosya boyutu çok büyük (Maks. 50MB izni var).");
-                
-                // RAM üzerine indirme
+                    throw new Exception("PDF dosya boyutu Ã§ok bÃ¼yÃ¼k (Maks. 50MB izni var).");
+
+                // RAM Ã¼zerine indirme
                 byte[] pdfBytes = await response.Content.ReadAsByteArrayAsync();
 
-                // Ýçeriðin gerçekten PDF olduðunu doðrula (%PDF- baþlýðý)
-                if (pdfBytes == null || pdfBytes.Length < 5)
-                    throw new Exception("Sunucu boþ veya çok kýsa bir yanýt döndürdü. URL'yi kontrol edin.");
+                var sessionInfo = InitializePdfSessionFromBytes(pdfBytes);
 
-                if (pdfBytes[0] != 0x25 || pdfBytes[1] != 0x50 || pdfBytes[2] != 0x44 || pdfBytes[3] != 0x46)
-                {
-                    var preview = System.Text.Encoding.ASCII.GetString(pdfBytes, 0, Math.Min(64, pdfBytes.Length))
-                                      .Replace("\r", " ").Replace("\n", " ").Trim();
-                    throw new Exception(
-                        $"Ýndirilen içerik PDF deðil. Sunucu farklý bir yanýt döndürdü (ilk 64 byte: \"{preview}\"). " +
-                        "URL'nin doðrudan bir PDF dosyasýna iþaret ettiðinden ve eriþim için giriþ gerektirmediðinden emin olun.");
-                }
-
-                int pageCount = 0;
-
-                // Reflection üzerinden sayfa miktarýný saptama
-                try
-                {
-                    Assembly pdfiumAssembly = Assembly.Load("PdfiumViewer");
-                    Type pdfDocType = pdfiumAssembly.GetType("PdfiumViewer.PdfDocument");
-                    var loadMethod = pdfDocType.GetMethod("Load", new[] { typeof(Stream) });
-
-                    using (var ms = new MemoryStream(pdfBytes))
-                    {
-                        object document = null;
-                        try
-                        {
-                            document = loadMethod.Invoke(null, new object[] { ms });
-                            var pageCountProp = pdfDocType.GetProperty("PageCount");
-                            pageCount = (int)pageCountProp.GetValue(document);
-                        }
-                        finally
-                        {
-                            if (document != null)
-                                pdfDocType.GetMethod("Dispose")?.Invoke(document, null);
-                        }
-                    }
-                }
-                catch (Exception ex)
-                {
-                    if (ex is TargetInvocationException tie && (tie.InnerException is DllNotFoundException || tie.InnerException?.Message.Contains("pdfium") == true))
-                        throw new Exception("NATIVE HATA: pdfium.dll eksik veya uyumsuz!", tie.InnerException);
-                        
-                    throw new Exception("PDF mimarisi çözümlenemedi. Geçerli bir PDF olduðundan emin olun.", ex);
-                }
-
-                // Oturum Guid atamasý
-                string sessionId = Guid.NewGuid().ToString("N");
-
-                // Bellekte tut (10 Dakika hareketsiz kalýnca silinir Memory Leak olmaz)
-                HttpRuntime.Cache.Insert(
-                    sessionId, 
-                    pdfBytes, 
-                    null, 
-                    System.Web.Caching.Cache.NoAbsoluteExpiration, 
-                    TimeSpan.FromMinutes(10)
-                );
-
-                var sessionInfo = new PdfSessionInfo { SessionId = sessionId, PageCount = pageCount };
-
-                // URL ? oturum eþlemesini cache'e kaydet (ayný süre)
+                // URL -> oturum eÅŸlemesini cache'e kaydet (aynÄ± sÃ¼re)
                 HttpRuntime.Cache.Insert(
                     urlKey,
                     sessionInfo,
@@ -144,7 +154,7 @@ namespace Sahtecilik.Services
         }
 
         /// <summary>
-        /// Cache üzerinde var olan PDF bytes'ýna eriþip spesifik bir sayfasýný render eder.
+        /// Cache Ã¼zerinde var olan PDF bytes'Ä±na eriÅŸip spesifik bir sayfasÄ±nÄ± render eder.
         /// (Pagination / Lazy Load Request)
         /// </summary>
         public string GetSinglePageBase64(string sessionId, int pageIndex, int dpi)
@@ -152,7 +162,7 @@ namespace Sahtecilik.Services
             // Session kontrol
             var cachedBytes = HttpRuntime.Cache.Get(sessionId) as byte[];
             if (cachedBytes == null)
-                throw new Exception("PDF oturumu zaman aþýmýna uðramýþ veya geçersiz. Lütfen sayfayý yenileyiniz.");
+                throw new Exception("PDF oturumu zaman aÅŸÄ±mÄ±na uÄŸramÄ±ÅŸ veya geÃ§ersiz. LÃ¼tfen sayfayÄ± yenileyiniz.");
 
             Assembly pdfiumAssembly = Assembly.Load("PdfiumViewer");
             Type pdfDocType = pdfiumAssembly.GetType("PdfiumViewer.PdfDocument");
@@ -170,15 +180,15 @@ namespace Sahtecilik.Services
                     int totalPages = (int)pageCountProp.GetValue(document);
 
                     if (pageIndex < 0 || pageIndex >= totalPages)
-                        throw new ArgumentOutOfRangeException("Geçersiz sayfa indeksi.");
+                        throw new ArgumentOutOfRangeException("GeÃ§ersiz sayfa indeksi.");
 
-                    // Ýstenilen tek sayfanýn Render iþlemi
+                    // Ä°stenilen tek sayfanÄ±n Render iÅŸlemi
                     using (var image = (Image)renderMethod.Invoke(document, new object[] { pageIndex, dpi, dpi, true }))
                     using (var imgStream = new MemoryStream())
                     {
                         var encoder = GetEncoder(ImageFormat.Jpeg);
                         var encoderParams = new EncoderParameters(1);
-                        // OCR hazýrlýðý için Compression kalitesi (%90 ideal)
+                        // OCR hazÄ±rlÄ±ÄŸÄ± iÃ§in Compression kalitesi (%90 ideal)
                         encoderParams.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 90L);
 
                         image.Save(imgStream, encoder, encoderParams);

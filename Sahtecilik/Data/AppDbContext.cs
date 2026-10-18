@@ -5,7 +5,16 @@ namespace Sahtecilik.Data
 {
     public class AppDbContext : DbContext
     {
+        static AppDbContext()
+        {
+            Database.SetInitializer(new MigrateDatabaseToLatestVersion<AppDbContext, Sahtecilik.Migrations.Configuration>());
+        }
+
         public AppDbContext() : base("AppDbContext")
+        {
+        }
+
+        public AppDbContext(string nameOrConnectionString) : base(nameOrConnectionString)
         {
         }
 

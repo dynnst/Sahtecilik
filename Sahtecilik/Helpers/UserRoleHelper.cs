@@ -1,16 +1,17 @@
-using System;
+ï»¿using System;
 using System.Linq;
 using Sahtecilik.Data;
+using Sahtecilik.Infrastructure;
 
 namespace Sahtecilik.Helpers
 {
     /// <summary>
-    /// Kullanıcı rolünü ve yetkilerini kontrol etmek için helper sınıfı
+    /// KullanÄ±cÄ± rolÃ¼nÃ¼ ve yetkilerini kontrol etmek iÃ§in helper sÄ±nÄ±fÄ±
     /// </summary>
     public class UserRoleHelper
     {
         /// <summary>
-        /// Sicil numarasına göre kullanıcı rolünü öğren
+        /// Sicil numarasÄ±na gÃ¶re kullanÄ±cÄ± rolÃ¼nÃ¼ Ã¶ÄŸren
         /// </summary>
         public static string GetUserRoleBySicil(string sicil)
         {
@@ -22,7 +23,7 @@ namespace Sahtecilik.Helpers
         }
 
         /// <summary>
-        /// Sicil numarasına göre kullanıcı bilgilerini getir
+        /// Sicil numarasÄ±na gÃ¶re kullanÄ±cÄ± bilgilerini getir
         /// </summary>
         public static (string FullName, string Role, bool IsActive, DateTime? LastLogin) GetUserInfoBySicil(string sicil)
         {
@@ -30,38 +31,38 @@ namespace Sahtecilik.Helpers
             {
                 var user = context.E_Users.FirstOrDefault(u => u.fldSicil == sicil);
                 if (user == null)
-                    return ("Bulunamadı", null, false, null);
+                    return ("BulunamadÄ±", null, false, null);
 
                 return ($"{user.fldName} {user.fldLastName}", user.Role, user.IsActive, user.LastLogin);
             }
         }
 
         /// <summary>
-        /// Kullanıcı admin mi kontrol et
+        /// KullanÄ±cÄ± admin mi kontrol et
         /// </summary>
         public static bool IsAdmin(string sicil)
         {
-            return GetUserRoleBySicil(sicil) == "Admin";
+            return GetUserRoleBySicil(sicil) == AppRoles.Admin;
         }
 
         /// <summary>
-        /// Kullanıcı teacher mi kontrol et
+        /// KullanÄ±cÄ± teacher mi kontrol et
         /// </summary>
         public static bool IsTeacher(string sicil)
         {
-            return GetUserRoleBySicil(sicil) == "Teacher";
+            return GetUserRoleBySicil(sicil) == AppRoles.Teacher;
         }
 
         /// <summary>
-        /// Kullanıcı student mi kontrol et
+        /// KullanÄ±cÄ± student mi kontrol et
         /// </summary>
         public static bool IsStudent(string sicil)
         {
-            return GetUserRoleBySicil(sicil) == "Student";
+            return GetUserRoleBySicil(sicil) == AppRoles.Student;
         }
 
         /// <summary>
-        /// Kullanıcının aktif olup olmadığını kontrol et
+        /// KullanÄ±cÄ±nÄ±n aktif olup olmadÄ±ÄŸÄ±nÄ± kontrol et
         /// </summary>
         public static bool IsUserActive(string sicil)
         {
@@ -72,22 +73,22 @@ namespace Sahtecilik.Helpers
         }
 
         /// <summary>
-        /// Rol açıklamasını getir (Türkçe)
+        /// Rol aÃ§Ä±klamasÄ±nÄ± getir (TÃ¼rkÃ§e)
         /// </summary>
         public static string GetRoleDescription(string role)
         {
-            if (role == "Admin")
-                return "?? ADMİN - Tüm belgeleri oluştur, düzenle, sil + Bölge yönetimi";
-            else if (role == "Teacher")
-                return "????? ÖĞRETMEN - Kendi eklediği belgeleri düzenle, sil + Bölge yönetimi";
-            else if (role == "Student")
-                return "????? ÖĞRENCİ - Sadece referans belgeleri görüntüle (Detay sekmesi)";
+            if (role == AppRoles.Admin)
+                return "?? ADMÄ°N - TÃ¼m belgeleri oluÅŸtur, dÃ¼zenle, sil + BÃ¶lge yÃ¶netimi";
+            else if (role == AppRoles.Teacher)
+                return "????? Ã–ÄRETMEN - Kendi eklediÄŸi belgeleri dÃ¼zenle, sil + BÃ¶lge yÃ¶netimi";
+            else if (role == AppRoles.Student)
+                return "????? Ã–ÄRENCÄ° - Sadece referans belgeleri gÃ¶rÃ¼ntÃ¼le (Detay sekmesi)";
             else
                 return "? Bilinmeyen Rol";
         }
 
         /// <summary>
-        /// Sistemdeki toplam kullanıcı sayısını getir
+        /// Sistemdeki toplam kullanÄ±cÄ± sayÄ±sÄ±nÄ± getir
         /// </summary>
         public static int GetTotalUserCount()
         {
@@ -98,22 +99,22 @@ namespace Sahtecilik.Helpers
         }
 
         /// <summary>
-        /// Rol bazlı kullanıcı sayılarını getir
+        /// Rol bazlÄ± kullanÄ±cÄ± sayÄ±larÄ±nÄ± getir
         /// </summary>
         public static (int AdminCount, int TeacherCount, int StudentCount) GetUserCountByRole()
         {
             using (var context = new CezaDbContext())
             {
-                int admins = context.E_Users.Count(u => u.Role == "Admin");
-                int teachers = context.E_Users.Count(u => u.Role == "Teacher");
-                int students = context.E_Users.Count(u => u.Role == "Student");
+                int admins = context.E_Users.Count(u => u.Role == AppRoles.Admin);
+                int teachers = context.E_Users.Count(u => u.Role == AppRoles.Teacher);
+                int students = context.E_Users.Count(u => u.Role == AppRoles.Student);
 
                 return (admins, teachers, students);
             }
         }
 
         /// <summary>
-        /// Sicil numarasının sistemde mevcut olup olmadığını kontrol et
+        /// Sicil numarasÄ±nÄ±n sistemde mevcut olup olmadÄ±ÄŸÄ±nÄ± kontrol et
         /// </summary>
         public static bool UserExists(string sicil)
         {
@@ -124,3 +125,4 @@ namespace Sahtecilik.Helpers
         }
     }
 }
+

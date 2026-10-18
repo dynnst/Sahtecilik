@@ -55,7 +55,7 @@
       <HintPath>..\packages\Microsoft.CodeDom.Providers.DotNetCompilerPlatform.2.0.1\lib\net45\Microsoft.CodeDom.Providers.DotNetCompilerPlatform.dll</HintPath>
     </Reference>
     <Reference Include="Microsoft.CSharp" />
-    <Reference Include="MMMReaderDotNet40">
+    <Reference Include="MMMReaderDotNet40" Condition="Exists('..\..\..\..\..\..\Program Files (x86)\Thales\Gemalto Document Reader SDK\3.7.1.18\Bin\MMMReaderDotNet40.dll')">
       <HintPath>..\..\..\..\..\..\Program Files (x86)\Thales\Gemalto Document Reader SDK\3.7.1.18\Bin\MMMReaderDotNet40.dll</HintPath>
     </Reference>
     <Reference Include="System" />
@@ -209,6 +209,8 @@
     <Compile Include="Services\PdfRenderService.cs" />
     <Compile Include="Services\RegionAnalysisService.cs" />
     <Compile Include="Services\RegionSemanticsForensics.cs" />
+    <Compile Include="Services\DocumentPreprocessingService.cs" />
+    <Compile Include="Services\DocumentMrzScannerService.cs" />
     <Compile Include="Services\DocumentImageAlignmentService.cs" />
     <Compile Include="Services\DocumentPairGeometryValidator.cs" />
     <Compile Include="Services\DocumentCheckDigitService.cs" />
@@ -391,6 +393,7 @@
     <Content Include="Views\Shared\Error.cshtml" />
     <Content Include="Views\Shared\Unauthorized.cshtml" />
     <Content Include="Views\Shared\_Layout.cshtml" />
+    <Content Include="Views\Shared\_InspectionWorkflowHeader.cshtml" />
     <Content Include="Views\Home\About.cshtml" />
     <Content Include="Views\Home\Contact.cshtml" />
     <Content Include="Views\Home\Dashboard.cshtml" />
@@ -402,6 +405,7 @@
     <Content Include="Views\ReferenceDocument\Edit.cshtml" />
     <Content Include="Views\ReferenceDocument\EditOfflinePackage.cshtml" />
     <Content Include="Views\ReferenceDocument\Details.cshtml" />
+    <Content Include="Views\Inspection\Index.cshtml" />
     <Content Include="Views\Inspection\Create.cshtml" />
     <Content Include="Views\Inspection\Compare.cshtml" />
     <Content Include="Views\Inspection\History.cshtml" />
@@ -413,6 +417,7 @@
     <Content Include="Views\Admin\Dashboard.cshtml" />
     <Content Include="Views\Inspection\ForensicReport.cshtml" />
     <Content Include="Views\Inspection\LivePdfViewer.cshtml" />
+    <Content Include="Views\Inspection\OfficialReport.cshtml" />
     <Content Include="Scripts\tesseract\eng.traineddata.gz" />
     <Content Include="Scripts\tesseract\tesseract-core.wasm" />
   </ItemGroup>
@@ -473,7 +478,8 @@
     </EmbeddedResource>
   </ItemGroup>
   <ItemGroup>
-    <Analyzer Include="..\..\..\..\..\..\Program Files %28x86%29\Thales\Gemalto Document Reader SDK\3.7.1.18\Bin\MMMReaderDotNet40.dll" />
+    <Compile Include="Infrastructure\AppRoles.cs" />
+    <Compile Include="Infrastructure\ServiceFactory.cs" />
   </ItemGroup>
   <PropertyGroup>
     <VisualStudioVersion Condition="'$(VisualStudioVersion)' == ''">10.0</VisualStudioVersion>

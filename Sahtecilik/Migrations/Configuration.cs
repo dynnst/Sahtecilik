@@ -1,11 +1,11 @@
-﻿namespace Sahtecilik.Migrations
+namespace Sahtecilik.Migrations
 {
     using System;
     using System.Data.Entity;
     using System.Data.Entity.Migrations;
     using System.Linq;
 
-    internal sealed class Configuration : DbMigrationsConfiguration<Sahtecilik.Data.AppDbContext>
+    public sealed class Configuration : DbMigrationsConfiguration<Sahtecilik.Data.AppDbContext>
     {
         public Configuration()
         {

@@ -70,6 +70,7 @@ namespace Sahtecilik.ViewModels
 
         public DocumentAnalysisReport AnalysisReport { get; set; }
         public ComprehensiveForensicReport ForensicReport { get; set; }
+        public MrzExtractionResult MrzResult { get; set; }
 
         // =========================
         // UI HELPERS
@@ -78,6 +79,9 @@ namespace Sahtecilik.ViewModels
         {
             get
             {
+                if (ForensicReport != null)
+                    return ForensicReport.CombinedBadge;
+
                 if (AnalysisReport != null)
                     return AnalysisReport.OverallBadge;
 
@@ -94,6 +98,9 @@ namespace Sahtecilik.ViewModels
         {
             get
             {
+                if (ForensicReport != null)
+                    return ForensicReport.CombinedVerdict;
+
                 if (AnalysisReport != null)
                     return AnalysisReport.OverallVerdict;
 

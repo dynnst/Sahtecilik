@@ -48,8 +48,8 @@ namespace Sahtecilik.Services
             if (refBmp == null || subBmp == null)
                 return new List<ForensicTechniqueResult>();
 
-            using (var refW = NormalizeSquare(refBmp, WorkSize))
-            using (var subW = NormalizeSquare(subBmp, WorkSize))
+            using (var refW = NormalizePreservingAspect(refBmp, WorkSize))
+            using (var subW = NormalizePreservingAspect(subBmp, WorkSize))
             {
                 return RunAllTechniques(refW, subW, channel);
             }
@@ -66,7 +66,9 @@ namespace Sahtecilik.Services
                 BlockinessAnalysis(refW, subW, channel),
                 HighFrequencyResidualAnalysis(refW, subW, channel),
                 FineStructurePrintAnalysis(refW, subW, channel),
-                GridAnisotropyAnalysis(refW, subW, channel)
+                GridAnisotropyAnalysis(refW, subW, channel),
+                NativeMicroprintAnalysis(refW, subW),
+                PhotoSplicingAnalysis(refW, subW)
             };
 
             if (channel == ImageChannel.UV)
@@ -77,16 +79,34 @@ namespace Sahtecilik.Services
             return list;
         }
 
-        private static Bitmap NormalizeSquare(Bitmap src, int size)
+        /// <summary>
+        /// Görseli en-boy oranını bozmadan belirlenen çalışma boyutuna ortalayarak ölçekler.
+        /// Bölge kırpıntılarının (ROI) ve mikrobaskı harflerinin ezilip bozulmasını engeller.
+        /// </summary>
+        private static Bitmap NormalizePreservingAspect(Bitmap src, int size)
         {
             var bmp = new Bitmap(size, size, PixelFormat.Format24bppRgb);
             using (var g = Graphics.FromImage(bmp))
             {
+                g.Clear(Color.Black);
                 g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                 g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                g.DrawImage(src, 0, 0, size, size);
+                g.SmoothingMode = SmoothingMode.HighQuality;
+
+                double scale = Math.Min((double)size / src.Width, (double)size / src.Height);
+                int scaledW = Math.Max(1, (int)Math.Round(src.Width * scale));
+                int scaledH = Math.Max(1, (int)Math.Round(src.Height * scale));
+                int posX = (size - scaledW) / 2;
+                int posY = (size - scaledH) / 2;
+
+                g.DrawImage(src, posX, posY, scaledW, scaledH);
             }
             return bmp;
+        }
+
+        private static Bitmap NormalizeSquare(Bitmap src, int size)
+        {
+            return NormalizePreservingAspect(src, size);
         }
 
         #region Teknik Metodlar
@@ -602,6 +622,116 @@ namespace Sahtecilik.Services
             Array.Sort(vals);
             int thresh = vals[(int)((vals.Length - 1) * quantileApprox)];
             return vals.Count(v => v <= thresh) / (double)vals.Length;
+        }
+
+        private static ForensicTechniqueResult NativeMicroprintAnalysis(Bitmap refB, Bitmap subB)
+        {
+            var r = new ForensicTechniqueResult
+            {
+                TechniqueId = "MICROPRINT_SHARPNESS",
+                Title = "Mikrobaskı ve İnce Detay Keskinliği",
+                Description = "Yüksek çözünürlüklü çizgi ve harf kenar geçiş dikliği; lazer/inkjet mürekkep dağılması tespiti."
+            };
+
+            double refSharpness = CalculateStrokeSharpness(refB);
+            double subSharpness = CalculateStrokeSharpness(subB);
+
+            double ratio = refSharpness > 1e-6 ? subSharpness / refSharpness : 1.0;
+            double score = Math.Min(100.0, Math.Max(0.0, (1.0 - Math.Abs(1.0 - ratio) * 0.85) * 100.0));
+            r.ScorePercent = Math.Round(score, 1);
+
+            if (ratio < 0.65)
+                r.Findings.Add($"Çizgi/harf kenar geçişleri referanstan belirgin derecede bulanık (Keskinlik oranı: {ratio:F2}). Mürekkep püskürtmeli (inkjet) veya düşük çözünürlüklü sahte baskı şüphesi.");
+            else if (ratio > 1.45)
+                r.Findings.Add("Aşırı yapay kenar sertliği — dijital keskinleştirme (sharpening) uygulanmış olabilir.");
+            else
+                r.Findings.Add("Mikrobaskı ve ince çizgi keskinliği referansla uyumlu.");
+
+            return r;
+        }
+
+        private static ForensicTechniqueResult PhotoSplicingAnalysis(Bitmap refB, Bitmap subB)
+        {
+            var r = new ForensicTechniqueResult
+            {
+                TechniqueId = "SPLICING_EDGE_DISCONTINUITY",
+                Title = "Montaj / Fotoğraf Değiştirme Tespiti",
+                Description = "Fotoğraf ve kimlik alanı kenarlarında yapıştırma, kesme ve piksel sıçrama izleri."
+            };
+
+            double edgeDiscontinuity = CalculateEdgeDiscontinuity(subB);
+            double score = Math.Max(0.0, Math.Min(100.0, 100.0 - edgeDiscontinuity * 120.0));
+            r.ScorePercent = Math.Round(score, 1);
+
+            if (edgeDiscontinuity > 0.45)
+                r.Findings.Add("Bölge sınırlarında anormal gradyan sıçraması — fotoğraf montajı veya sonradan ekleme şüphesi.");
+            else
+                r.Findings.Add("Bölge sınırlarında montaj veya kesme izine rastlanmadı.");
+
+            return r;
+        }
+
+        private static double CalculateStrokeSharpness(Bitmap bmp)
+        {
+            int w = bmp.Width, h = bmp.Height;
+            var g = new double[w * h];
+            FillGray(bmp, g);
+
+            var gradMagnitudes = new List<double>(w * h / 4);
+            for (int y = 1; y < h - 1; y += 2)
+            {
+                int yw = y * w;
+                for (int x = 1; x < w - 1; x += 2)
+                {
+                    double gx = g[yw + x + 1] - g[yw + x - 1];
+                    double gy = g[(y + 1) * w + x] - g[(y - 1) * w + x];
+                    double mag = Math.Sqrt(gx * gx + gy * gy);
+                    if (mag > 15) gradMagnitudes.Add(mag);
+                }
+            }
+
+            if (gradMagnitudes.Count == 0) return 0;
+            gradMagnitudes.Sort();
+            // En keskin %20'lik kenarların ortalama dikliği
+            int topCount = Math.Max(1, (int)(gradMagnitudes.Count * 0.2));
+            double sum = 0;
+            for (int i = gradMagnitudes.Count - topCount; i < gradMagnitudes.Count; i++)
+                sum += gradMagnitudes[i];
+
+            return sum / topCount;
+        }
+
+        private static double CalculateEdgeDiscontinuity(Bitmap bmp)
+        {
+            int w = bmp.Width, h = bmp.Height;
+            var g = new double[w * h];
+            FillGray(bmp, g);
+
+            // Çerçeve kenarlarındaki ani renk/gradyan sıçramalarını ölç
+            double borderGradSum = 0;
+            int borderPixelCount = 0;
+
+            int margin = Math.Max(2, Math.Min(w, h) / 15);
+
+            for (int y = margin; y < h - margin; y++)
+            {
+                double leftGrad = Math.Abs(g[y * w + margin] - g[y * w + margin - 2]);
+                double rightGrad = Math.Abs(g[y * w + w - margin] - g[y * w + w - margin + 2]);
+                borderGradSum += leftGrad + rightGrad;
+                borderPixelCount += 2;
+            }
+
+            for (int x = margin; x < w - margin; x++)
+            {
+                double topGrad = Math.Abs(g[margin * w + x] - g[(margin - 2) * w + x]);
+                double bottomGrad = Math.Abs(g[(h - margin) * w + x] - g[(h - margin + 2) * w + x]);
+                borderGradSum += topGrad + bottomGrad;
+                borderPixelCount += 2;
+            }
+
+            double avgBorderGrad = borderPixelCount > 0 ? borderGradSum / borderPixelCount : 0;
+            // Normalleştirilmiş süreksizlik oranı (0-1)
+            return Math.Min(1.0, avgBorderGrad / 120.0);
         }
 
         #endregion

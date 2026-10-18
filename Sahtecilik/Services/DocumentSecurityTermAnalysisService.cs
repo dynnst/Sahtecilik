@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using Sahtecilik.Models;
@@ -9,6 +10,7 @@ namespace Sahtecilik.Services
     public sealed class DocumentSecurityTermAnalysisRequest
     {
         public string TermId { get; set; }
+        public string PreferredLayer { get; set; }
         public string RefVis { get; set; }
         public string SubVis { get; set; }
         public string RefUv { get; set; }
@@ -28,8 +30,11 @@ namespace Sahtecilik.Services
         public bool Available { get; set; }
         public string Message { get; set; }
         public string Layer { get; set; }
+        public bool IsFallbackLayer { get; set; }
+        public string FallbackNote { get; set; }
         public double ScorePercent { get; set; }
         public string BadgeClass { get; set; }
+        public string StatusLabel { get; set; }
         public List<ForensicTechniqueResult> Techniques { get; set; } = new List<ForensicTechniqueResult>();
     }
 
@@ -37,63 +42,223 @@ namespace Sahtecilik.Services
     {
         public DocumentSecurityTermAnalysisResult Analyze(DocumentSecurityTermAnalysisRequest request)
         {
-            var term = DocumentSecurityGlossary.Find(request?.TermId);
+            if (request == null || string.IsNullOrWhiteSpace(request.TermId))
+            {
+                return new DocumentSecurityTermAnalysisResult
+                {
+                    Success = false,
+                    Message = "Analiz edilecek güvenlik terimi belirtilmedi."
+                };
+            }
+
+            var term = DocumentSecurityGlossary.Find(request.TermId);
             if (term == null)
             {
                 return new DocumentSecurityTermAnalysisResult
                 {
                     Success = false,
-                    Message = "Güvenlik terimi bulunamadı."
+                    Message = $"'{request.TermId}' tanımlı güvenlik terimi bulunamadı."
                 };
             }
 
-            var selected = SelectLayer(term, request);
+            var selected = ResolveOptimalLayer(term, request);
             var result = new DocumentSecurityTermAnalysisResult
             {
                 Term = term,
                 Success = true,
-                Layer = selected.Layer
+                Layer = selected.Layer,
+                IsFallbackLayer = selected.IsFallback,
+                FallbackNote = selected.FallbackNote
             };
 
-            if (!PathsOk(selected.RefPath, selected.SubPath))
+            if (!selected.IsAvailable)
             {
                 result.Available = false;
                 result.ScorePercent = 0;
                 result.BadgeClass = "secondary";
-                result.Message = $"{term.TitleTr} için gerekli görüntü katmanı yüklü değil: {string.Join(", ", term.RequiredLayers ?? new string[0])}.";
+                result.StatusLabel = "Katman Eksik";
+                result.Message = $"{term.TitleTr} için gerekli görüntü katmanı yüklü değil ({string.Join(", ", term.RequiredLayers ?? new string[0])}). Lütfen inceleme dosyasına ilgili spektral görüntüyü ekleyiniz.";
                 return result;
             }
 
-            var channel = selected.Layer == "uv" ? ImageChannel.UV
-                : selected.Layer == "ir" ? ImageChannel.IR
-                : ImageChannel.Visible;
+            try
+            {
+                var channel = selected.Layer == "uv" ? ImageChannel.UV
+                    : selected.Layer == "ir" ? ImageChannel.IR
+                    : ImageChannel.Visible;
 
-            result.Techniques = ForensicAnalysisEngine.AnalyzePair(selected.RefPath, selected.SubPath, channel);
-            result.Techniques = FilterForProfile(term.AnalysisProfile, result.Techniques).ToList();
-            if (!result.Techniques.Any())
-                result.Techniques = ForensicAnalysisEngine.AnalyzePair(selected.RefPath, selected.SubPath, channel);
+                var techniques = new List<ForensicTechniqueResult>();
 
-            AddTermFinding(term, result.Techniques);
+                // 1. Öncelikli adli teknikler (Faz-1 domain algoritmaları)
+                AddSpecializedTechniques(term, request, selected, techniques);
 
-            result.Available = true;
-            result.ScorePercent = result.Techniques.Any()
-                ? Math.Round(result.Techniques.Average(t => t.ScorePercent), 1)
-                : 0;
-            result.BadgeClass = result.ScorePercent >= 80 ? "success"
-                : result.ScorePercent >= 55 ? "warning"
-                : "danger";
-            result.Message = result.ScorePercent >= 80 ? "Görüntü tabanlı analiz referansla uyumlu."
-                : result.ScorePercent >= 55 ? "Görüntü tabanlı analizde şüpheli sapmalar var."
-                : "Görüntü tabanlı analizde yüksek sapma var.";
-            return result;
+                // 2. Genel adli filtreler (ForensicAnalysisEngine)
+                var engineTechniques = ForensicAnalysisEngine.AnalyzePair(selected.RefPath, selected.SubPath, channel);
+                var filteredEngine = FilterForProfile(term.AnalysisProfile, engineTechniques).ToList();
+                if (!filteredEngine.Any())
+                    filteredEngine = engineTechniques.Take(4).ToList();
+
+                foreach (var tech in filteredEngine)
+                {
+                    if (!techniques.Any(t => string.Equals(t.TechniqueId, tech.TechniqueId, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        techniques.Add(tech);
+                    }
+                }
+
+                if (!techniques.Any())
+                {
+                    techniques.AddRange(engineTechniques.Take(4));
+                }
+
+                // Terim beklenti ve risk açıklamalarını ilk tekniğe veya genel rapora bağla
+                AddTermFinding(term, techniques, selected.IsFallback, selected.FallbackNote);
+
+                result.Techniques = techniques;
+                result.Available = true;
+
+                // Ağırlıklı veya ortalama skor hesabı
+                result.ScorePercent = techniques.Any()
+                    ? Math.Round(techniques.Average(t => Math.Max(0, Math.Min(100, t.ScorePercent))), 1)
+                    : 0;
+
+                result.BadgeClass = result.ScorePercent >= 80 ? "success"
+                    : result.ScorePercent >= 55 ? "warning"
+                    : "danger";
+
+                result.StatusLabel = result.ScorePercent >= 80 ? "Referansla Uyumlu"
+                    : result.ScorePercent >= 55 ? "Şüpheli Sapma"
+                    : "Kritik Sapma";
+
+                if (result.ScorePercent >= 80)
+                    result.Message = "Görüntü tabanlı adli analiz referans standartlarıyla uyumlu.";
+                else if (result.ScorePercent >= 55)
+                    result.Message = "Görüntü tabanlı adli analizde şüpheli sapmalar ve tolerans dışı desenler tespit edildi.";
+                else
+                    result.Message = "Görüntü tabanlı adli analizde kritik sapma ve potansiyel tahrifat riski tespit edildi.";
+
+                if (selected.IsFallback && !string.IsNullOrEmpty(selected.FallbackNote))
+                {
+                    result.Message += " (" + selected.FallbackNote + ")";
+                }
+
+                return result;
+            }
+            catch (Exception ex)
+            {
+                return new DocumentSecurityTermAnalysisResult
+                {
+                    Term = term,
+                    Success = false,
+                    Available = false,
+                    Message = "Analiz yürütülürken hata oluştu: " + ex.Message
+                };
+            }
         }
 
-        private static void AddTermFinding(DocumentSecurityGlossary.Entry term, List<ForensicTechniqueResult> techniques)
+        private static void AddSpecializedTechniques(
+            DocumentSecurityGlossary.Entry term,
+            DocumentSecurityTermAnalysisRequest request,
+            LayerSelection selected,
+            List<ForensicTechniqueResult> techniques)
+        {
+            var id = term.TechniqueId ?? "";
+            var profile = (term.AnalysisProfile ?? "").ToLowerInvariant();
+
+            // Filigran
+            if (id == "DOC_WATERMARK" || id == "COURSE_WATERMARK_FORGERY" || profile == "watermark")
+            {
+                if (PriorityDocumentForensics.PathsOk(request.RefWatermark, request.SubWatermark))
+                {
+                    using (var r = PriorityDocumentForensics.Load(request.RefWatermark))
+                    using (var s = PriorityDocumentForensics.Load(request.SubWatermark))
+                    {
+                        if (r != null && s != null)
+                            techniques.Add(PriorityDocumentForensics.AnalyzeWatermarkLayer(r, s));
+                    }
+                }
+            }
+
+            // Mikrobaskı
+            if (id == "DOC_MICROPRINT" || profile == "micro")
+            {
+                if (PriorityDocumentForensics.PathsOk(request.RefMicro, request.SubMicro))
+                {
+                    using (var r = PriorityDocumentForensics.Load(request.RefMicro))
+                    using (var s = PriorityDocumentForensics.Load(request.SubMicro))
+                    {
+                        if (r != null && s != null)
+                            techniques.Add(PriorityDocumentForensics.AnalyzeMicroprintLayer(r, s));
+                    }
+                }
+            }
+
+            // Hologram / Kinegram / DOVID
+            if (id == "DOC_HOLOGRAM" || id == "COURSE_DOVID_KINEGRAM" || id == "DOC_DID" || id == "DOC_FLOATING_IMAGE" || profile == "hologram")
+            {
+                if (PriorityDocumentForensics.PathsOk(request.RefVis, request.SubVis))
+                {
+                    using (var r = PriorityDocumentForensics.Load(request.RefVis))
+                    using (var s = PriorityDocumentForensics.Load(request.SubVis))
+                    {
+                        if (r != null && s != null)
+                            techniques.Add(PriorityDocumentForensics.AnalyzeHologramProxy(r, s));
+                    }
+                }
+            }
+
+            // OVI (Optik Değişken Mürekkep)
+            if (id == "DOC_OVI" || id == "DOC_OVMI" || profile == "ovi")
+            {
+                if (PriorityDocumentForensics.PathsOk(request.RefVis, request.SubVis) && PriorityDocumentForensics.PathsOk(request.RefUv, request.SubUv))
+                {
+                    using (var rv = PriorityDocumentForensics.Load(request.RefVis))
+                    using (var sv = PriorityDocumentForensics.Load(request.SubVis))
+                    using (var ru = PriorityDocumentForensics.Load(request.RefUv))
+                    using (var su = PriorityDocumentForensics.Load(request.SubUv))
+                    {
+                        if (rv != null && sv != null && ru != null && su != null)
+                            techniques.Add(PriorityDocumentForensics.AnalyzeOviProxy(rv, sv, ru, su));
+                    }
+                }
+            }
+
+            // Güvenlik İpliği
+            if (id == "DOC_SECURITY_THREAD")
+            {
+                if (PriorityDocumentForensics.PathsOk(request.RefVis, request.SubVis))
+                {
+                    using (var r = PriorityDocumentForensics.Load(request.RefVis))
+                    using (var s = PriorityDocumentForensics.Load(request.SubVis))
+                    {
+                        if (r != null && s != null)
+                            techniques.Add(RegionSemanticsForensics.RunSecurityThreadPrioritySummary(r, s));
+                    }
+                }
+            }
+        }
+
+        private static void AddTermFinding(
+            DocumentSecurityGlossary.Entry term,
+            List<ForensicTechniqueResult> techniques,
+            bool isFallback,
+            string fallbackNote)
         {
             if (term == null || techniques == null || !techniques.Any()) return;
-            techniques[0].Findings.Insert(0, "Beklenen: " + term.ExpectedObservationTr);
+            var target = techniques[0];
+            if (target.Findings == null) target.Findings = new List<string>();
+
+            target.Findings.Insert(0, "Beklenen Standart: " + term.ExpectedObservationTr);
+
+            if (isFallback && !string.IsNullOrEmpty(fallbackNote))
+            {
+                target.Findings.Insert(1, "Katman Notu: " + fallbackNote);
+            }
+
             if (techniques.Any(t => t.ScorePercent < 80))
-                techniques[0].Findings.Add("Risk yorumu: " + term.ForgeryIndicatorsTr);
+            {
+                target.Findings.Add("Risk Göstergesi: " + term.ForgeryIndicatorsTr);
+            }
         }
 
         private static IEnumerable<ForensicTechniqueResult> FilterForProfile(string profile, IEnumerable<ForensicTechniqueResult> techniques)
@@ -126,38 +291,76 @@ namespace Sahtecilik.Services
             return expected.Any(x => string.Equals(value, x, StringComparison.OrdinalIgnoreCase));
         }
 
-        private static LayerSelection SelectLayer(DocumentSecurityGlossary.Entry term, DocumentSecurityTermAnalysisRequest request)
+        private static LayerSelection ResolveOptimalLayer(DocumentSecurityGlossary.Entry term, DocumentSecurityTermAnalysisRequest request)
         {
-            var layers = term.RequiredLayers ?? new string[0];
-            if (layers.Contains("watermark"))
-                return new LayerSelection("watermark", request.RefWatermark, request.SubWatermark);
-            if (layers.Contains("micro"))
-                return new LayerSelection("micro", request.RefMicro, request.SubMicro);
-            if (layers.Contains("uv"))
-                return new LayerSelection("uv", request.RefUv, request.SubUv);
-            if (layers.Contains("ir"))
-                return new LayerSelection("ir", request.RefIr, request.SubIr);
-            return new LayerSelection("vis", request.RefVis, request.SubVis);
-        }
+            var layers = (term.RequiredLayers ?? new string[0]).Select(l => l.ToLowerInvariant().Trim()).ToArray();
+            var hasVis = PriorityDocumentForensics.PathsOk(request.RefVis, request.SubVis);
+            var hasUv = PriorityDocumentForensics.PathsOk(request.RefUv, request.SubUv);
+            var hasIr = PriorityDocumentForensics.PathsOk(request.RefIr, request.SubIr);
+            var hasWatermark = PriorityDocumentForensics.PathsOk(request.RefWatermark, request.SubWatermark);
+            var hasMicro = PriorityDocumentForensics.PathsOk(request.RefMicro, request.SubMicro);
 
-        private static bool PathsOk(string refPath, string subPath)
-        {
-            return !string.IsNullOrEmpty(refPath) && !string.IsNullOrEmpty(subPath)
-                && File.Exists(refPath) && File.Exists(subPath);
+            // 1. Kullanıcı öncelikli bir katman seçtiyse ve dosya varsa
+            if (!string.IsNullOrWhiteSpace(request.PreferredLayer))
+            {
+                var pref = request.PreferredLayer.ToLowerInvariant().Trim();
+                if (pref == "uv" && hasUv) return new LayerSelection("uv", request.RefUv, request.SubUv);
+                if (pref == "ir" && hasIr) return new LayerSelection("ir", request.RefIr, request.SubIr);
+                if (pref == "watermark" && hasWatermark) return new LayerSelection("watermark", request.RefWatermark, request.SubWatermark);
+                if (pref == "micro" && hasMicro) return new LayerSelection("micro", request.RefMicro, request.SubMicro);
+                if (pref == "vis" && hasVis) return new LayerSelection("vis", request.RefVis, request.SubVis);
+            }
+
+            // 2. Terimin asıl katmanları kontrol edilsin
+            if (layers.Contains("watermark") && hasWatermark)
+                return new LayerSelection("watermark", request.RefWatermark, request.SubWatermark);
+
+            if (layers.Contains("micro") && hasMicro)
+                return new LayerSelection("micro", request.RefMicro, request.SubMicro);
+
+            if (layers.Contains("uv") && hasUv)
+                return new LayerSelection("uv", request.RefUv, request.SubUv);
+
+            if (layers.Contains("ir") && hasIr)
+                return new LayerSelection("ir", request.RefIr, request.SubIr);
+
+            if (hasVis)
+            {
+                // Terim mikrobaskı veya filigran istiyor ama özel katman yoksa, VIS üzerinden vekil inceleme yapılabilir
+                if (layers.Contains("micro") && !hasMicro)
+                    return new LayerSelection("vis", request.RefVis, request.SubVis, isFallback: true,
+                        fallbackNote: "Mikrobaskı katmanı bulunmadığından analiz yüksek çözünürlüklü görünür ışık (VIS) üzerinden gerçekleştirildi.");
+
+                if (layers.Contains("watermark") && !hasWatermark)
+                    return new LayerSelection("vis", request.RefVis, request.SubVis, isFallback: true,
+                        fallbackNote: "Filigran katmanı bulunmadığından analiz görünür ışık (VIS) üzerinden gerçekleştirildi.");
+
+                if (layers.Contains("vis") || !layers.Any())
+                    return new LayerSelection("vis", request.RefVis, request.SubVis);
+            }
+
+            // Hiçbiri yok veya strictly UV/IR gerektiren terim için UV/IR yok
+            return new LayerSelection("none", null, null, isAvailable: false);
         }
 
         private sealed class LayerSelection
         {
-            public LayerSelection(string layer, string refPath, string subPath)
+            public LayerSelection(string layer, string refPath, string subPath, bool isAvailable = true, bool isFallback = false, string fallbackNote = null)
             {
                 Layer = layer;
                 RefPath = refPath;
                 SubPath = subPath;
+                IsAvailable = isAvailable && !string.IsNullOrEmpty(refPath) && !string.IsNullOrEmpty(subPath);
+                IsFallback = isFallback;
+                FallbackNote = fallbackNote;
             }
 
             public string Layer { get; }
             public string RefPath { get; }
             public string SubPath { get; }
+            public bool IsAvailable { get; }
+            public bool IsFallback { get; }
+            public string FallbackNote { get; }
         }
     }
 }

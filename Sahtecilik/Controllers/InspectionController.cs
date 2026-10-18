@@ -1,16 +1,19 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Web;
 using System.Web.Mvc;
 using Newtonsoft.Json;
 using Sahtecilik.Data;
 using Sahtecilik.Models;
 using Sahtecilik.Services;
 using Sahtecilik.ViewModels;
+
+using Sahtecilik.Infrastructure;
 
 namespace Sahtecilik.Controllers
 {
@@ -19,31 +22,456 @@ namespace Sahtecilik.Controllers
     {
         private readonly IInspectionService _inspectionService;
         private readonly IReferenceDocumentService _referenceDocumentService;
+        private readonly AppDbContext _dbContext;
 
-        // TODO: Dependency injection ile değiştirilecek
+        // Parametre almayan constructor: ASP.NET MVC'nin varsayılan activator'ı için.
+        // Tek bir AppDbContext açılır; iki servis aynı context'i paylaşır.
         public InspectionController()
         {
-            _inspectionService = new InspectionService(new AppDbContext());
-            _referenceDocumentService = new ReferenceDocumentService(new AppDbContext());
+            _dbContext = new AppDbContext();
+            _inspectionService = ServiceFactory.CreateInspectionService(_dbContext);
+            _referenceDocumentService = ServiceFactory.CreateReferenceDocumentService(_dbContext);
         }
 
-        private string CurrentUserName => User?.Identity?.Name ?? string.Empty;
-        private string CurrentUserFullName => (Session["UserFullName"] ?? CurrentUserName ?? "Sistem").ToString();
+        // DI container kullanıldığında (Ninject vb.) çağrılacak constructor.
+        public InspectionController(IInspectionService inspectionService,
+            IReferenceDocumentService referenceDocumentService,
+            AppDbContext dbContext)
+        {
+            _dbContext = dbContext ?? new AppDbContext();
+            _inspectionService = inspectionService ?? ServiceFactory.CreateInspectionService(_dbContext);
+            _referenceDocumentService = referenceDocumentService ?? ServiceFactory.CreateReferenceDocumentService(_dbContext);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                _dbContext?.Dispose();
+            base.Dispose(disposing);
+        }
+
+        // Sicil numarası FormsAuth ticket'ından gelir (User.Identity.Name)
+        private string CurrentUserSicil => User?.Identity?.Name ?? string.Empty;
+        private string CurrentUserName  => CurrentUserSicil;
+
+        // Görüntüleme adı: önce FormsAuth ticket'ından, yoksa Session'dan alınır
+        private string CurrentUserFullName =>
+            (Session?["UserFullName"] ?? CurrentUserSicil ?? "Sistem").ToString();
 
         private bool CanAccessInspection(InspectionCase inspection)
         {
             if (inspection == null) return false;
-            if (User.IsInRole("Admin")) return true;
+            if (User.IsInRole(AppRoles.Admin)) return true;
 
-            return string.Equals(inspection.OperatorName, CurrentUserFullName, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(inspection.OperatorName, CurrentUserName, StringComparison.OrdinalIgnoreCase);
+            // Öncelikle ID (sicil) bazlı kontrol — en güvenilir yöntem
+            if (!string.IsNullOrWhiteSpace(inspection.OperatorSicil))
+                return string.Equals(inspection.OperatorSicil, CurrentUserSicil,
+                    StringComparison.OrdinalIgnoreCase);
+
+            // Geriye dönük uyumluluk: eski kayıtlarda OperatorSicil boş olabilir
+            return string.Equals(inspection.OperatorName, CurrentUserFullName,
+                    StringComparison.OrdinalIgnoreCase)
+                || string.Equals(inspection.OperatorName, CurrentUserSicil,
+                    StringComparison.OrdinalIgnoreCase);
+        }
+
+        // GET: Inspection or Inspection/Index (Tek Ekran Konsolide Triage & Teşhis Merkezi)
+        public ActionResult Index(int? id = null)
+        {
+            var availableDocs = _referenceDocumentService.GetAll() ?? new List<ReferenceDocument>();
+            var recentCases = _inspectionService.GetHistory()?.Where(CanAccessInspection).Take(20).ToList() ?? new List<InspectionCase>();
+
+            InspectionCase activeCase = null;
+            ReferenceDocument activeRef = null;
+
+            if (id.HasValue && id.Value > 0)
+            {
+                activeCase = _inspectionService.GetById(id.Value);
+                if (activeCase != null && CanAccessInspection(activeCase))
+                {
+                    activeRef = _referenceDocumentService.GetByIdWithRegions(activeCase.ReferenceDocumentId);
+                }
+            }
+            else if (recentCases.Any())
+            {
+                activeCase = recentCases.First();
+                if (activeCase != null)
+                {
+                    activeRef = _referenceDocumentService.GetByIdWithRegions(activeCase.ReferenceDocumentId);
+                }
+            }
+
+            ViewBag.AvailableDocuments = availableDocs;
+            ViewBag.RecentInspections = recentCases;
+            ViewBag.ActiveInspection = activeCase;
+            ViewBag.ActiveReference = activeRef;
+
+            return View();
+        }
+
+        // POST: Inspection/RunUnifiedAnalysis
+        [HttpPost]
+        [ValidateInput(false)]
+        public JsonResult RunUnifiedAnalysis(int? inspectionId, HttpPostedFileBase visImage, HttpPostedFileBase uvImage, HttpPostedFileBase irImage, int? referenceDocumentId, string manualMrz = null)
+        {
+            try
+            {
+                InspectionCase inspection = null;
+
+                // 1. Yeni belge yüklendiyse yeni inceleme kaydı oluştur
+                if (visImage != null && visImage.ContentLength > 0)
+                {
+                    string subVisPath = SaveUploadedFile(visImage, "vis");
+                    string subUvPath = uvImage != null && uvImage.ContentLength > 0 ? SaveUploadedFile(uvImage, "uv") : null;
+                    string subIrPath = irImage != null && irImage.ContentLength > 0 ? SaveUploadedFile(irImage, "ir") : null;
+
+                    int refId = referenceDocumentId.GetValueOrDefault(0);
+
+                    // Referans seçilmediyse veya 0 ise MRZ'den otomatik referans bulmaya çalış
+                    if (refId <= 0)
+                    {
+                        string physVis = MapVirtualToPhysical(subVisPath);
+                        if (!string.IsNullOrEmpty(physVis) && System.IO.File.Exists(physVis))
+                        {
+                            try
+                            {
+                                var autoScan = DocumentMrzScannerService.ScanAndMatch(physVis, _dbContext);
+                                if (autoScan != null && autoScan.MatchedReferenceDocumentId.HasValue)
+                                {
+                                    refId = autoScan.MatchedReferenceDocumentId.Value;
+                                }
+                            }
+                            catch { }
+                        }
+
+                        // Hâlâ bulunamadıysa ilk referans belgeyi varsayılan al
+                        if (refId <= 0)
+                        {
+                            var firstDoc = _referenceDocumentService.GetAll()?.FirstOrDefault();
+                            if (firstDoc != null) refId = firstDoc.Id;
+                        }
+                    }
+
+                    if (refId <= 0)
+                    {
+                        return Json(new { success = false, message = "Sistemde karşılaştırma yapılacak kayıtlı referans belge bulunamadı. Lütfen önce referans belge ekleyin." });
+                    }
+
+                    inspection = new InspectionCase
+                    {
+                        ReferenceDocumentId = refId,
+                        ImageSource = "unified_hub",
+                        OperatorName = CurrentUserFullName,
+                        OperatorSicil = CurrentUserSicil,
+                        InspectedAt = DateTime.Now,
+                        SubmittedImagePath = subVisPath,
+                        SubmittedUvImagePath = subUvPath,
+                        SubmittedIrImagePath = subIrPath
+                    };
+
+                    _inspectionService.Create(inspection);
+                }
+                else if (inspectionId.HasValue && inspectionId.Value > 0)
+                {
+                    inspection = _inspectionService.GetById(inspectionId.Value);
+                    if (inspection == null)
+                        return Json(new { success = false, message = $"#{inspectionId.Value} numaralı inceleme dosyası bulunamadı." });
+
+                    if (!CanAccessInspection(inspection))
+                        return Json(new { success = false, message = "Bu inceleme dosyasına erişim yetkiniz bulunmuyor." });
+                }
+                else
+                {
+                    return Json(new { success = false, message = "Lütfen incelenecek bir belge görseli yükleyin veya mevcut bir inceleme seçin." });
+                }
+
+                // 2. Referans belgeyi çek
+                var refDoc = _referenceDocumentService.GetByIdWithRegions(inspection.ReferenceDocumentId);
+                if (refDoc == null)
+                {
+                    return Json(new { success = false, message = $"İncelemeye ait referans belge (ID: {inspection.ReferenceDocumentId}) bulunamadı." });
+                }
+
+                string physSubVis = MapVirtualToPhysical(inspection.SubmittedImagePath);
+                string physSubUv = MapVirtualToPhysical(inspection.SubmittedUvImagePath);
+                string physSubIr = MapVirtualToPhysical(inspection.SubmittedIrImagePath);
+                string physSubWm = MapVirtualToPhysical(inspection.SubmittedWatermarkImagePath);
+                string physSubMc = MapVirtualToPhysical(inspection.SubmittedMicroPrintImagePath);
+
+                string physRefVis = MapVirtualToPhysical(refDoc.VisibleImagePath);
+                string physRefUv = MapVirtualToPhysical(refDoc.UvImagePath);
+                string physRefIr = MapVirtualToPhysical(refDoc.IrImagePath);
+                string physRefWm = MapVirtualToPhysical(refDoc.WatermarkImagePath);
+                string physRefMc = MapVirtualToPhysical(refDoc.MicroPrintImagePath);
+
+                // ==========================================
+                // BOYUT 1: MRZ ve Optik Karakter Doğrulama
+                // ==========================================
+                MrzExtractionResult mrz = null;
+                if (!string.IsNullOrWhiteSpace(manualMrz))
+                {
+                    mrz = DocumentMrzScannerService.ParseDirectMrz(manualMrz, _dbContext);
+                }
+                else if (!string.IsNullOrEmpty(physSubVis) && System.IO.File.Exists(physSubVis))
+                {
+                    try
+                    {
+                        mrz = DocumentMrzScannerService.ScanAndMatch(physSubVis, _dbContext);
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Debug.WriteLine("MRZ Scan Error: " + ex.Message);
+                    }
+                }
+
+                DocumentTextValidationResult checkDigitResult = null;
+                if (mrz != null && !string.IsNullOrWhiteSpace(mrz.RawMrzText))
+                {
+                    try
+                    {
+                        var checkSvc = new DocumentCheckDigitService();
+                        checkDigitResult = checkSvc.Validate("mrz", mrz.RawMrzText);
+                    }
+                    catch { }
+                }
+
+                double mrzScore = 0;
+                string mrzStatusLabel = "MRZ Algılanamadı";
+                string mrzBadgeClass = "secondary";
+
+                if (checkDigitResult != null)
+                {
+                    mrzScore = checkDigitResult.ScorePercent;
+                    mrzStatusLabel = checkDigitResult.StatusLabel;
+                    mrzBadgeClass = checkDigitResult.BadgeClass;
+                }
+                else if (mrz != null && mrz.Lines.Any())
+                {
+                    mrzScore = mrz.AllChecksPassed ? 100 : 60;
+                    mrzStatusLabel = mrz.AllChecksPassed ? "Kontrol Haneleri Geçerli" : "Şüpheli Kontrol Hanesi";
+                    mrzBadgeClass = mrz.AllChecksPassed ? "success" : "warning";
+                }
+
+                // ==========================================
+                // BOYUT 2: Çoklu Spektral Karşılaştırma (VIS, UV, IR)
+                // ==========================================
+                ComprehensiveForensicReport forensicReport = null;
+                double spectralScore = 0;
+                string spectralStatus = "Analiz Edilemedi";
+                string spectralBadge = "secondary";
+                double visScore = 0, uvScore = 0, irScore = 0;
+
+                try
+                {
+                    var forensicSvc = new ForensicAnalysisService();
+                    forensicReport = forensicSvc.BuildFullReport(
+                        physRefVis, physRefUv, physRefIr,
+                        physSubVis, physSubUv, physSubIr,
+                        refDoc.Regions,
+                        physRefWm, physSubWm, physRefMc, physSubMc);
+
+                    if (forensicReport != null)
+                    {
+                        spectralScore = Math.Round(forensicReport.CombinedOverallScore, 1);
+                        var visBundle = forensicReport.ForensicByChannel?.FirstOrDefault(c => c.Channel == ImageChannel.Visible);
+                        var uvBundle = forensicReport.ForensicByChannel?.FirstOrDefault(c => c.Channel == ImageChannel.UV);
+                        var irBundle = forensicReport.ForensicByChannel?.FirstOrDefault(c => c.Channel == ImageChannel.IR);
+
+                        visScore = visBundle != null && visBundle.Techniques.Any() ? Math.Round(visBundle.Techniques.Average(t => t.ScorePercent), 1) : spectralScore;
+                        uvScore = uvBundle != null && uvBundle.Techniques.Any() ? Math.Round(uvBundle.Techniques.Average(t => t.ScorePercent), 1) : 0;
+                        irScore = irBundle != null && irBundle.Techniques.Any() ? Math.Round(irBundle.Techniques.Average(t => t.ScorePercent), 1) : 0;
+
+                        if (spectralScore >= 80) { spectralStatus = "Spektral Uyum Yüksek"; spectralBadge = "success"; }
+                        else if (spectralScore >= 55) { spectralStatus = "Kısmi Spektral Uyum"; spectralBadge = "warning"; }
+                        else { spectralStatus = "Spektral Sapma / Risk"; spectralBadge = "danger"; }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine("Forensic report error: " + ex.Message);
+                }
+
+                // ==========================================
+                // BOYUT 3: Kritik Güvenlik Unsurları Analizi
+                // ==========================================
+                var termSvc = new DocumentSecurityTermAnalysisService();
+                var candidateTerms = new[] { "guilloche", "hologram", "ovi", "microprint", "watermark" };
+                var testedTerms = new List<object>();
+                double termTotal = 0;
+                int termCount = 0;
+
+                foreach (var tid in candidateTerms)
+                {
+                    try
+                    {
+                        var tRes = termSvc.Analyze(new DocumentSecurityTermAnalysisRequest
+                        {
+                            TermId = tid,
+                            RefVis = physRefVis, SubVis = physSubVis,
+                            RefUv = physRefUv, SubUv = physSubUv,
+                            RefIr = physRefIr, SubIr = physSubIr,
+                            RefWatermark = physRefWm, SubWatermark = physSubWm,
+                            RefMicro = physRefMc, SubMicro = physSubMc
+                        });
+
+                        if (tRes != null && tRes.Success && tRes.Available)
+                        {
+                            testedTerms.Add(new
+                            {
+                                id = tid,
+                                name = tRes.Term != null ? tRes.Term.TitleTr : tid,
+                                score = Math.Round(tRes.ScorePercent, 1),
+                                statusLabel = tRes.StatusLabel,
+                                badge = tRes.BadgeClass,
+                                layer = tRes.Layer
+                            });
+                            termTotal += tRes.ScorePercent;
+                            termCount++;
+                        }
+                    }
+                    catch { }
+                }
+
+                double securityTermsScore = termCount > 0 ? Math.Round(termTotal / termCount, 1) : spectralScore;
+                string securityStatus = securityTermsScore >= 80 ? "Güvenlik Unsurları Doğrulandı" : (securityTermsScore >= 55 ? "İnceleme Önerilir" : "Güvenlik Unsuru Hatası");
+                string securityBadge = securityTermsScore >= 80 ? "success" : (securityTermsScore >= 55 ? "warning" : "danger");
+
+                // ==========================================
+                // BOYUT 4 & 5: Konsolide Karar ve Bulgular
+                // ==========================================
+                double compositeScore = 0;
+                if (mrzScore > 0)
+                {
+                    compositeScore = Math.Round((mrzScore * 0.35) + (spectralScore * 0.35) + (securityTermsScore * 0.30), 1);
+                }
+                else
+                {
+                    compositeScore = Math.Round((spectralScore * 0.55) + (securityTermsScore * 0.45), 1);
+                }
+
+                string overallDecision = "GÜVENLİ & DOĞRULANDI";
+                string overallBadge = "success";
+                string riskLevel = "DÜŞÜK RİSK";
+
+                if (compositeScore < 55 || (mrz != null && !mrz.AllChecksPassed && mrz.Lines.Count >= 2))
+                {
+                    overallDecision = "YÜKSEK SAHTECİLİK RİSKİ";
+                    overallBadge = "danger";
+                    riskLevel = "YÜKSEK RİSK";
+                }
+                else if (compositeScore < 80)
+                {
+                    overallDecision = "ŞÜPHELİ / MANUEL İNCELEME";
+                    overallBadge = "warning";
+                    riskLevel = "ORTA RİSK";
+                }
+
+                var keyFindings = new List<string>();
+                if (mrz != null && mrz.Lines.Any())
+                {
+                    if (mrz.AllChecksPassed)
+                        keyFindings.Add("✓ ICAO 9303 MRZ kontrol haneleri tam uyumlu (Doğum T., Belge No, SKT onaylandı).");
+                    else
+                        keyFindings.Add("⚠ MRZ kontrol hanelerinde uyumsuzluk saptandı! Manuel veri doğrulaması yapınız.");
+                }
+                else
+                {
+                    keyFindings.Add("ℹ MRZ bandı okunamadı; görsel ve spektral katmanlar üzerinden teşhis yapıldı.");
+                }
+
+                if (spectralScore >= 80)
+                    keyFindings.Add($"✓ Spektral katman benzerliği yüksek (%{spectralScore}). Baskı ve zemin referansla tutarlı.");
+                else if (spectralScore >= 55)
+                    keyFindings.Add($"⚠ Spektral katmanlarda (%{spectralScore}) kısmi renk veya parlaklık farklılığı tespit edildi.");
+                else
+                    keyFindings.Add($"✗ Ciddi spektral sapma (%{spectralScore})! Belge zemini veya mürekkep orijinalden farklı.");
+
+                if (testedTerms.Any())
+                {
+                    keyFindings.Add($"✓ {testedTerms.Count} temel güvenlik unsuru (Giyoş, OVI, Hologram vb.) tarandı. Ortalama uyum: %{securityTermsScore}.");
+                }
+
+                return Json(new
+                {
+                    success = true,
+                    inspectionId = inspection.Id,
+                    operatorName = inspection.OperatorName,
+                    inspectedAt = inspection.InspectedAt.ToString("dd.MM.yyyy HH:mm"),
+                    reference = new
+                    {
+                        id = refDoc.Id,
+                        title = $"{refDoc.DocumentType} – {refDoc.Country}",
+                        documentType = refDoc.DocumentType,
+                        country = refDoc.Country,
+                        visUrl = Url.Content(refDoc.VisibleImagePath ?? "")
+                    },
+                    submitted = new
+                    {
+                        visUrl = Url.Content(inspection.SubmittedImagePath ?? ""),
+                        uvUrl = !string.IsNullOrEmpty(inspection.SubmittedUvImagePath) ? Url.Content(inspection.SubmittedUvImagePath) : null,
+                        irUrl = !string.IsNullOrEmpty(inspection.SubmittedIrImagePath) ? Url.Content(inspection.SubmittedIrImagePath) : null
+                    },
+                    verdict = new
+                    {
+                        title = overallDecision,
+                        score = compositeScore,
+                        badge = overallBadge,
+                        riskLevel = riskLevel,
+                        findings = keyFindings
+                    },
+                    mrz = new
+                    {
+                        available = mrz != null && mrz.Lines.Any(),
+                        documentType = mrz?.DocumentType,
+                        country = mrz?.IssuingCountry,
+                        documentNumber = mrz?.DocumentNumber,
+                        birthDate = mrz?.BirthDate,
+                        expiryDate = mrz?.ExpiryDate,
+                        nationality = mrz?.Nationality,
+                        allChecksPassed = mrz?.AllChecksPassed ?? false,
+                        rawMrz = mrz?.RawMrzText,
+                        score = mrzScore,
+                        status = mrzStatusLabel,
+                        badge = mrzBadgeClass
+                    },
+                    spectral = new
+                    {
+                        score = spectralScore,
+                        visScore = visScore,
+                        uvScore = uvScore,
+                        irScore = irScore,
+                        status = spectralStatus,
+                        badge = spectralBadge
+                    },
+                    securityTerms = new
+                    {
+                        score = securityTermsScore,
+                        status = securityStatus,
+                        badge = securityBadge,
+                        terms = testedTerms
+                    },
+                    links = new
+                    {
+                        textValidation = Url.Action("DocumentTextValidation", "Inspection", new { id = inspection.Id }),
+                        compare = Url.Action("Compare", "Inspection", new { id = inspection.Id }),
+                        securityTerms = Url.Action("SecurityTermAnalysis", "Inspection", new { id = inspection.Id }),
+                        workstation = Url.Action("ForensicWorkstation", "Inspection", new { id = inspection.Id }),
+                        officialReport = Url.Action("OfficialReport", "Inspection", new { id = inspection.Id })
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = "Analiz yürütülürken hata oluştu: " + ex.Message });
+            }
         }
 
         // GET: Inspection/Create
-        public ActionResult Create()
+        public ActionResult Create(int? referenceDocumentId = null)
         {
             return View(new InspectionCreateViewModel
             {
+                ReferenceDocumentId = referenceDocumentId ?? 0,
                 AvailableDocuments = _referenceDocumentService.GetAll()
             });
         }
@@ -101,7 +529,8 @@ namespace Sahtecilik.Controllers
             {
                 ReferenceDocumentId = vm.ReferenceDocumentId,
                 ImageSource = vm.ImageSource ?? "upload",
-                OperatorName = currentUser,
+                OperatorName  = currentUser,
+                OperatorSicil = CurrentUserSicil,   // ID tabanlı yetki denetimi için
                 InspectedAt = DateTime.Now,
                 SubmittedImagePath = SaveUploadedFile(vm.SubmittedImage, "vis"),
                 SubmittedUvImagePath = SaveUploadedFile(vm.SubmittedUvImage, "uv"),
@@ -112,13 +541,22 @@ namespace Sahtecilik.Controllers
 
             _inspectionService.Create(inspection);
             TempData["SuccessMessage"] = "Yeni inceleme oluşturuldu.";
-            return RedirectToAction("ForensicWorkstation", new { id = inspection.Id });
+            return RedirectToAction("Compare", new { id = inspection.Id });
         }
 
         // GET: Inspection/ForensicWorkstation/{id}
         public ActionResult ForensicWorkstation(int? id)
         {
-            if (!id.HasValue) return RedirectToAction("History");
+            if (!id.HasValue || id.Value <= 0)
+            {
+                var latest = _inspectionService.GetHistory()?.FirstOrDefault(CanAccessInspection);
+                if (latest != null)
+                {
+                    return RedirectToAction("ForensicWorkstation", new { id = latest.Id });
+                }
+                TempData["ErrorMessage"] = "Adli çalışma istasyonunda incelenecek kayıtlı bir dosya bulunamadı. Lütfen önce yeni bir inceleme başlatınız.";
+                return RedirectToAction("Index");
+            }
 
             if (User == null || !User.Identity.IsAuthenticated)
             {
@@ -127,7 +565,14 @@ namespace Sahtecilik.Controllers
             }
 
             var inspection = _inspectionService.GetById(id.Value);
-            if (inspection == null) return HttpNotFound();
+            if (inspection == null)
+            {
+                TempData["ErrorMessage"] = $"#{id.Value} numaralı inceleme dosyası bulunamadı.";
+                var fallback = _inspectionService.GetHistory()?.FirstOrDefault(CanAccessInspection);
+                if (fallback != null)
+                    return RedirectToAction("ForensicWorkstation", new { id = fallback.Id });
+                return RedirectToAction("History");
+            }
 
             if (!CanAccessInspection(inspection))
             {
@@ -136,6 +581,7 @@ namespace Sahtecilik.Controllers
             }
 
             ViewBag.InspectionId = id.Value;
+            ViewBag.RecentInspections = _inspectionService.GetHistory()?.Where(CanAccessInspection).Take(25).ToList();
             return View(inspection);
         }
 
@@ -178,10 +624,29 @@ namespace Sahtecilik.Controllers
         }
 
         // GET: Inspection/Compare/{id}
-        public ActionResult Compare(int id)
+        public ActionResult Compare(int? id)
         {
-            var inspection = _inspectionService.GetById(id);
-            if (inspection == null) return HttpNotFound();
+            if (!id.HasValue || id.Value <= 0)
+            {
+                var latest = _inspectionService.GetHistory()?.FirstOrDefault(CanAccessInspection);
+                if (latest != null)
+                {
+                    return RedirectToAction("Compare", new { id = latest.Id });
+                }
+                TempData["ErrorMessage"] = "Karşılaştırılacak aktif veya kayıtlı bir inceleme dosyası bulunamadı. Lütfen önce yeni bir inceleme başlatınız.";
+                return RedirectToAction("Index");
+            }
+
+            var inspection = _inspectionService.GetById(id.Value);
+            if (inspection == null)
+            {
+                TempData["ErrorMessage"] = $"#{id.Value} numaralı inceleme dosyası bulunamadı.";
+                var fallback = _inspectionService.GetHistory()?.FirstOrDefault(CanAccessInspection);
+                if (fallback != null)
+                    return RedirectToAction("Compare", new { id = fallback.Id });
+                return RedirectToAction("History");
+            }
+
             if (!CanAccessInspection(inspection))
             {
                 Response.StatusCode = 403;
@@ -189,7 +654,11 @@ namespace Sahtecilik.Controllers
             }
 
             var refDoc = _referenceDocumentService.GetByIdWithRegions(inspection.ReferenceDocumentId);
-            if (refDoc == null) return HttpNotFound();
+            if (refDoc == null)
+            {
+                TempData["ErrorMessage"] = $"İncelemeye ait referans belge (ID: {inspection.ReferenceDocumentId}) bulunamadı.";
+                return RedirectToAction("History");
+            }
 
             string refVis = MapVirtualToPhysical(refDoc.VisibleImagePath);
             string refUv = MapVirtualToPhysical(refDoc.UvImagePath);
@@ -222,6 +691,19 @@ namespace Sahtecilik.Controllers
             ViewBag.RefImageWidth = refImgW;
             ViewBag.RefImageHeight = refImgH;
 
+            MrzExtractionResult mrzResult = null;
+            if (!string.IsNullOrEmpty(subVis) && System.IO.File.Exists(subVis))
+            {
+                try
+                {
+                    mrzResult = DocumentMrzScannerService.ScanAndMatch(subVis, _dbContext);
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"MRZ scan error: {ex.Message}");
+                }
+            }
+
             var vm = new ComparisonViewModel
             {
                 Inspection = inspection,
@@ -231,6 +713,86 @@ namespace Sahtecilik.Controllers
                     inspection.Id, refDoc, inspection, MapVirtualToPhysical),
                 AnalysisReport = null, // ImageComparisonService kalktı
                 ForensicReport = forensicReport,
+                MrzResult = mrzResult,
+                ReferenceVisibleImageUrl = refDoc.VisibleImagePath,
+                ReferenceUvImageUrl = refDoc.UvImagePath,
+                ReferenceIrImageUrl = refDoc.IrImagePath,
+                ReferenceWatermarkImageUrl = refDoc.WatermarkImagePath,
+                ReferenceMicroPrintImageUrl = refDoc.MicroPrintImagePath,
+                SubmittedImageUrl = inspection.SubmittedImagePath,
+                SubmittedUvImageUrl = inspection.SubmittedUvImagePath,
+                SubmittedIrImageUrl = inspection.SubmittedIrImagePath,
+                SubmittedWatermarkImageUrl = inspection.SubmittedWatermarkImagePath,
+                SubmittedMicroPrintImageUrl = inspection.SubmittedMicroPrintImagePath,
+                OperatorName = inspection.OperatorName
+            };
+
+            ViewBag.RecentInspections = _inspectionService.GetHistory()?.Where(CanAccessInspection).Take(25).ToList();
+
+            return View(vm);
+        }
+
+        // GET: Inspection/OfficialReport/{id}
+        [Authorize]
+        public ActionResult OfficialReport(int id)
+        {
+            var inspection = _inspectionService.GetById(id);
+            if (inspection == null) return HttpNotFound();
+            if (!CanAccessInspection(inspection))
+            {
+                Response.StatusCode = 403;
+                return View("~/Views/Shared/Unauthorized.cshtml");
+            }
+
+            var refDoc = _referenceDocumentService.GetByIdWithRegions(inspection.ReferenceDocumentId);
+            if (refDoc == null) return HttpNotFound();
+
+            string refVis = MapVirtualToPhysical(refDoc.VisibleImagePath);
+            string refUv = MapVirtualToPhysical(refDoc.UvImagePath);
+            string refIr = MapVirtualToPhysical(refDoc.IrImagePath);
+            string subVis = MapVirtualToPhysical(inspection.SubmittedImagePath);
+            string subUv = MapVirtualToPhysical(inspection.SubmittedUvImagePath);
+            string subIr = MapVirtualToPhysical(inspection.SubmittedIrImagePath);
+
+            ComprehensiveForensicReport forensicReport = null;
+            try
+            {
+                var forensicSvc = new ForensicAnalysisService();
+                forensicReport = forensicSvc.BuildFullReport(
+                    refVis, refUv, refIr, subVis, subUv, subIr, refDoc.Regions,
+                    MapVirtualToPhysical(refDoc.WatermarkImagePath),
+                    MapVirtualToPhysical(inspection.SubmittedWatermarkImagePath),
+                    MapVirtualToPhysical(refDoc.MicroPrintImagePath),
+                    MapVirtualToPhysical(inspection.SubmittedMicroPrintImagePath),
+                    inspection.Id);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Forensic report error: {ex.Message}");
+            }
+
+            MrzExtractionResult mrzResult = null;
+            if (!string.IsNullOrEmpty(subVis) && System.IO.File.Exists(subVis))
+            {
+                try
+                {
+                    mrzResult = DocumentMrzScannerService.ScanAndMatch(subVis, _dbContext);
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"MRZ scan error: {ex.Message}");
+                }
+            }
+
+            var vm = new ComparisonViewModel
+            {
+                Inspection = inspection,
+                ReferenceDocument = refDoc,
+                Regions = refDoc.Regions,
+                RegionResults = RegionAnalysisService.AnalyzeAllReferenceRegions(
+                    inspection.Id, refDoc, inspection, MapVirtualToPhysical),
+                ForensicReport = forensicReport,
+                MrzResult = mrzResult,
                 ReferenceVisibleImageUrl = refDoc.VisibleImagePath,
                 ReferenceUvImageUrl = refDoc.UvImagePath,
                 ReferenceIrImageUrl = refDoc.IrImagePath,
@@ -248,10 +810,29 @@ namespace Sahtecilik.Controllers
         }
 
         // GET: Inspection/SecurityTermAnalysis/{id}
-        public ActionResult SecurityTermAnalysis(int id)
+        public ActionResult SecurityTermAnalysis(int? id)
         {
-            var inspection = _inspectionService.GetById(id);
-            if (inspection == null) return HttpNotFound();
+            if (!id.HasValue || id.Value <= 0)
+            {
+                var latestInspection = _inspectionService.GetHistory()?.FirstOrDefault(CanAccessInspection);
+                if (latestInspection != null)
+                {
+                    return RedirectToAction("SecurityTermAnalysis", new { id = latestInspection.Id });
+                }
+                TempData["ErrorMessage"] = "Analiz edilecek aktif veya kayıtlı bir inceleme dosyası bulunamadı. Lütfen önce yeni bir inceleme başlatınız.";
+                return RedirectToAction("Index");
+            }
+
+            var inspection = _inspectionService.GetById(id.Value);
+            if (inspection == null)
+            {
+                TempData["ErrorMessage"] = $"#{id.Value} numaralı inceleme kaydı bulunamadı.";
+                var fallback = _inspectionService.GetHistory()?.FirstOrDefault(CanAccessInspection);
+                if (fallback != null)
+                    return RedirectToAction("SecurityTermAnalysis", new { id = fallback.Id });
+                return RedirectToAction("Index");
+            }
+
             if (!CanAccessInspection(inspection))
             {
                 Response.StatusCode = 403;
@@ -259,7 +840,11 @@ namespace Sahtecilik.Controllers
             }
 
             var refDoc = _referenceDocumentService.GetByIdWithRegions(inspection.ReferenceDocumentId);
-            if (refDoc == null) return HttpNotFound();
+            if (refDoc == null)
+            {
+                TempData["ErrorMessage"] = $"İncelemeye ait referans belge (ID: {inspection.ReferenceDocumentId}) bulunamadı.";
+                return RedirectToAction("History");
+            }
 
             var vm = new ComparisonViewModel
             {
@@ -279,6 +864,8 @@ namespace Sahtecilik.Controllers
                 OperatorName = inspection.OperatorName
             };
 
+            ViewBag.RecentInspections = _inspectionService.GetHistory()?.Where(CanAccessInspection).Take(25).ToList();
+
             return View(vm);
         }
 
@@ -295,7 +882,8 @@ namespace Sahtecilik.Controllers
             }
 
             var operatorName = CurrentUserFullName;
-            _inspectionService.SaveDecision(id, decision, operatorNote, operatorName);
+            _inspectionService.SaveDecision(id, decision, operatorNote, operatorName,
+                operatorSicil: CurrentUserSicil);
             TempData["SuccessMessage"] = "Karar kaydedildi.";
             return RedirectToAction("Compare", new { id = id });
         }
@@ -307,9 +895,95 @@ namespace Sahtecilik.Controllers
         }
 
         [Authorize]
-        public ActionResult DocumentTextValidation()
+        public ActionResult DocumentTextValidation(int? id = null)
         {
-            return View();
+            if (!id.HasValue || id.Value <= 0)
+            {
+                var latest = _inspectionService.GetHistory()?.FirstOrDefault(CanAccessInspection);
+                if (latest != null)
+                {
+                    return RedirectToAction("DocumentTextValidation", new { id = latest.Id });
+                }
+                ViewBag.WorkflowActiveStep = "text-validation";
+                return View();
+            }
+
+            var inspection = _inspectionService.GetById(id.Value);
+            if (inspection == null)
+            {
+                TempData["ErrorMessage"] = $"#{id.Value} numaralı inceleme dosyası bulunamadı.";
+                var fallback = _inspectionService.GetHistory()?.FirstOrDefault(CanAccessInspection);
+                if (fallback != null)
+                    return RedirectToAction("DocumentTextValidation", new { id = fallback.Id });
+                return View();
+            }
+
+            if (!CanAccessInspection(inspection))
+            {
+                Response.StatusCode = 403;
+                return View("~/Views/Shared/Unauthorized.cshtml");
+            }
+
+            var refDoc = _referenceDocumentService.GetByIdWithRegions(inspection.ReferenceDocumentId);
+            string subVis = MapVirtualToPhysical(inspection.SubmittedImagePath);
+            string refVis = refDoc != null ? MapVirtualToPhysical(refDoc.VisibleImagePath) : null;
+
+            int refImgW = 0, refImgH = 0;
+            if (!string.IsNullOrEmpty(refVis) && System.IO.File.Exists(refVis))
+                DocumentImageAlignmentService.GetImageSize(refVis, out refImgW, out refImgH);
+            ViewBag.RefImageWidth = refImgW;
+            ViewBag.RefImageHeight = refImgH;
+
+            var mrzRegion = refDoc?.Regions?.FirstOrDefault(r => r.RegionType == RegionType.MrzLine);
+            if (mrzRegion != null)
+            {
+                ViewBag.MrzRegionJson = JsonConvert.SerializeObject(new
+                {
+                    x = mrzRegion.X,
+                    y = mrzRegion.Y,
+                    width = mrzRegion.Width,
+                    height = mrzRegion.Height
+                });
+            }
+
+            MrzExtractionResult mrzResult = null;
+            if (!string.IsNullOrEmpty(subVis) && System.IO.File.Exists(subVis))
+            {
+                try
+                {
+                    mrzResult = DocumentMrzScannerService.ScanAndMatch(subVis, _dbContext);
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"MRZ scan error: {ex.Message}");
+                }
+            }
+
+            if (mrzResult != null && !string.IsNullOrWhiteSpace(mrzResult.RawMrzText))
+            {
+                ViewBag.PreloadedMrz = mrzResult.RawMrzText;
+            }
+
+            var vm = new ComparisonViewModel
+            {
+                Inspection = inspection,
+                ReferenceDocument = refDoc,
+                SubmittedImageUrl = !string.IsNullOrWhiteSpace(inspection.SubmittedImagePath)
+                    ? Url.Action("Image", "Inspection", new { path = inspection.SubmittedImagePath })
+                    : null,
+                MrzResult = mrzResult
+            };
+
+            ViewBag.WorkflowInspectionId = inspection.Id;
+            ViewBag.WorkflowDocTitle = refDoc != null ? $"{refDoc.DocumentType} ({refDoc.Country})" : "İnceleme Belgesi";
+            ViewBag.WorkflowOperator = inspection.OperatorName;
+            ViewBag.WorkflowDate = inspection.InspectedAt;
+            ViewBag.WorkflowDecision = inspection.Decision;
+            ViewBag.WorkflowActiveStep = "text-validation";
+            ViewBag.RecentInspections = _inspectionService.GetHistory()?.Where(CanAccessInspection).Take(15).ToList();
+            ViewBag.SubmittedImageUrl = vm.SubmittedImageUrl;
+
+            return View(vm);
         }
 
         [Authorize]
@@ -325,20 +999,41 @@ namespace Sahtecilik.Controllers
         }
 
         [HttpPost]
-        [Authorize]
+        [AllowAnonymous]
+        [ValidateInput(false)]
         public JsonResult ValidateDocumentText(int? inspectionId, string checkType, string input, string checkDigit)
         {
             try
             {
-                if (inspectionId.HasValue && inspectionId.Value > 0)
+                // Unvalidated request fallback (ASP.NET RequestValidation koruması)
+                if (string.IsNullOrEmpty(input))
                 {
-                    var inspection = _inspectionService.GetById(inspectionId.Value);
-                    if (inspection == null)
-                        return Json(new { success = false, error = "İnceleme bulunamadı." });
-
-                    if (!CanAccessInspection(inspection))
-                        return Json(new { success = false, error = "Yetkiniz yok." });
+                    try { input = Request.Unvalidated["input"] ?? Request.Unvalidated.Form["input"]; } catch { }
                 }
+
+                // JSON gövdesinden doğrudan okuma desteği
+                if (string.IsNullOrEmpty(input) && Request.InputStream != null && Request.InputStream.Length > 0)
+                {
+                    try
+                    {
+                        Request.InputStream.Position = 0;
+                        using (var reader = new System.IO.StreamReader(Request.InputStream))
+                        {
+                            var jsonStr = reader.ReadToEnd();
+                            if (!string.IsNullOrWhiteSpace(jsonStr))
+                            {
+                                var jObj = Newtonsoft.Json.Linq.JObject.Parse(jsonStr);
+                                if (jObj["input"] != null) input = (string)jObj["input"];
+                                if (jObj["checkType"] != null && string.IsNullOrEmpty(checkType)) checkType = (string)jObj["checkType"];
+                                if (jObj["checkDigit"] != null && string.IsNullOrEmpty(checkDigit)) checkDigit = (string)jObj["checkDigit"];
+                            }
+                        }
+                    }
+                    catch { }
+                }
+
+                if (string.IsNullOrWhiteSpace(input))
+                    return Json(new { success = false, error = "Lütfen doğrulanacak MRZ veya metin verisini girin." });
 
                 var svc = new DocumentCheckDigitService();
                 var result = svc.ValidateWithCheckDigit(checkType, input, checkDigit);
@@ -579,7 +1274,7 @@ namespace Sahtecilik.Controllers
         [HttpPost]
         [Authorize]
         [ValidateAntiForgeryToken]
-        public JsonResult AnalyzeSecurityTerm(int inspectionId, string termId)
+        public JsonResult AnalyzeSecurityTerm(int inspectionId, string termId, string preferredLayer = null)
         {
             try
             {
@@ -597,6 +1292,7 @@ namespace Sahtecilik.Controllers
                 var analysis = svc.Analyze(new DocumentSecurityTermAnalysisRequest
                 {
                     TermId = termId,
+                    PreferredLayer = preferredLayer,
                     RefVis = MapVirtualToPhysical(refDoc.VisibleImagePath),
                     SubVis = MapVirtualToPhysical(inspection.SubmittedImagePath),
                     RefUv = MapVirtualToPhysical(refDoc.UvImagePath),
@@ -618,8 +1314,11 @@ namespace Sahtecilik.Controllers
                     available = analysis.Available,
                     message = analysis.Message,
                     layer = analysis.Layer,
+                    isFallback = analysis.IsFallbackLayer,
+                    fallbackNote = analysis.FallbackNote,
                     score = analysis.ScorePercent,
                     badge = analysis.BadgeClass,
+                    statusLabel = analysis.StatusLabel,
                     term = new
                     {
                         id = analysis.Term.TechniqueId,
@@ -629,7 +1328,8 @@ namespace Sahtecilik.Controllers
                         requiredLayers = analysis.Term.RequiredLayers,
                         requiredDevice = analysis.Term.RequiredDeviceTr,
                         expected = analysis.Term.ExpectedObservationTr,
-                        risk = analysis.Term.ForgeryIndicatorsTr
+                        risk = analysis.Term.ForgeryIndicatorsTr,
+                        phase = analysis.Term.Phase
                     },
                     techniques = analysis.Techniques.Select(t => new
                     {
@@ -1080,15 +1780,39 @@ namespace Sahtecilik.Controllers
 
         [HttpPost]
         [Authorize]
-        public JsonResult InitPdfSession(string pdfUrl)
+        public JsonResult InitPdfSession(string pdfUrl, HttpPostedFileBase pdfFile)
         {
             try
             {
-                if (string.IsNullOrWhiteSpace(pdfUrl))
-                    return Json(new { success = false, error = "PDF URL boş." });
-
                 var svc = new PdfRenderService();
-                var info = Task.Run(() => svc.InitializePdfSessionAsync(pdfUrl)).GetAwaiter().GetResult();
+                PdfSessionInfo info;
+
+                if (pdfFile != null && pdfFile.ContentLength > 0)
+                {
+                    using (var ms = new MemoryStream())
+                    {
+                        pdfFile.InputStream.CopyTo(ms);
+                        info = svc.InitializePdfSessionFromBytes(ms.ToArray());
+                    }
+                }
+                else if (Request.Files["pdfFile"] != null && Request.Files["pdfFile"].ContentLength > 0)
+                {
+                    var file = Request.Files["pdfFile"];
+                    using (var ms = new MemoryStream())
+                    {
+                        file.InputStream.CopyTo(ms);
+                        info = svc.InitializePdfSessionFromBytes(ms.ToArray());
+                    }
+                }
+                else if (!string.IsNullOrWhiteSpace(pdfUrl))
+                {
+                    info = Task.Run(() => svc.InitializePdfSessionAsync(pdfUrl)).GetAwaiter().GetResult();
+                }
+                else
+                {
+                    return Json(new { success = false, error = "Lütfen bir PDF dosyası seçin veya geçerli bir URL girin." });
+                }
+
                 return Json(new { success = true, sessionId = info.SessionId, totalPages = info.PageCount });
             }
             catch (Exception ex)
@@ -1219,6 +1943,69 @@ namespace Sahtecilik.Controllers
 
         #region Helpers
 
+        [HttpPost]
+        [Authorize]
+        public JsonResult AutoDetectDocument(System.Web.HttpPostedFileBase image, string rawMrz)
+        {
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(rawMrz))
+                {
+                    var parsed = DocumentMrzScannerService.ParseDirectMrz(rawMrz, _dbContext);
+                    return Json(new
+                    {
+                        success = parsed.Success,
+                        summary = parsed.Summary,
+                        documentType = parsed.DocumentType,
+                        country = parsed.IssuingCountry,
+                        documentNumber = parsed.DocumentNumber,
+                        birthDate = parsed.BirthDate,
+                        expiryDate = parsed.ExpiryDate,
+                        matchedRefId = parsed.MatchedReferenceDocumentId,
+                        matchedRefName = parsed.MatchedReferenceDocumentName,
+                        allChecksPassed = parsed.AllChecksPassed,
+                        findings = parsed.Findings
+                    });
+                }
+
+                if (image != null && image.ContentLength > 0)
+                {
+                    var uploadDir = UploadStorage.GetUploadDirectory("TempMrz");
+                    var tempFile = Path.Combine(uploadDir, $"mrz_probe_{Guid.NewGuid():N}.jpg");
+                    image.SaveAs(tempFile);
+
+                    try
+                    {
+                        var scanResult = DocumentMrzScannerService.ScanAndMatch(tempFile, _dbContext);
+                        return Json(new
+                        {
+                            success = scanResult.Success,
+                            summary = scanResult.Summary,
+                            documentType = scanResult.DocumentType,
+                            country = scanResult.IssuingCountry,
+                            documentNumber = scanResult.DocumentNumber,
+                            birthDate = scanResult.BirthDate,
+                            expiryDate = scanResult.ExpiryDate,
+                            matchedRefId = scanResult.MatchedReferenceDocumentId,
+                            matchedRefName = scanResult.MatchedReferenceDocumentName,
+                            allChecksPassed = scanResult.AllChecksPassed,
+                            findings = scanResult.Findings
+                        });
+                    }
+                    finally
+                    {
+                        try { if (System.IO.File.Exists(tempFile)) System.IO.File.Delete(tempFile); } catch { }
+                    }
+                }
+
+                return Json(new { success = false, message = "Görsel veya MRZ verisi gönderilmedi." });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = "Otomatik analiz hatası: " + ex.Message });
+            }
+        }
+
         private string SaveUploadedFile(System.Web.HttpPostedFileBase file, string prefix)
         {
             if (file == null || file.ContentLength == 0) return null;
@@ -1231,10 +2018,15 @@ namespace Sahtecilik.Controllers
             if (!IsAllowedImageExtension(extension))
                 throw new InvalidOperationException("Sadece .jpg, .jpeg, .png, .bmp, .tif veya .tiff dosyaları yüklenebilir.");
 
-            var fileName = $"{prefix}_{Guid.NewGuid()}{extension}";
-            var filePath = Path.Combine(uploadDir, fileName);
-            file.SaveAs(filePath);
-            return UploadStorage.ToUploadsVirtualPath("Inspections", fileName);
+            var rawFileName = $"{prefix}_raw_{Guid.NewGuid():N}{extension}";
+            var rawFilePath = Path.Combine(uploadDir, rawFileName);
+            file.SaveAs(rawFilePath);
+
+            // Adli ön işleme: Otomatik eğiklik tespiti, düzeltme ve ışık normalizasyonu
+            string finalPhysicalPath = DocumentPreprocessingService.PreprocessAndSave(rawFilePath, uploadDir, prefix);
+            string finalFileName = Path.GetFileName(finalPhysicalPath);
+
+            return UploadStorage.ToUploadsVirtualPath("Inspections", finalFileName);
         }
 
         private System.Drawing.Image CropImage(System.Drawing.Image sourceImage, int x, int y, int width, int height)

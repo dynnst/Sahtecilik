@@ -4,7 +4,7 @@
   <PropertyGroup>
     <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
     <Platform Condition=" '$(Platform)' == '' ">x86</Platform>
-    <ProjectGuid>{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}</ProjectGuid>
+    <ProjectGuid>{36AF096C-6A4E-4E4B-AEFE-BB0D41BC8E7C}</ProjectGuid>
     <OutputType>Exe</OutputType>
     <AppDesignerFolder>Properties</AppDesignerFolder>
     <RootNamespace>ScanBridge</RootNamespace>
@@ -34,5 +34,8 @@
   <ItemGroup>
     <Compile Include="Program.cs" />
   </ItemGroup>
+  <Target Name="CheckMmmReader" BeforeTargets="BeforeBuild" Condition="!Exists('C:\Program Files (x86)\Thales\Gemalto Document Reader SDK\3.7.1.18\Bin\MMMReaderDotNet40.dll')">
+    <Warning Text="Gemalto Document Reader SDK (MMMReaderDotNet40.dll) bulunamadı. ScanBridge donanım köprüsünü derlemek için bu SDK gereklidir." />
+  </Target>
   <Import Project="$(MSBuildBinPath)\Microsoft.CSharp.targets" />
 </Project>

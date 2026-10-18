@@ -1,4 +1,4 @@
-﻿@model Sahtecilik.ViewModels.ReferenceDocumentDetailsViewModel
+@model Sahtecilik.ViewModels.ReferenceDocumentDetailsViewModel
 @using Sahtecilik.Models
 @{
     ViewBag.Title = Model.Document.DocumentType + " - " + Model.Document.Country;
@@ -18,6 +18,9 @@
     </h2>
 
     <div class="d-flex gap-2">
+        <a href="@Url.Action("Create", "Inspection", new { referenceDocumentId = Model.Document.Id })" class="btn btn-primary fw-semibold shadow-sm">
+            <i class="bi bi-play-circle me-1"></i> Bu Belgeyle İnceleme Başlat
+        </a>
         @if (Model.CanEdit)
         {
             @Html.ActionLink("Düzenle", "Edit", new { id = Model.Document.Id }, new { @class = "btn btn-outline-secondary" })
@@ -427,7 +430,7 @@
 </div>
 
 <script id="existingRegions" type="application/json">
-@Html.Raw(Newtonsoft.Json.JsonConvert.SerializeObject(Model.Regions.Select(r => new {
+@Html.Raw(Newtonsoft.Json.JsonConvert.SerializeObject((Model.Regions ?? Enumerable.Empty<Sahtecilik.Models.DocumentRegion>()).Select(r => new {
     x = r.X,
     y = r.Y,
     w = r.Width,

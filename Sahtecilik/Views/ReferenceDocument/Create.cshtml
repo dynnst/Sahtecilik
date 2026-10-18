@@ -59,7 +59,10 @@
                     <div class="mb-3">
                         @Html.LabelFor(m => m.VisibleImage, new { @class = "form-label fw-semibold" })
                         <span class="badge bg-info ms-1">VIS</span>
-                        <input type="file" name="VisibleImage" class="form-control mb-1" accept="image/*" />
+                        <input type="file" name="VisibleImage" id="inp-vis" class="form-control mb-1" accept="image/*" />
+                        <div class="mt-2" id="box-preview-vis" style="display:none;">
+                            <img id="img-preview-vis" style="max-height:90px; max-width:160px; object-fit:contain; border-radius:6px; border:1px solid #ced4da; padding:2px; background:#fff;" />
+                        </div>
                         <input type="text"
                                id="VisibleImageUrl"
                                name="VisibleImageUrl"
@@ -89,25 +92,37 @@
                     <div class="mb-3">
                         @Html.LabelFor(m => m.UvImage, new { @class = "form-label fw-semibold" })
                         <span class="badge bg-warning ms-1">UV</span>
-                        <input type="file" name="UvImage" class="form-control mb-1" accept="image/*" />
+                        <input type="file" name="UvImage" id="inp-uv" class="form-control mb-1" accept="image/*" />
+                        <div class="mt-2" id="box-preview-uv" style="display:none;">
+                            <img id="img-preview-uv" style="max-height:90px; max-width:160px; object-fit:contain; border-radius:6px; border:1px solid #ced4da; padding:2px; background:#fff;" />
+                        </div>
                         <input type="text" name="UvImageUrl" class="form-control" placeholder="veya URL'den otomatik çek (Link yapıştırın)" />
                     </div>
                     <div class="mb-3">
                         @Html.LabelFor(m => m.IrImage, new { @class = "form-label fw-semibold" })
                         <span class="badge bg-danger ms-1">IR</span>
-                        <input type="file" name="IrImage" class="form-control mb-1" accept="image/*" />
+                        <input type="file" name="IrImage" id="inp-ir" class="form-control mb-1" accept="image/*" />
+                        <div class="mt-2" id="box-preview-ir" style="display:none;">
+                            <img id="img-preview-ir" style="max-height:90px; max-width:160px; object-fit:contain; border-radius:6px; border:1px solid #ced4da; padding:2px; background:#fff;" />
+                        </div>
                         <input type="text" name="IrImageUrl" class="form-control" placeholder="veya URL'den otomatik çek (Link yapıştırın)" />
                     </div>
                     <div class="mb-3">
                         @Html.LabelFor(m => m.WatermarkImage, new { @class = "form-label fw-semibold" })
                         <span class="badge bg-secondary ms-1">FİLİGRAN</span>
-                        <input type="file" name="WatermarkImage" class="form-control mb-1" accept="image/*" />
+                        <input type="file" name="WatermarkImage" id="inp-watermark" class="form-control mb-1" accept="image/*" />
+                        <div class="mt-2" id="box-preview-watermark" style="display:none;">
+                            <img id="img-preview-watermark" style="max-height:90px; max-width:160px; object-fit:contain; border-radius:6px; border:1px solid #ced4da; padding:2px; background:#fff;" />
+                        </div>
                         <input type="text" name="WatermarkImageUrl" class="form-control" placeholder="veya URL'den otomatik çek (Link yapıştırın)" />
                     </div>
                     <div class="mb-3">
                         @Html.LabelFor(m => m.MicroPrintImage, new { @class = "form-label fw-semibold" })
                         <span class="badge bg-dark ms-1">MİKROBASKI</span>
-                        <input type="file" name="MicroPrintImage" class="form-control mb-1" accept="image/*" />
+                        <input type="file" name="MicroPrintImage" id="inp-micro" class="form-control mb-1" accept="image/*" />
+                        <div class="mt-2" id="box-preview-micro" style="display:none;">
+                            <img id="img-preview-micro" style="max-height:90px; max-width:160px; object-fit:contain; border-radius:6px; border:1px solid #ced4da; padding:2px; background:#fff;" />
+                        </div>
                         <input type="text" name="MicroPrintImageUrl" class="form-control" placeholder="veya URL'den otomatik çek (Link yapıştırın)" />
                     </div>
                 </div>
@@ -214,6 +229,28 @@
                         loading.classList.add("d-none");
                         alert("PDF sayfaları alınırken hata oluştu: " + error);
                     });
+            });
+
+            // Dosya seçildiğinde anında önizleme gösterimi
+            ['vis', 'uv', 'ir', 'watermark', 'micro'].forEach(function(k) {
+                var inp = document.getElementById('inp-' + k);
+                var box = document.getElementById('box-preview-' + k);
+                var img = document.getElementById('img-preview-' + k);
+                if (inp && box && img) {
+                    inp.addEventListener('change', function() {
+                        var f = this.files && this.files[0];
+                        if (f && f.type.indexOf('image') !== -1) {
+                            var r = new FileReader();
+                            r.onload = function(e) {
+                                img.src = e.target.result;
+                                box.style.display = 'block';
+                            };
+                            r.readAsDataURL(f);
+                        } else {
+                            box.style.display = 'none';
+                        }
+                    });
+                }
             });
         })();
     </script>

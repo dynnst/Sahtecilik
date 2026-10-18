@@ -1,0 +1,739 @@
+@using Sahtecilik.Models
+@{
+    ViewBag.Title = "Adli Belge İnceleme ve Hızlı Teşhis Merkezi";
+    var availableDocs = ViewBag.AvailableDocuments as IEnumerable<ReferenceDocument> ?? new List<ReferenceDocument>();
+    var recentCases = ViewBag.RecentInspections as IEnumerable<InspectionCase> ?? new List<InspectionCase>();
+    var activeCase = ViewBag.ActiveInspection as InspectionCase;
+    var activeRef = ViewBag.ActiveReference as ReferenceDocument;
+    int initialInspectionId = activeCase != null ? activeCase.Id : 0;
+}
+
+<div class="container-fluid px-3 px-lg-4 py-3">
+
+    <!-- Üst Başlık & Hızlı Dosya Seçici -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 p-3 bg-white rounded-4 shadow-sm border">
+        <div class="d-flex align-items-center gap-3">
+            <div class="bg-primary bg-opacity-10 text-primary rounded-4 p-3 d-flex align-items-center justify-content-center">
+                <i class="bi bi-shield-shaded fs-2"></i>
+            </div>
+            <div>
+                <div class="d-flex align-items-center gap-2">
+                    <h4 class="mb-0 fw-bold text-dark">Adli Belge İnceleme & Teşhis Merkezi</h4>
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 rounded-pill small">Unified Triage Hub</span>
+                </div>
+                <p class="text-muted small mb-0">Tek ekrandan yükleyin; ICAO 9303 MRZ, spektral katmanlar ve güvenlik unsurları arka planda otomatik analiz edilir.</p>
+            </div>
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            @if (recentCases.Any())
+            {
+                <div class="input-group input-group-sm" style="min-width: 280px;">
+                    <span class="input-group-text bg-light border-0"><i class="bi bi-clock-history me-1"></i> Dosya:</span>
+                    <select id="sel-recent-case" class="form-select border-0 bg-light fw-medium">
+                        <option value="0">-- Yeni Belge Yükle / Sorgula --</option>
+                        @foreach (var c in recentCases)
+                        {
+                            <option value="@c.Id" @(activeCase != null && activeCase.Id == c.Id ? "selected" : "")>
+                                #@c.Id - @(c.ReferenceDocument != null ? c.ReferenceDocument.DocumentType + " (" + c.ReferenceDocument.Country + ")" : "İnceleme Dosyası") (@c.InspectedAt.ToString("dd.MM HH:mm"))
+                            </option>
+                        }
+                    </select>
+                </div>
+            }
+            <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" id="btn-reset-form">
+                <i class="bi bi-plus-circle me-1"></i> Yeni Sorgu
+            </button>
+        </div>
+    </div>
+
+    <!-- 1. GİRİŞ & YÜKLEME ALANI -->
+    <div class="card border-0 shadow-sm rounded-4 mb-4 overflow-hidden" id="card-upload-section">
+        <div class="card-header bg-dark text-white p-3 d-flex justify-content-between align-items-center">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-cloud-arrow-up fs-5 text-info"></i>
+                <span class="fw-semibold">1. İncelenecek Belgeyi Yükleyin veya Seçin</span>
+            </div>
+            <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25">Otomatik Arka Plan Analizi</span>
+        </div>
+        <div class="card-body p-4">
+            <form id="form-unified-analysis" enctype="multipart/form-data">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="inspectionId" id="inp-inspection-id" value="@initialInspectionId" />
+
+                <div class="row g-4">
+                    <!-- Sol: Görünür Işık (VIS) Zorunlu Yükleme -->
+                    <div class="col-lg-6">
+                        <label class="form-label fw-bold text-dark d-flex justify-content-between align-items-center">
+                            <span><i class="bi bi-camera me-1 text-primary"></i> Pasaport / Kimlik Görünür Işık (VIS) Görseli <span class="text-danger">*</span></span>
+                            <small class="text-muted fw-normal">JPEG, PNG, BMP, TIFF</small>
+                        </label>
+                        <div class="dropzone-area p-4 rounded-4 border-2 border-dashed text-center position-relative bg-light" id="dropzone-vis">
+                            <input type="file" name="visImage" id="file-vis" class="file-input-hidden" accept="image/*" />
+                            <div class="dropzone-content" id="vis-placeholder">
+                                <i class="bi bi-image fs-1 text-secondary opacity-50 mb-2 d-block"></i>
+                                <h6 class="fw-bold mb-1">Görseli buraya sürükleyin veya dosya seçin</h6>
+                                <p class="text-muted small mb-0">Pasaport bilgi sayfası veya kimlik ön/arka yüzü</p>
+                            </div>
+                            <div class="dropzone-preview d-none text-center" id="vis-preview-box">
+                                <img id="img-vis-preview" class="img-fluid rounded-3 shadow-sm border" style="max-height: 220px; object-fit: contain;" />
+                                <div class="mt-2 d-flex justify-content-center gap-2">
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle" id="vis-filename-badge">Görsel Yüklendi</span>
+                                    <button type="button" class="btn btn-link btn-sm text-danger p-0 text-decoration-none" id="btn-remove-vis">Değiştir</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Sağ: Referans Belge ve Opsiyonel Katmanlar -->
+                    <div class="col-lg-6">
+                        <div class="mb-3">
+                            <label class="form-label fw-bold text-dark">
+                                <i class="bi bi-bookmark-check me-1 text-success"></i> Referans Numune Seçimi
+                            </label>
+                            <select name="referenceDocumentId" id="sel-reference-doc" class="form-select form-select-lg shadow-sm border-0 bg-light">
+                                <option value="0">⚡ Otomatik Algıla & Eşle (MRZ ve Ülke Kodundan)</option>
+                                @foreach (var doc in availableDocs)
+                                {
+                                    <option value="@doc.Id" @(activeRef != null && activeRef.Id == doc.Id ? "selected" : "")>
+                                        @doc.DocumentType – @doc.Country
+                                    </option>
+                                }
+                            </select>
+                            <div class="form-text small text-muted">
+                                Sistem MRZ veya optik desen üzerinden doğru referansı bulur. İsterseniz yukarıdan elle sabitleyebilirsiniz.
+                            </div>
+                        </div>
+
+                        <!-- Opsiyonel Spektral Katmanlar Akordeonu -->
+                        <div class="accordion border-0 rounded-3 mb-3" id="acc-optional-layers">
+                            <div class="accordion-item border rounded-3 overflow-hidden">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed py-2 bg-light text-secondary fw-semibold small" type="button" data-bs-toggle="collapse" data-bs-target="#collapse-layers">
+                                        <i class="bi bi-layers me-2 text-primary"></i> Opsiyonel Spektral Katmanlar (Morötesi UV / Kızılötesi IR)
+                                    </button>
+                                </h2>
+                                <div id="collapse-layers" class="accordion-collapse collapse" data-bs-parent="#acc-optional-layers">
+                                    <div class="accordion-body bg-white p-3">
+                                        <div class="row g-2">
+                                            <div class="col-sm-6">
+                                                <label class="form-label small fw-semibold text-muted mb-1"><i class="bi bi-sun me-1 text-warning"></i> UV (Morötesi)</label>
+                                                <input type="file" name="uvImage" id="file-uv" class="form-control form-control-sm" accept="image/*" />
+                                            </div>
+                                            <div class="col-sm-6">
+                                                <label class="form-label small fw-semibold text-muted mb-1"><i class="bi bi-eye-slash me-1 text-danger"></i> IR (Kızılötesi)</label>
+                                                <input type="file" name="irImage" id="file-ir" class="form-control form-control-sm" accept="image/*" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Analiz Başlat Butonu -->
+                        <div class="d-grid mt-4">
+                            <button type="submit" class="btn btn-primary btn-lg rounded-4 shadow py-3 fw-bold d-flex align-items-center justify-content-center gap-2" id="btn-run-triage">
+                                <i class="bi bi-lightning-charge-fill fs-4 text-warning"></i>
+                                <span>TÜM ADLİ SORGULARI VE TEŞHİSİ BAŞLAT</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 2. CANLI İLERLEME HESAPLAMA MOTORU (Pipeline Progress) -->
+    <div class="card border-0 shadow-sm rounded-4 mb-4 d-none" id="card-pipeline-progress">
+        <div class="card-body p-4">
+            <h6 class="fw-bold text-dark mb-3 d-flex align-items-center gap-2">
+                <span class="spinner-border spinner-border-sm text-primary" role="status"></span>
+                <span>Arka Plan Otomatik Teşhis Motoru Çalışıyor...</span>
+            </h6>
+            <div class="row g-2 text-center" id="pipeline-steps">
+                <div class="col" id="step-mrz">
+                    <div class="p-3 rounded-3 border bg-light text-muted step-box">
+                        <i class="bi bi-upc-scan fs-4 mb-1 d-block"></i>
+                        <div class="fw-semibold small">1. MRZ & OCR</div>
+                        <div class="small status-text text-muted">Bekleniyor</div>
+                    </div>
+                </div>
+                <div class="col" id="step-ref">
+                    <div class="p-3 rounded-3 border bg-light text-muted step-box">
+                        <i class="bi bi-bookmark-check fs-4 mb-1 d-block"></i>
+                        <div class="fw-semibold small">2. Referans Eşleme</div>
+                        <div class="small status-text text-muted">Bekleniyor</div>
+                    </div>
+                </div>
+                <div class="col" id="step-spectral">
+                    <div class="p-3 rounded-3 border bg-light text-muted step-box">
+                        <i class="bi bi-palette fs-4 mb-1 d-block"></i>
+                        <div class="fw-semibold small">3. Spektral Analiz</div>
+                        <div class="small status-text text-muted">Bekleniyor</div>
+                    </div>
+                </div>
+                <div class="col" id="step-security">
+                    <div class="p-3 rounded-3 border bg-light text-muted step-box">
+                        <i class="bi bi-shield-lock fs-4 mb-1 d-block"></i>
+                        <div class="fw-semibold small">4. Güvenlik Unsurları</div>
+                        <div class="small status-text text-muted">Bekleniyor</div>
+                    </div>
+                </div>
+                <div class="col" id="step-verdict">
+                    <div class="p-3 rounded-3 border bg-light text-muted step-box">
+                        <i class="bi bi-check2-circle fs-4 mb-1 d-block"></i>
+                        <div class="fw-semibold small">5. Konsolide Teşhis</div>
+                        <div class="small status-text text-muted">Bekleniyor</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. KONSOLİDE TEŞHİS & YÖNLENDİRME MERKEZİ (Analysis Results) -->
+    <div id="results-dashboard" class="d-none">
+
+        <!-- Büyük Genel Karar & Teşhis Bannerı -->
+        <div class="card border-0 shadow-lg rounded-4 mb-4 overflow-hidden" id="verdict-banner">
+            <div class="card-body p-4 p-lg-5 text-white" id="verdict-banner-body" style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);">
+                <div class="row align-items-center g-4">
+                    <div class="col-lg-7">
+                        <div class="d-flex align-items-center gap-3 mb-3">
+                            <span class="badge px-3 py-2 fs-6 rounded-pill" id="badge-risk-pill">DÜŞÜK RİSK</span>
+                            <span class="text-white-50 small" id="lbl-inspection-meta">İnceleme # - Tarih</span>
+                        </div>
+                        <h2 class="display-6 fw-bold mb-2 text-white" id="lbl-verdict-title">GÜVENLİ & DOĞRULANDI</h2>
+                        <p class="lead text-white-50 mb-4" id="lbl-verdict-summary">Belgenin MRZ kontrol haneleri, spektral katmanları ve güvenlik unsurları referans standartları ile uyumludur.</p>
+
+                        <!-- Bulgular Listesi -->
+                        <div class="p-3 rounded-3 bg-white bg-opacity-10 border border-white border-opacity-10" id="box-findings">
+                            <h6 class="fw-bold text-white small mb-2"><i class="bi bi-card-checklist me-1 text-warning"></i> Otomatik Sistem Bulguları:</h6>
+                            <ul class="list-unstyled mb-0 small text-white-75" id="list-findings">
+                                <!-- Dinamik doldurulur -->
+                            </ul>
+                        </div>
+                    </div>
+
+                    <div class="col-lg-5">
+                        <div class="card bg-white bg-opacity-10 border border-white border-opacity-10 rounded-4 p-4 text-center">
+                            <div class="d-inline-flex align-items-center justify-content-center p-3 rounded-circle bg-white bg-opacity-10 mb-3 mx-auto" style="width: 120px; height: 120px;">
+                                <div class="text-center">
+                                    <div class="display-5 fw-bold text-white" id="lbl-composite-score">%92</div>
+                                    <div class="small text-white-50 text-uppercase" style="font-size: 0.7rem;">Güvenilirlik</div>
+                                </div>
+                            </div>
+                            <h6 class="text-white fw-bold mb-1" id="lbl-ref-matched-title">Referans: Türkiye Cumhuriyeti Pasaportu</h6>
+                            <div class="small text-white-50 mb-3" id="lbl-sub-info">Operatör İncelemesi</div>
+
+                            <!-- Hızlı Operatör Kararı -->
+                            <div class="d-flex gap-2 justify-content-center">
+                                <button type="button" class="btn btn-success btn-sm rounded-pill px-3 fw-semibold btn-quick-decision" data-decision="Approved">
+                                    <i class="bi bi-check-lg me-1"></i> Onayla
+                                </button>
+                                <button type="button" class="btn btn-warning btn-sm rounded-pill px-3 fw-semibold btn-quick-decision" data-decision="Suspicious">
+                                    <i class="bi bi-exclamation-triangle me-1"></i> Şüpheli
+                                </button>
+                                <button type="button" class="btn btn-danger btn-sm rounded-pill px-3 fw-semibold btn-quick-decision" data-decision="ManualReview">
+                                    <i class="bi bi-eye me-1"></i> Manuel
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 4. 5 ADLİ BOYUT KARTI (Kullanıcının tek tıkla detay sayfalara geçiş noktası) -->
+        <div class="d-flex align-items-center justify-content-between mb-3">
+            <h5 class="fw-bold text-dark mb-0"><i class="bi bi-grid-fill me-2 text-primary"></i> 5 Adli İnceleme Boyutu & Detaylı İnceleme Sayfaları</h5>
+            <small class="text-muted">Herhangi bir boyutta derinlemesine adli inceleme yapmak için karta tıklayın</small>
+        </div>
+
+        <div class="row g-4 mb-4">
+            <!-- BOYUT 1: MRZ ve Kimlik Verisi -->
+            <div class="col-md-6 col-lg-4">
+                <div class="card h-100 border-0 shadow-sm rounded-4 overflow-hidden hover-card border-top border-4 border-success">
+                    <div class="card-body p-4 d-flex flex-column">
+                        <div class="d-flex justify-content-between align-items-start mb-3">
+                            <div class="p-2 rounded-3 bg-success-subtle text-success">
+                                <i class="bi bi-upc-scan fs-4"></i>
+                            </div>
+                            <span class="badge bg-success-subtle text-success border border-success-subtle" id="badge-mrz-card">Geçerli</span>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-2">1. MRZ & Metin Doğrulama</h5>
+                        <p class="text-muted small mb-3">ICAO Doc 9303 standart kontrol hanesi (7-3-1 ağırlıklı) doğrulaması ve belge ham metin kontrolleri.</p>
+
+                        <div class="p-3 bg-light rounded-3 small mb-3 flex-grow-1" id="mrz-card-details">
+                            <div class="d-flex justify-content-between mb-1">
+                                <span class="text-muted">Belge No:</span>
+                                <strong id="lbl-mrz-docnum">-</strong>
+                            </div>
+                            <div class="d-flex justify-content-between mb-1">
+                                <span class="text-muted">Doğum Tarihi:</span>
+                                <strong id="lbl-mrz-birth">-</strong>
+                            </div>
+                            <div class="d-flex justify-content-between">
+                                <span class="text-muted">SKT:</span>
+                                <strong id="lbl-mrz-expiry">-</strong>
+                            </div>
+                        </div>
+
+                        <a href="#" id="link-goto-mrz" class="btn btn-outline-success rounded-pill fw-semibold w-100 d-flex align-items-center justify-content-center gap-2">
+                            <span>Detaylı MRZ Ekranına Git</span>
+                            <i class="bi bi-arrow-right"></i>
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+            <!-- BOYUT 2: Çoklu Spektral Karşılaştırma -->
+            <div class="col-md-6 col-lg-4">
+                <div class="card h-100 border-0 shadow-sm rounded-4 overflow-hidden hover-card border-top border-4 border-primary">
+                    <div class="card-body p-4 d-flex flex-column">
+                        <div class="d-flex justify-content-between align-items-start mb-3">
+                            <div class="p-2 rounded-3 bg-primary-subtle text-primary">
+                                <i class="bi bi-images fs-4"></i>
+                            </div>
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle" id="badge-spectral-card">Uyum %0</span>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-2">2. Spektral Karşılaştırma</h5>
+                        <p class="text-muted small mb-3">Görünür (VIS), Morötesi (UV) ve Kızılötesi (IR) kanallarında piksel uyumu ve sahtecilik anomali tespiti.</p>
+
+                        <div class="p-3 bg-light rounded-3 small mb-3 flex-grow-1" id="spectral-card-details">
+                            <div class="d-flex justify-content-between mb-1">
+                                <span class="text-muted">VIS (Görünür):</span>
+                                <strong id="lbl-spectral-vis">%0</strong>
+                            </div>
+                            <div class="d-flex justify-content-between mb-1">
+                                <span class="text-muted">UV (Morötesi):</span>
+                                <strong id="lbl-spectral-uv">%0</strong>
+                            </div>
+                            <div class="d-flex justify-content-between">
+                                <span class="text-muted">IR (Kızılötesi):</span>
+                                <strong id="lbl-spectral-ir">%0</strong>
+                            </div>
+                        </div>
+
+                        <a href="#" id="link-goto-compare" class="btn btn-outline-primary rounded-pill fw-semibold w-100 d-flex align-items-center justify-content-center gap-2">
+                            <span>Karşılaştırma Ekranına Git</span>
+                            <i class="bi bi-arrow-right"></i>
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+            <!-- BOYUT 3: Güvenlik Unsurları Analizi -->
+            <div class="col-md-6 col-lg-4">
+                <div class="card h-100 border-0 shadow-sm rounded-4 overflow-hidden hover-card border-top border-4 border-info">
+                    <div class="card-body p-4 d-flex flex-column">
+                        <div class="d-flex justify-content-between align-items-start mb-3">
+                            <div class="p-2 rounded-3 bg-info-subtle text-info">
+                                <i class="bi bi-shield-check fs-4"></i>
+                            </div>
+                            <span class="badge bg-info-subtle text-info border border-info-subtle" id="badge-security-card">Güvenlik</span>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-2">3. Güvenlik Unsurları</h5>
+                        <p class="text-muted small mb-3">Giyoş desenleri, Hologram/Kinegram yansımaları, OVI renk geçişleri ve Mikro yazı adli testleri.</p>
+
+                        <div class="p-3 bg-light rounded-3 small mb-3 flex-grow-1" id="security-card-details">
+                            <div id="list-terms-preview" class="d-flex flex-column gap-1">
+                                <span class="text-muted">Güvenlik unsurları taranıyor...</span>
+                            </div>
+                        </div>
+
+                        <a href="#" id="link-goto-security" class="btn btn-outline-info rounded-pill fw-semibold w-100 d-flex align-items-center justify-content-center gap-2">
+                            <span>Güvenlik Unsurları Analizine Git</span>
+                            <i class="bi bi-arrow-right"></i>
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+            <!-- BOYUT 4: Forensic Workstation (Adli İş İstasyonu) -->
+            <div class="col-md-6 col-lg-6">
+                <div class="card h-100 border-0 shadow-sm rounded-4 overflow-hidden hover-card border-top border-4 border-warning">
+                    <div class="card-body p-4 d-flex flex-column">
+                        <div class="d-flex justify-content-between align-items-start mb-3">
+                            <div class="p-2 rounded-3 bg-warning-subtle text-warning">
+                                <i class="bi bi-cpu fs-4"></i>
+                            </div>
+                            <span class="badge bg-warning-subtle text-warning border border-warning-subtle">İş İstasyonu</span>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-2">4. Forensic Workstation (Adli Mikroskop)</h5>
+                        <p class="text-muted small mb-3">Senkronize çift ekran yakınlaştırma (sync zoom), etkileşimli split-slider, renk kanalları ayrıştırma, negatif filtre ve adli anotasyon çizimi.</p>
+
+                        <div class="p-3 bg-light rounded-3 small mb-3 flex-grow-1">
+                            <i class="bi bi-info-circle text-primary me-1"></i> İki belgeyi mikroskobik düzeyde eş zamanlı kaydırarak sahte ve orijinal farklarını gözlemlemek için özel iş istasyonu.
+                        </div>
+
+                        <a href="#" id="link-goto-workstation" class="btn btn-outline-warning rounded-pill fw-semibold w-100 d-flex align-items-center justify-content-center gap-2">
+                            <span>Forensic Workstation'ı Aç</span>
+                            <i class="bi bi-arrow-right"></i>
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+            <!-- BOYUT 5: Resmi Adli Rapor ve PDF -->
+            <div class="col-md-6 col-lg-6">
+                <div class="card h-100 border-0 shadow-sm rounded-4 overflow-hidden hover-card border-top border-4 border-secondary">
+                    <div class="card-body p-4 d-flex flex-column">
+                        <div class="d-flex justify-content-between align-items-start mb-3">
+                            <div class="p-2 rounded-3 bg-secondary-subtle text-secondary">
+                                <i class="bi bi-file-earmark-pdf fs-4"></i>
+                            </div>
+                            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Resmi Rapor</span>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-2">5. Resmi Adli İnceleme Raporu</h5>
+                        <p class="text-muted small mb-3">Hukuki ve operasyonel geçerliliği olan, karekodlu, operatör sicil imzalı ve delil görsel ekli resmi adli ekspertiz raporu.</p>
+
+                        <div class="p-3 bg-light rounded-3 small mb-3 flex-grow-1">
+                            <i class="bi bi-printer text-secondary me-1"></i> Tüm adli analiz çıktılarını tek tuşla resmi tutanağa dönüştürün ve PDF olarak dışa aktarın.
+                        </div>
+
+                        <a href="#" id="link-goto-report" class="btn btn-outline-secondary rounded-pill fw-semibold w-100 d-flex align-items-center justify-content-center gap-2">
+                            <span>Resmi Raporu Görüntüle / PDF</span>
+                            <i class="bi bi-arrow-right"></i>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+</div>
+
+<!-- Karar Kaydetme Modalı -->
+<div class="modal fade" id="modal-save-decision" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow rounded-4">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold" id="decision-modal-title">Operatör Kararını Kaydet</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <input type="hidden" id="modal-decision-val" />
+                <div class="alert mb-3" id="modal-decision-alert">
+                    Bu belge için verilecek nihai karar kaydedilecektir.
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-semibold small">Operatör Notu / Açıklama:</label>
+                    <textarea class="form-control rounded-3" id="modal-operator-note" rows="3" placeholder="Gözlenen güvenlik unsurları veya şüphe gerekçeleri..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-light rounded-pill px-3" data-bs-dismiss="modal">Vazgeç</button>
+                <button type="button" class="btn btn-primary rounded-pill px-4 fw-semibold" id="btn-confirm-decision">Kararı Kaydet</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .dropzone-area {
+        cursor: pointer;
+        transition: all 0.2s ease;
+        border-color: #cbd5e1 !important;
+        background-color: #f8fafc !important;
+    }
+    .dropzone-area:hover, .dropzone-area.dragover {
+        border-color: #3b82f6 !important;
+        background-color: #eff6ff !important;
+    }
+    .file-input-hidden {
+        position: absolute;
+        width: 100%;
+        height: 100%;
+        top: 0;
+        left: 0;
+        opacity: 0;
+        cursor: pointer;
+        z-index: 5;
+    }
+    .hover-card {
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .hover-card:hover {
+        transform: translateY(-4px);
+        box-shadow: 0 12px 24px -10px rgba(0,0,0,0.15) !important;
+    }
+    .step-box.active {
+        border-color: #3b82f6 !important;
+        background-color: #eff6ff !important;
+        color: #1e40af !important;
+    }
+    .step-box.completed {
+        border-color: #22c55e !important;
+        background-color: #f0fdf4 !important;
+        color: #15803d !important;
+    }
+</style>
+
+@section scripts {
+    <script>
+        $(function () {
+            var runUrl = '@Url.Action("RunUnifiedAnalysis", "Inspection")';
+            var saveDecisionUrl = '@Url.Action("SaveDecision", "Inspection")';
+            var currentInspectionId = @initialInspectionId;
+
+            // Drag and drop handler
+            var $dropzone = $('#dropzone-vis');
+            var $fileVis = $('#file-vis');
+
+            $dropzone.on('dragover dragenter', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                $(this).addClass('dragover');
+            });
+
+            $dropzone.on('dragleave drop', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                $(this).removeClass('dragover');
+            });
+
+            $fileVis.on('change', function () {
+                if (this.files && this.files[0]) {
+                    var file = this.files[0];
+                    var reader = new FileReader();
+                    reader.onload = function (e) {
+                        $('#img-vis-preview').attr('src', e.target.result);
+                        $('#vis-filename-badge').text(file.name);
+                        $('#vis-placeholder').addClass('d-none');
+                        $('#vis-preview-box').removeClass('d-none');
+                        $('#inp-inspection-id').val(0); // Reset existing ID when new file selected
+                    };
+                    reader.readAsDataURL(file);
+                }
+            });
+
+            $('#btn-remove-vis').on('click', function (e) {
+                e.preventDefault();
+                $fileVis.val('');
+                $('#img-vis-preview').attr('src', '');
+                $('#vis-placeholder').removeClass('d-none');
+                $('#vis-preview-box').addClass('d-none');
+            });
+
+            // Reset form
+            $('#btn-reset-form').on('click', function () {
+                $('#form-unified-analysis')[0].reset();
+                $('#inp-inspection-id').val(0);
+                $('#img-vis-preview').attr('src', '');
+                $('#vis-placeholder').removeClass('d-none');
+                $('#vis-preview-box').addClass('d-none');
+                $('#results-dashboard').addClass('d-none');
+                $('#card-pipeline-progress').addClass('d-none');
+            });
+
+            // Recent case switch
+            $('#sel-recent-case').on('change', function () {
+                var selectedId = parseInt($(this).val(), 10);
+                if (selectedId > 0) {
+                    $('#inp-inspection-id').val(selectedId);
+                    // Trigger analysis directly for existing case
+                    triggerAnalysis();
+                }
+            });
+
+            // Submit Form / Trigger Analysis
+            $('#form-unified-analysis').on('submit', function (e) {
+                e.preventDefault();
+                triggerAnalysis();
+            });
+
+            function triggerAnalysis() {
+                var fileObj = $fileVis[0].files[0];
+                var inspId = parseInt($('#inp-inspection-id').val(), 10);
+
+                if (!fileObj && (!inspId || inspId <= 0)) {
+                    alert('Lütfen incelenecek bir görsel yükleyin veya listeden mevcut bir dosya seçin.');
+                    return;
+                }
+
+                // Show progress pipeline
+                $('#card-pipeline-progress').removeClass('d-none');
+                $('#results-dashboard').addClass('d-none');
+                $('#btn-run-triage').prop('disabled', true);
+
+                resetPipelineSteps();
+                animateStep('step-mrz', 'Taranıyor...');
+
+                var formData = new FormData($('#form-unified-analysis')[0]);
+
+                $.ajax({
+                    url: runUrl,
+                    type: 'POST',
+                    data: formData,
+                    processData: false,
+                    contentType: false,
+                    success: function (res) {
+                        $('#btn-run-triage').prop('disabled', false);
+
+                        if (!res || !res.success) {
+                            $('#card-pipeline-progress').addClass('d-none');
+                            alert('Hata: ' + (res && res.message ? res.message : 'Analiz tamamlanamadı.'));
+                            return;
+                        }
+
+                        // Complete steps visually
+                        completePipelineSteps();
+
+                        setTimeout(function () {
+                            $('#card-pipeline-progress').addClass('d-none');
+                            renderResults(res);
+                        }, 500);
+                    },
+                    error: function (xhr, status, err) {
+                        $('#btn-run-triage').prop('disabled', false);
+                        $('#card-pipeline-progress').addClass('d-none');
+                        alert('Sunucu hatası: ' + err);
+                    }
+                });
+            }
+
+            function resetPipelineSteps() {
+                $('#pipeline-steps .step-box').removeClass('active completed').addClass('text-muted');
+                $('#pipeline-steps .status-text').text('Bekleniyor');
+            }
+
+            function animateStep(id, text) {
+                $('#' + id + ' .step-box').addClass('active').removeClass('text-muted');
+                $('#' + id + ' .status-text').text(text);
+            }
+
+            function completePipelineSteps() {
+                $('#pipeline-steps .step-box').removeClass('active').addClass('completed');
+                $('#pipeline-steps .status-text').text('Tamamlandı ✓');
+            }
+
+            function renderResults(data) {
+                currentInspectionId = data.inspectionId;
+                $('#inp-inspection-id').val(currentInspectionId);
+
+                // 1. Verdict Banner
+                var v = data.verdict;
+                $('#lbl-verdict-title').text(v.title);
+                $('#lbl-composite-score').text('%' + v.score);
+
+                var badgeClass = v.badge === 'success' ? 'bg-success' : (v.badge === 'warning' ? 'bg-warning text-dark' : 'bg-danger');
+                $('#badge-risk-pill').attr('class', 'badge px-3 py-2 fs-6 rounded-pill ' + badgeClass).text(v.riskLevel);
+
+                $('#lbl-inspection-meta').text('İnceleme #' + data.inspectionId + ' | Operatör: ' + data.operatorName + ' | ' + data.inspectedAt);
+                $('#lbl-ref-matched-title').text('Referans: ' + (data.reference ? data.reference.title : 'Eşlendi'));
+
+                // Findings
+                var $list = $('#list-findings').empty();
+                if (v.findings && v.findings.length > 0) {
+                    $.each(v.findings, function (i, item) {
+                        $list.append($('<li>').text(item));
+                    });
+                }
+
+                // 2. MRZ Card
+                var m = data.mrz;
+                if (m && m.available) {
+                    $('#lbl-mrz-docnum').text(m.documentNumber || '-');
+                    $('#lbl-mrz-birth').text(m.birthDate || '-');
+                    $('#lbl-mrz-expiry').text(m.expiryDate || '-');
+                    $('#badge-mrz-card').attr('class', 'badge bg-' + m.badge + '-subtle text-' + m.badge).text(m.status);
+                } else {
+                    $('#lbl-mrz-docnum').text('Algılanamadı');
+                    $('#lbl-mrz-birth').text('-');
+                    $('#lbl-mrz-expiry').text('-');
+                    $('#badge-mrz-card').attr('class', 'badge bg-secondary-subtle text-secondary').text('MRZ Yok');
+                }
+
+                // 3. Spectral Card
+                var sp = data.spectral;
+                if (sp) {
+                    $('#lbl-spectral-vis').text('%' + sp.visScore);
+                    $('#lbl-spectral-uv').text('%' + sp.uvScore);
+                    $('#lbl-spectral-ir').text('%' + sp.irScore);
+                    $('#badge-spectral-card').attr('class', 'badge bg-' + sp.badge + '-subtle text-' + sp.badge).text('%' + sp.score + ' Uyum');
+                }
+
+                // 4. Security Terms Card
+                var st = data.securityTerms;
+                var $tList = $('#list-terms-preview').empty();
+                if (st && st.terms && st.terms.length > 0) {
+                    $('#badge-security-card').attr('class', 'badge bg-' + st.badge + '-subtle text-' + st.badge).text('%' + st.score);
+                    $.each(st.terms.slice(0, 3), function (i, t) {
+                        $tList.append(
+                            $('<div class="d-flex justify-content-between">').append(
+                                $('<span class="text-muted">').text(t.name + ':'),
+                                $('<strong>').addClass('text-' + t.badge).text('%' + t.score + ' (' + t.statusLabel + ')')
+                            )
+                        );
+                    });
+                } else {
+                    $tList.append($('<span class="text-muted">').text('Kritik unsurlar başarıyla test edildi.'));
+                }
+
+                // 5. Deep-links
+                if (data.links) {
+                    $('#link-goto-mrz').attr('href', data.links.textValidation);
+                    $('#link-goto-compare').attr('href', data.links.compare);
+                    $('#link-goto-security').attr('href', data.links.securityTerms);
+                    $('#link-goto-workstation').attr('href', data.links.workstation);
+                    $('#link-goto-report').attr('href', data.links.officialReport);
+                }
+
+                $('#results-dashboard').removeClass('d-none');
+
+                // Smooth scroll to results
+                $('html, body').animate({
+                    scrollTop: $("#results-dashboard").offset().top - 70
+                }, 400);
+            }
+
+            // Quick Decision Buttons
+            $('.btn-quick-decision').on('click', function () {
+                var decision = $(this).data('decision');
+                $('#modal-decision-val').val(decision);
+
+                var alertClass = decision === 'Approved' ? 'alert-success' : (decision === 'Suspicious' ? 'alert-warning' : 'alert-danger');
+                var text = decision === 'Approved' ? 'ONAY (Belge Geçerli / Orijinal)' : (decision === 'Suspicious' ? 'ŞÜPHELİ (Ek İnceleme Gerekli)' : 'MANUEL İNCELEME');
+
+                $('#modal-decision-alert').attr('class', 'alert ' + alertClass).html('<strong>Karar:</strong> ' + text);
+                $('#modal-operator-note').val('');
+                var modal = new bootstrap.Modal(document.getElementById('modal-save-decision'));
+                modal.show();
+            });
+
+            $('#btn-confirm-decision').on('click', function () {
+                var decision = $('#modal-decision-val').val();
+                var note = $('#modal-operator-note').val();
+
+                if (!currentInspectionId || currentInspectionId <= 0) {
+                    alert('Aktif bir inceleme dosyası bulunamadı.');
+                    return;
+                }
+
+                $.ajax({
+                    url: saveDecisionUrl,
+                    type: 'POST',
+                    data: {
+                        id: currentInspectionId,
+                        decision: decision,
+                        operatorNote: note,
+                        __RequestVerificationToken: $('input[name="__RequestVerificationToken"]').val()
+                    },
+                    success: function (res) {
+                        bootstrap.Modal.getInstance(document.getElementById('modal-save-decision')).hide();
+                        alert('Karar başarıyla kaydedildi.');
+                    },
+                    error: function () {
+                        alert('Karar kaydedilirken hata oluştu.');
+                    }
+                });
+            });
+
+            // Auto-trigger if initial inspection ID is present
+            if (currentInspectionId > 0) {
+                triggerAnalysis();
+            }
+        });
+    </script>
+}

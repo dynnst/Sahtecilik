@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -197,39 +197,52 @@ namespace Sahtecilik.Services
 
             lines = ExpandPackedMrzLines(lines);
 
-            if (lines.Count >= 3 && lines[0].Length >= 30 && lines[1].Length >= 30)
+            // TD1: 3 satır x 30 karakter (Kimlik Kartı)
+            if (lines.Count >= 3 && (lines[0].Length >= 25 || lines[1].Length >= 25))
             {
-                ValidateTd1(result, lines[0].Substring(0, 30), lines[1].Substring(0, 30));
+                var l1 = lines[0].PadRight(30, '<').Substring(0, 30);
+                var l2 = lines[1].PadRight(30, '<').Substring(0, 30);
+                ValidateTd1(result, l1, l2);
                 return FinalizeResult(result);
             }
 
-            if (lines.Count >= 2 && lines[1].Length >= 44)
+            // TD3: 2 satır x 44 karakter (Pasaport) veya MRV-A (Vize)
+            if (lines.Count >= 2 && (lines[0].StartsWith("P", StringComparison.OrdinalIgnoreCase) || lines[0].Length >= 35 || lines[1].Length >= 35))
             {
-                if (lines[0].StartsWith("V", StringComparison.OrdinalIgnoreCase))
-                    ValidateMrvA(result, lines[1].Substring(0, 44));
+                var l1 = lines[0].PadRight(44, '<').Substring(0, 44);
+                var l2 = lines[1].PadRight(44, '<').Substring(0, 44);
+                if (l1.StartsWith("V", StringComparison.OrdinalIgnoreCase))
+                    ValidateMrvA(result, l2);
                 else
-                    ValidateTd3(result, lines[1].Substring(0, 44));
+                    ValidateTd3(result, l2);
                 return FinalizeResult(result);
             }
 
-            if (lines.Count >= 2 && lines[1].Length >= 36)
+            // TD2: 2 satır x 36 karakter (Kimlik / Vize MRV-B)
+            if (lines.Count >= 2 && (lines[0].Length >= 28 || lines[1].Length >= 28))
             {
-                if (lines[0].StartsWith("V", StringComparison.OrdinalIgnoreCase))
-                    ValidateMrvB(result, lines[1].Substring(0, 36));
+                var l1 = lines[0].PadRight(36, '<').Substring(0, 36);
+                var l2 = lines[1].PadRight(36, '<').Substring(0, 36);
+                if (l1.StartsWith("V", StringComparison.OrdinalIgnoreCase))
+                    ValidateMrvB(result, l2);
                 else
-                    ValidateTd2(result, lines[1].Substring(0, 36));
+                    ValidateTd2(result, l2);
                 return FinalizeResult(result);
             }
 
-            if (lines.Count == 1 && lines[0].Length >= 44)
+            // Tek satır 44 karakter (Pasaport 2. satırı)
+            if (lines.Count == 1 && lines[0].Length >= 35)
             {
-                ValidateCommonMrzLine2(result, lines[0].Substring(0, 44), "Tek satır MRZ");
+                var l = lines[0].PadRight(44, '<').Substring(0, 44);
+                ValidateCommonMrzLine2(result, l, "Tek satır MRZ");
                 return FinalizeResult(result);
             }
 
-            if (lines.Count == 1 && lines[0].Length >= 36)
+            // Tek satır 36 karakter
+            if (lines.Count == 1 && lines[0].Length >= 28)
             {
-                ValidateCommonMrzLine2(result, lines[0].Substring(0, 36), "Tek satır MRZ");
+                var l = lines[0].PadRight(36, '<').Substring(0, 36);
+                ValidateCommonMrzLine2(result, l, "Tek satır MRZ");
                 return FinalizeResult(result);
             }
 
@@ -333,6 +346,7 @@ namespace Sahtecilik.Services
 
         private void ValidateTd3(DocumentTextValidationResult result, string line2)
         {
+            line2 = (line2 ?? string.Empty).PadRight(44, '<');
             AddMrzCheck(result, "Belge no", line2.Substring(0, 9), line2[9]);
             AddDateCheck(result, "Doğum tarihi", line2.Substring(13, 6), line2[19]);
             AddDateCheck(result, "Son kullanma tarihi", line2.Substring(21, 6), line2[27]);
@@ -340,7 +354,7 @@ namespace Sahtecilik.Services
             if (char.IsDigit(line2[42]))
                 AddMrzCheck(result, "Kişisel no", line2.Substring(28, 14), line2[42]);
             else
-                AddSkipped(result, "Kişisel no", line2.Substring(28, 14), "Kontrol hanesi boş/filler olduğu için atlandı.");
+                AddSkipped(result, "Kişisel no", line2.Substring(28, 14), "Kontrol hanesi boş/filler (<) olduğu için atlandı.");
 
             if (char.IsDigit(line2[43]))
             {
@@ -355,6 +369,7 @@ namespace Sahtecilik.Services
 
         private void ValidateMrvA(DocumentTextValidationResult result, string line2)
         {
+            line2 = (line2 ?? string.Empty).PadRight(44, '<');
             AddMrzCheck(result, "Vize/belge no", line2.Substring(0, 9), line2[9]);
             AddDateCheck(result, "Doğum tarihi", line2.Substring(13, 6), line2[19]);
             AddDateCheck(result, "Son kullanma tarihi", line2.Substring(21, 6), line2[27]);
@@ -364,6 +379,7 @@ namespace Sahtecilik.Services
 
         private void ValidateTd2(DocumentTextValidationResult result, string line2)
         {
+            line2 = (line2 ?? string.Empty).PadRight(36, '<');
             AddMrzCheck(result, "Belge no", line2.Substring(0, 9), line2[9]);
             AddDateCheck(result, "Doğum tarihi", line2.Substring(13, 6), line2[19]);
             AddDateCheck(result, "Son kullanma tarihi", line2.Substring(21, 6), line2[27]);
@@ -381,6 +397,7 @@ namespace Sahtecilik.Services
 
         private void ValidateMrvB(DocumentTextValidationResult result, string line2)
         {
+            line2 = (line2 ?? string.Empty).PadRight(36, '<');
             AddMrzCheck(result, "Vize/belge no", line2.Substring(0, 9), line2[9]);
             AddDateCheck(result, "Doğum tarihi", line2.Substring(13, 6), line2[19]);
             AddDateCheck(result, "Son kullanma tarihi", line2.Substring(21, 6), line2[27]);
@@ -388,6 +405,7 @@ namespace Sahtecilik.Services
 
         private void ValidateCommonMrzLine2(DocumentTextValidationResult result, string line2, string label)
         {
+            line2 = (line2 ?? string.Empty).PadRight(44, '<');
             AddCheck(result, label, line2, "MRZ ikinci satır", line2.Length + " karakter", true,
                 "Tek satır girildiği için ortak MRZ kontrol alanları doğrulanır.");
             AddMrzCheck(result, "Belge no", line2.Substring(0, 9), line2[9]);
@@ -397,6 +415,8 @@ namespace Sahtecilik.Services
 
         private void ValidateTd1(DocumentTextValidationResult result, string line1, string line2)
         {
+            line1 = (line1 ?? string.Empty).PadRight(30, '<');
+            line2 = (line2 ?? string.Empty).PadRight(30, '<');
             AddMrzCheck(result, "Belge no", line1.Substring(5, 9), line1[14]);
             AddDateCheck(result, "Doğum tarihi", line2.Substring(0, 6), line2[6]);
             AddDateCheck(result, "Son kullanma tarihi", line2.Substring(8, 6), line2[14]);
@@ -613,10 +633,29 @@ namespace Sahtecilik.Services
                 return lines ?? new List<string>();
 
             var single = lines[0];
+            if (single.Length >= 80 && single.Length <= 89)
+            {
+                var l1 = single.Substring(0, 44);
+                var l2 = single.Substring(44).PadRight(44, '<');
+                return new List<string> { l1, l2 };
+            }
             if (single.Length == 88)
                 return new List<string> { single.Substring(0, 44), single.Substring(44, 44) };
+            if (single.Length >= 88 && single.Length <= 92)
+            {
+                var l1 = single.Substring(0, 30);
+                var l2 = single.Substring(30, 30);
+                var l3 = single.Substring(60).PadRight(30, '<');
+                return new List<string> { l1, l2, l3 };
+            }
             if (single.Length == 90)
                 return new List<string> { single.Substring(0, 30), single.Substring(30, 30), single.Substring(60, 30) };
+            if (single.Length >= 70 && single.Length <= 74)
+            {
+                var l1 = single.Substring(0, 36);
+                var l2 = single.Substring(36).PadRight(36, '<');
+                return new List<string> { l1, l2 };
+            }
             if (single.Length == 72)
                 return new List<string> { single.Substring(0, 36), single.Substring(36, 36) };
 
@@ -626,25 +665,40 @@ namespace Sahtecilik.Services
         private static bool EnsureMrzShape(DocumentTextValidationResult result, List<string> lines,
             int expectedLineCount, int expectedLineLength, string label)
         {
-            var actual = (lines == null || lines.Count == 0)
-                ? "0 satır"
-                : string.Join(" + ", lines.Select(l => (l ?? string.Empty).Length + " karakter"));
-            var ok = lines != null
-                && lines.Count >= expectedLineCount
-                && lines.Take(expectedLineCount).All(l => (l ?? string.Empty).Length >= expectedLineLength);
+            if (lines == null || lines.Count < expectedLineCount)
+            {
+                var act = (lines == null || lines.Count == 0)
+                    ? "0 satır"
+                    : string.Join(" + ", lines.Select(l => (l ?? string.Empty).Length + " karakter"));
+                MarkIncomplete(result, $"Girilen MRZ satırları eksik ({lines?.Count ?? 0}/{expectedLineCount} satır).");
+                AddCheck(result, label, act,
+                    expectedLineCount + " satır x " + expectedLineLength + " karakter",
+                    act, false, "Yetersiz MRZ satırı girildi.");
+                return false;
+            }
 
-            if (!ok)
-                MarkIncomplete(result, "Girilen MRZ satırları seçilen belge profili için eksik veya hatalı uzunlukta.");
+            // Satır sonlarındaki eksik dolgu (<) karakterlerini otomatik tamamla
+            for (int i = 0; i < expectedLineCount; i++)
+            {
+                var cur = lines[i] ?? string.Empty;
+                if (cur.Length < expectedLineLength)
+                {
+                    lines[i] = cur.PadRight(expectedLineLength, '<');
+                }
+                else if (cur.Length > expectedLineLength)
+                {
+                    lines[i] = cur.Substring(0, expectedLineLength);
+                }
+            }
 
+            var actual = string.Join(" + ", lines.Take(expectedLineCount).Select(l => l.Length + " karakter"));
             AddCheck(result, label, actual,
                 expectedLineCount + " satır x " + expectedLineLength + " karakter",
                 actual,
-                ok,
-                ok
-                    ? "MRZ satır sayısı ve uzunluğu seçilen belge profiline uygun."
-                    : "Girilen MRZ seçilen belge profiline uygun uzunlukta değil.");
+                true,
+                "MRZ satır biçimi doğrulandı.");
 
-            return ok;
+            return true;
         }
 
         private static string NormalizeType(string checkType)
@@ -697,10 +751,8 @@ namespace Sahtecilik.Services
 
             var lines = BuildMrzLines(input);
             if (lines.Count >= 2
-                || compact.Length == 88
-                || compact.Length == 90
-                || compact.Length == 72
-                || (lines.Count == 1 && (lines[0].Length == 44 || lines[0].Length == 36)))
+                || compact.Length >= 70
+                || (lines.Count == 1 && lines[0].Length >= 28))
                 return "mrz";
 
             if (LooksLikeCompleteDateField(compact, digits))

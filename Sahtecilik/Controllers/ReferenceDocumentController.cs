@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -11,23 +11,44 @@ using Sahtecilik.Models;
 using Sahtecilik.Services;
 using Sahtecilik.ViewModels;
 
+using Sahtecilik.Infrastructure;
+
 namespace Sahtecilik.Controllers
 {
     [Authorize]
     public class ReferenceDocumentController : Controller
     {
         private readonly IReferenceDocumentService _service;
+        private readonly AppDbContext _dbContext;
 
         public ReferenceDocumentController()
         {
-            _service = new ReferenceDocumentService(new AppDbContext());
+            _dbContext = new AppDbContext();
+            _service = ServiceFactory.CreateReferenceDocumentService(_dbContext);
         }
 
-        private bool IsAdmin => User.IsInRole("Admin");
-        private bool IsTeacher => User.IsInRole("Teacher");
-        private bool IsStudent => User.IsInRole("Student");
-        private string CurrentUserName => User?.Identity?.Name ?? string.Empty;
-        private string CurrentUserFullName => (Session["UserFullName"] ?? CurrentUserName ?? string.Empty).ToString();
+        // DI container için
+        public ReferenceDocumentController(IReferenceDocumentService service, AppDbContext dbContext)
+        {
+            _dbContext = dbContext ?? new AppDbContext();
+            _service   = service ?? ServiceFactory.CreateReferenceDocumentService(_dbContext);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                _dbContext?.Dispose();
+            base.Dispose(disposing);
+        }
+
+        private bool IsAdmin   => User.IsInRole(AppRoles.Admin);
+        private bool IsTeacher => User.IsInRole(AppRoles.Teacher);
+        private bool IsStudent => User.IsInRole(AppRoles.Student);
+
+        // Sicil: FormsAuth ticket'tan gelir (User.Identity.Name)
+        private string CurrentUserSicil    => User?.Identity?.Name ?? string.Empty;
+        private string CurrentUserName     => CurrentUserSicil;  // geriye dönük uyumluluk
+        private string CurrentUserFullName => (Session?["UserFullName"] ?? CurrentUserSicil ?? string.Empty).ToString();
 
         private bool CanEditDocument(ReferenceDocument doc)
         {
@@ -36,7 +57,7 @@ namespace Sahtecilik.Controllers
             if (!IsTeacher) return false;
 
             return string.Equals(doc.CreatedBy, CurrentUserFullName, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(doc.CreatedBy, CurrentUserName, StringComparison.OrdinalIgnoreCase);
+                || string.Equals(doc.CreatedBy, CurrentUserSicil, StringComparison.OrdinalIgnoreCase);
         }
 
         // GET: ReferenceDocument
@@ -330,9 +351,12 @@ namespace Sahtecilik.Controllers
 
         // GET: ReferenceDocument/Details/5
         [Authorize(Roles = "Admin,Teacher,Student")]
-        public ActionResult Details(int id)
+        public ActionResult Details(int? id)
         {
-            var doc = _service.GetByIdWithRegions(id);
+            if (!id.HasValue || id.Value <= 0)
+                return RedirectToAction("Index");
+
+            var doc = _service.GetByIdWithRegions(id.Value);
             if (doc == null) return HttpNotFound();
 
             RepairOfflineImportImages(doc);
@@ -391,6 +415,7 @@ namespace Sahtecilik.Controllers
         [Authorize(Roles = "Admin,Teacher")]
         public ActionResult Create(ReferenceDocumentCreateViewModel vm)
         {
+            vm = vm ?? new ReferenceDocumentCreateViewModel();
             if (!ModelState.IsValid)
             {
                 vm.CountryList = GetCountryList();
@@ -474,9 +499,12 @@ namespace Sahtecilik.Controllers
 
         // GET: ReferenceDocument/Edit/5
         [Authorize(Roles = "Admin,Teacher")]
-        public ActionResult Edit(int id)
+        public ActionResult Edit(int? id)
         {
-            var doc = _service.GetById(id);
+            if (!id.HasValue || id.Value <= 0)
+                return RedirectToAction("Index");
+
+            var doc = _service.GetById(id.Value);
             if (doc == null) return HttpNotFound();
 
             if (!CanEditDocument(doc))
@@ -508,6 +536,9 @@ namespace Sahtecilik.Controllers
         [Authorize(Roles = "Admin,Teacher")]
         public ActionResult Edit(ReferenceDocumentEditViewModel vm)
         {
+            if (vm == null || vm.Id <= 0)
+                return RedirectToAction("Index");
+
             if (!ModelState.IsValid)
             {
                 PopulateEditLists(vm);
@@ -560,18 +591,21 @@ namespace Sahtecilik.Controllers
         [HttpPost]
         [ValidateAntiForgeryToken]
         [Authorize(Roles = "Admin,Teacher")]
-        public ActionResult Delete(int id)
+        public ActionResult Delete(int? id)
         {
-            var doc = _service.GetById(id);
+            if (!id.HasValue || id.Value <= 0)
+                return RedirectToAction("Index");
+
+            var doc = _service.GetById(id.Value);
             if (doc == null) return HttpNotFound();
 
             if (!CanEditDocument(doc))
             {
                 TempData["ErrorMessage"] = "Bu belgeyi silme yetkiniz yok.";
-                return RedirectToAction("Details", new { id = id });
+                return RedirectToAction("Details", new { id = id.Value });
             }
 
-            _service.Delete(id);
+            _service.Delete(id.Value);
             return RedirectToAction("Index");
         }
 
@@ -703,7 +737,16 @@ namespace Sahtecilik.Controllers
         private IEnumerable<string> GetOfflinePackageRoots()
         {
             yield return Path.GetFullPath(UploadStorage.GetAppDataDirectory("OfflineReferenceImages"));
-            yield return Path.GetFullPath(Server.MapPath("~/App_Data/OfflineReferenceImages"));
+            if (Server != null)
+            {
+                string srvPath = null;
+                try { srvPath = Server.MapPath("~/App_Data/OfflineReferenceImages"); } catch { }
+                if (!string.IsNullOrWhiteSpace(srvPath))
+                    yield return Path.GetFullPath(srvPath);
+            }
+            var desktopFallback = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "sahte", "App_Data", "OfflineReferenceImages");
+            if (Directory.Exists(desktopFallback))
+                yield return Path.GetFullPath(desktopFallback);
         }
 
         private OfflineReferencePackageEditViewModel LoadOfflinePackageEditViewModel(string packageKey)

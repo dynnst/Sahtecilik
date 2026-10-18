@@ -1,30 +1,71 @@
-﻿@model IEnumerable<Sahtecilik.Models.ReferenceDocument>
+@model IEnumerable<Sahtecilik.Models.ReferenceDocument>
 @{
     ViewBag.Title = "Referans Belgeler";
     var isAdmin = (ViewBag.IsAdmin as bool?) == true;
     var isTeacher = (ViewBag.IsTeacher as bool?) == true;
     var currentFullName = (ViewBag.CurrentUserFullName as string) ?? string.Empty;
     var currentUserName = (ViewBag.CurrentUserName as string) ?? string.Empty;
+    var docCount = Model != null ? Model.Count() : 0;
 }
 
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <h2><i class="bi bi-archive"></i> Referans Belge Listesi</h2>
-    @if (isAdmin || isTeacher)
-    {
-        <div class="d-flex gap-2">
-            @Html.ActionLink("Offline Paketler", "OfflinePackages", null, new { @class = "btn btn-warning fw-bold" })
-            @Html.ActionLink("+ Yeni Referans Ekle", "Create", null, new { @class = "btn btn-primary" })
-        </div>
-    }
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div>
+        <h2 class="h3 fw-bold mb-1">
+            <i class="bi bi-archive-fill text-primary me-2"></i>Referans Belge Kütüphanesi
+        </h2>
+        <p class="text-muted small mb-0">Adli sahtecilik karşılaştırmasında kullanılan orijinal pasaport ve kimlik modelleri</p>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+        <span class="badge bg-primary rounded-pill px-3 py-2 fs-6">
+            <i class="bi bi-file-earmark-check me-1"></i> @docCount Referans Belge
+        </span>
+        @if (isAdmin || isTeacher)
+        {
+            @Html.ActionLink("Offline Paketler", "OfflinePackages", null, new { @class = "btn btn-outline-warning fw-semibold shadow-sm" })
+            <a href="@Url.Action("Create")" class="btn btn-primary fw-semibold shadow-sm">
+                <i class="bi bi-plus-lg me-1"></i> Yeni Referans Ekle
+            </a>
+        }
+    </div>
 </div>
 
-@if (!Model.Any())
+<!-- Arama ve Filtreleme Çubuğu -->
+<div class="card border-0 shadow-sm rounded-3 mb-4">
+    <div class="card-body p-3">
+        <div class="row g-2 align-items-center">
+            <div class="col-md-6 col-lg-5">
+                <div class="input-group">
+                    <span class="input-group-text bg-light border-end-0"><i class="bi bi-search text-muted"></i></span>
+                    <input type="text" id="ref-search-input" class="form-control border-start-0 bg-light" placeholder="Belge türü, ülke veya anahtar kelime ile filtrele..." />
+                </div>
+            </div>
+            <div class="col-md-6 col-lg-7 d-flex justify-content-md-end gap-2 flex-wrap" id="ref-layer-filter-buttons">
+                <span class="small text-muted align-self-center me-1"><i class="bi bi-funnel"></i> Katman:</span>
+                <button class="btn btn-sm btn-outline-secondary active filter-btn" data-filter="all">Tümü</button>
+                <button class="btn btn-sm btn-outline-warning filter-btn" data-filter="uv">UV İçerenler</button>
+                <button class="btn btn-sm btn-outline-danger filter-btn" data-filter="ir">IR İçerenler</button>
+                <button class="btn btn-sm btn-outline-secondary filter-btn" data-filter="wm">Filigran İçerenler</button>
+                <button class="btn btn-sm btn-outline-dark filter-btn" data-filter="micro">Mikrobaskı İçerenler</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (Model == null || !Model.Any())
 {
-    <div class="alert alert-info">Henüz kayıtlı referans belge yok.</div>
+    <div class="alert alert-info border-0 shadow-sm p-4 text-center">
+        <i class="bi bi-info-circle fs-3 text-info d-block mb-2"></i>
+        <h5 class="fw-bold">Henüz kayıtlı referans belge bulunamadı.</h5>
+        <p class="text-muted mb-3">İnceleme başlatabilmek için sisteme en az bir adet orijinal referans belge kaydedilmelidir.</p>
+        @if (isAdmin || isTeacher)
+        {
+            <a href="@Url.Action("Create")" class="btn btn-primary"><i class="bi bi-plus-circle me-1"></i> İlk Referans Belgeyi Ekle</a>
+        }
+    </div>
 }
 else
 {
-    <div class="row row-cols-1 row-cols-md-3 g-4">
+    <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4" id="ref-cards-container">
         @foreach (var doc in Model)
         {
             var canEditDoc = isAdmin
@@ -32,46 +73,194 @@ else
                     && (string.Equals(doc.CreatedBy, currentFullName, StringComparison.OrdinalIgnoreCase)
                         || string.Equals(doc.CreatedBy, currentUserName, StringComparison.OrdinalIgnoreCase)));
 
-            <div class="col">
-                <div class="card h-100 shadow-sm">
-                    @if (!string.IsNullOrEmpty(doc.VisibleImagePath))
-                    {
-                        <img src="@Url.Action("Image", "ReferenceDocument", new { id = doc.Id, layer = "vis" })" class="card-img-top protected-reference-image" alt="Görsel"
-                             style="height:160px;object-fit:cover;" />
-                    }
-                    else
-                    {
-                        <div class="card-img-top bg-secondary d-flex align-items-center justify-content-center" style="height:160px;">
-                            <i class="bi bi-image text-white" style="font-size:3rem;"></i>
+            var hasUv = !string.IsNullOrEmpty(doc.UvImagePath);
+            var hasIr = !string.IsNullOrEmpty(doc.IrImagePath);
+            var hasWm = !string.IsNullOrEmpty(doc.WatermarkImagePath);
+            var hasMicro = !string.IsNullOrEmpty(doc.MicroPrintImagePath);
+
+            <div class="col ref-card-col" 
+                 data-doc-name="@((doc.DocumentType ?? "").ToLowerInvariant())"
+                 data-country="@((doc.Country ?? "").ToLowerInvariant())"
+                 data-desc="@((doc.Description ?? "").ToLowerInvariant())"
+                 data-has-uv="@(hasUv ? "true" : "false")"
+                 data-has-ir="@(hasIr ? "true" : "false")"
+                 data-has-wm="@(hasWm ? "true" : "false")"
+                 data-has-micro="@(hasMicro ? "true" : "false")">
+                <div class="card h-100 border-0 shadow-sm rounded-4 overflow-hidden ref-card">
+                    <div class="position-relative bg-dark" style="height: 180px; overflow: hidden;">
+                        @if (!string.IsNullOrEmpty(doc.VisibleImagePath))
+                        {
+                            <img src="@Url.Action("Image", "ReferenceDocument", new { id = doc.Id, layer = "vis" })" 
+                                 class="w-100 h-100 protected-reference-image" 
+                                 alt="@doc.DocumentType"
+                                 style="object-fit: cover; object-position: center;" />
+                        }
+                        else
+                        {
+                            <div class="w-100 h-100 bg-secondary d-flex align-items-center justify-content-center text-white-50">
+                                <i class="bi bi-image fs-1"></i>
+                            </div>
+                        }
+                        <div class="position-absolute top-0 end-0 m-2">
+                            <span class="badge bg-dark bg-opacity-75 backdrop-blur text-white px-2 py-1 shadow-sm">
+                                <i class="bi bi-flag-fill me-1 text-primary"></i>@doc.Country
+                            </span>
                         </div>
-                    }
-                    <div class="card-body">
-                        <h5 class="card-title">@doc.DocumentType</h5>
-                        <p class="card-text text-muted mb-1"><i class="bi bi-flag"></i> @doc.Country</p>
+                    </div>
+
+                    <div class="card-body p-3 d-flex flex-column">
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <h5 class="card-title fw-bold text-dark mb-0 fs-6">@doc.DocumentType</h5>
+                            <span class="badge bg-light text-secondary border">#@doc.Id</span>
+                        </div>
+
+                        <!-- Güvenlik Katmanı Rozetleri -->
+                        <div class="d-flex flex-wrap gap-1 mb-2">
+                            <span class="badge bg-info bg-opacity-10 text-primary border border-info border-opacity-25" title="Görünür Işık">VIS</span>
+                            @if (hasUv)
+                            {
+                                <span class="badge bg-warning bg-opacity-10 text-dark border border-warning border-opacity-50" title="Ultraviyole Katmanı">UV</span>
+                            }
+                            @if (hasIr)
+                            {
+                                <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25" title="Kızılötesi Katmanı">IR</span>
+                            }
+                            @if (hasWm)
+                            {
+                                <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25" title="Filigran Katmanı">Filigran</span>
+                            }
+                            @if (hasMicro)
+                            {
+                                <span class="badge bg-dark bg-opacity-10 text-dark border border-dark border-opacity-25" title="Mikrobaskı Katmanı">Mikro</span>
+                            }
+                        </div>
+
                         @if (!string.IsNullOrEmpty(doc.Description))
                         {
-                            <p class="card-text"><small>@doc.Description</small></p>
+                            <p class="card-text text-muted small mb-3 flex-grow-1" style="max-height: 48px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;">
+                                @doc.Description
+                            </p>
                         }
-                        <p class="card-text"><small class="text-muted">@doc.CreatedAt.ToString("dd.MM.yyyy")</small></p>
-                        <p class="card-text"><small class="text-info"><i class="bi bi-person"></i> @doc.CreatedBy</small></p>
+                        else
+                        {
+                            <div class="flex-grow-1"></div>
+                        }
+
+                        <div class="pt-2 border-top mt-auto d-flex justify-content-between align-items-center text-muted small">
+                            <span><i class="bi bi-calendar3 me-1"></i>@doc.CreatedAt.ToString("dd.MM.yyyy")</span>
+                            <span title="Ekleyen"><i class="bi bi-person me-1"></i>@(string.IsNullOrWhiteSpace(doc.CreatedBy) ? "Sistem" : doc.CreatedBy)</span>
+                        </div>
                     </div>
-                    <div class="card-footer d-flex gap-2">
-                        @Html.ActionLink("Detay", "Details", new { id = doc.Id }, new { @class = "btn btn-sm btn-outline-primary" })
+
+                    <div class="card-footer bg-light border-0 p-3 pt-0 d-flex gap-2 align-items-center">
+                        <a href="@Url.Action("Details", new { id = doc.Id })" class="btn btn-sm btn-outline-primary fw-semibold flex-grow-1">
+                            <i class="bi bi-eye me-1"></i> Detay & Bölgeler
+                        </a>
+                        <a href="@Url.Action("Create", "Inspection", new { referenceDocumentId = doc.Id })" class="btn btn-sm btn-primary fw-semibold" title="Bu referansla yeni inceleme başlat">
+                            <i class="bi bi-play-circle me-1"></i> İncele
+                        </a>
 
                         @if (canEditDoc)
                         {
-                            @Html.ActionLink("Düzenle", "Edit", new { id = doc.Id }, new { @class = "btn btn-sm btn-outline-secondary" })
-                            using (Html.BeginForm("Delete", "ReferenceDocument", FormMethod.Post, new { style = "display:inline;" }))
-                            {
-                                @Html.AntiForgeryToken()
-                                <input type="hidden" name="id" value="@doc.Id" />
-                                <button type="submit" class="btn btn-sm btn-outline-danger"
-                                        onclick="return confirm('Bu referans belgeyi silmek istediğinize emin misiniz?')">Sil</button>
-                            }
+                            <div class="btn-group">
+                                <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                                    <i class="bi bi-gear"></i>
+                                </button>
+                                <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                                    <li>
+                                        <a class="dropdown-item" href="@Url.Action("Edit", new { id = doc.Id })">
+                                            <i class="bi bi-pencil me-2 text-secondary"></i>Düzenle
+                                        </a>
+                                    </li>
+                                    <li><hr class="dropdown-divider"></li>
+                                    <li>
+                                        @using (Html.BeginForm("Delete", "ReferenceDocument", FormMethod.Post, new { onsubmit = "return confirm('Bu referans belgeyi ve bağlı tüm kayıtları silmek istediğinize emin misiniz?');" }))
+                                        {
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@doc.Id" />
+                                            <button type="submit" class="dropdown-item text-danger">
+                                                <i class="bi bi-trash me-2"></i>Sil
+                                            </button>
+                                        }
+                                    </li>
+                                </ul>
+                            </div>
                         }
                     </div>
                 </div>
             </div>
         }
     </div>
+
+    <!-- Filtre sonucu boş durumu -->
+    <div id="no-search-results" class="alert alert-secondary border-0 shadow-sm text-center p-4 d-none">
+        <i class="bi bi-search fs-3 d-block text-muted mb-2"></i>
+        <h6 class="fw-bold mb-1">Arama kriterlerine uygun referans belge bulunamadı.</h6>
+        <p class="text-muted small mb-0">Filtreleri sıfırlayarak tüm referans belgeleri görüntüleyebilirsiniz.</p>
+    </div>
+}
+
+@section scripts {
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            var searchInput = document.getElementById('ref-search-input');
+            var filterButtons = document.querySelectorAll('.filter-btn');
+            var cards = document.querySelectorAll('.ref-card-col');
+            var noResults = document.getElementById('no-search-results');
+            var activeFilter = 'all';
+
+            function applyFilters() {
+                var query = (searchInput ? searchInput.value : '').toLowerCase().trim();
+                var visibleCount = 0;
+
+                cards.forEach(function (card) {
+                    var name = card.getAttribute('data-doc-name') || '';
+                    var country = card.getAttribute('data-country') || '';
+                    var desc = card.getAttribute('data-desc') || '';
+                    var hasUv = card.getAttribute('data-has-uv') === 'true';
+                    var hasIr = card.getAttribute('data-has-ir') === 'true';
+                    var hasWm = card.getAttribute('data-has-wm') === 'true';
+                    var hasMicro = card.getAttribute('data-has-micro') === 'true';
+
+                    // Metin araması
+                    var matchesText = !query || name.indexOf(query) !== -1 || country.indexOf(query) !== -1 || desc.indexOf(query) !== -1;
+
+                    // Katman filtresi
+                    var matchesLayer = true;
+                    if (activeFilter === 'uv') matchesLayer = hasUv;
+                    else if (activeFilter === 'ir') matchesLayer = hasIr;
+                    else if (activeFilter === 'wm') matchesLayer = hasWm;
+                    else if (activeFilter === 'micro') matchesLayer = hasMicro;
+
+                    if (matchesText && matchesLayer) {
+                        card.style.display = '';
+                        visibleCount++;
+                    } else {
+                        card.style.display = 'none';
+                    }
+                });
+
+                if (noResults) {
+                    if (visibleCount === 0 && cards.length > 0) {
+                        noResults.classList.remove('d-none');
+                    } else {
+                        noResults.classList.add('d-none');
+                    }
+                }
+            }
+
+            if (searchInput) {
+                searchInput.addEventListener('input', applyFilters);
+            }
+
+            filterButtons.forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    filterButtons.forEach(function (b) { b.classList.remove('active'); });
+                    this.classList.add('active');
+                    activeFilter = this.getAttribute('data-filter');
+                    applyFilters();
+                });
+            });
+        });
+    </script>
 }
