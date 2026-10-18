@@ -12,6 +12,7 @@ class PdfReportService {
     required MrzValidationResult? mrzResult,
     required double? spectralScore,
     required String documentTitle,
+    List<String>? extraFindings,
   }) async {
     final pdf = pw.Document();
 
@@ -144,6 +145,12 @@ class PdfReportService {
               pw.SizedBox(height: 6),
               if (mrzResult?.findings != null)
                 ...mrzResult!.findings.map((f) => pw.Padding(
+                      padding: const pw.EdgeInsets.only(bottom: 2),
+                      child: pw.Text('• $f', style: const pw.TextStyle(fontSize: 9)),
+                    )),
+
+              if (extraFindings != null)
+                ...extraFindings.map((f) => pw.Padding(
                       padding: const pw.EdgeInsets.only(bottom: 2),
                       child: pw.Text('• $f', style: const pw.TextStyle(fontSize: 9)),
                     )),

@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:io';
 import '../models/mrz_models.dart';
+import '../models/forensic_models.dart';
 import '../services/mrz_calculator_service.dart';
 import '../services/api_service.dart';
+import '../widgets/forensic_result_sheet.dart';
 
 class MrzValidatorScreen extends StatefulWidget {
   const MrzValidatorScreen({super.key});
@@ -70,21 +72,27 @@ class _MrzValidatorScreenState extends State<MrzValidatorScreen> with SingleTick
 
       setState(() => _isLoading = false);
 
-      if (res != null && res['success'] == true && res['mrz'] != null) {
-        final mrzData = res['mrz'];
-        if (mrzData['rawMrz'] != null && (mrzData['rawMrz'] as String).isNotEmpty) {
-          _mrzController.text = mrzData['rawMrz'];
-          _validateMrz();
+      if (res['success'] == true) {
+        if (res['mrz'] != null) {
+          final mrzData = res['mrz'];
+          if (mrzData['rawMrz'] != null && (mrzData['rawMrz'] as String).isNotEmpty) {
+            _mrzController.text = mrzData['rawMrz'];
+            _validateMrz();
+          }
         }
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Belge başarıyla tarandı ve MRZ çözümlendi.')),
-          );
+          if (res['localReport'] is ForensicAnalysisReport) {
+            ForensicResultSheet.show(context, res['localReport'] as ForensicAnalysisReport, imageFile: _selectedImage);
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Belge başarıyla tarandı ve analiz edildi.')),
+            );
+          }
         }
       } else {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(res?['message'] ?? 'Sunucu bağlantısı yok; manuel giriş yapabilirsiniz.')),
+            SnackBar(content: Text(res['message'] ?? 'Sunucu bağlantısı yok; manuel giriş yapabilirsiniz.')),
           );
         }
       }

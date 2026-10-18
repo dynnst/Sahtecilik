@@ -5,8 +5,17 @@ import '../models/mrz_models.dart';
 
 class ReportScreen extends StatefulWidget {
   final MrzValidationResult? initialMrzResult;
+  final double? initialSpectralScore;
+  final List<String>? initialFindings;
+  final String? initialDecision;
 
-  const ReportScreen({this.initialMrzResult, super.key});
+  const ReportScreen({
+    this.initialMrzResult,
+    this.initialSpectralScore,
+    this.initialFindings,
+    this.initialDecision,
+    super.key,
+  });
 
   @override
   State<ReportScreen> createState() => _ReportScreenState();
@@ -18,12 +27,16 @@ class _ReportScreenState extends State<ReportScreen> {
   final _documentTitleController = TextEditingController(text: 'Pasaport İnceleme Dosyası');
   final _notesController = TextEditingController();
 
-  String _decision = 'Approved';
+  late String _decision;
   bool _isGenerating = false;
 
   @override
   void initState() {
     super.initState();
+    _decision = widget.initialDecision ?? 'Approved';
+    if (widget.initialFindings != null && widget.initialFindings!.isNotEmpty) {
+      _notesController.text = widget.initialFindings!.take(2).join('; ');
+    }
     _loadProfile();
   }
 
@@ -61,8 +74,9 @@ class _ReportScreenState extends State<ReportScreen> {
         decision: _decision,
         notes: _notesController.text.trim(),
         mrzResult: widget.initialMrzResult,
-        spectralScore: 88.5,
+        spectralScore: widget.initialSpectralScore ?? 88.5,
         documentTitle: _documentTitleController.text.trim(),
+        extraFindings: widget.initialFindings,
       );
     } catch (e) {
       if (mounted) {

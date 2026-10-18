@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:io';
+import '../services/forensic_triage_service.dart';
+import '../widgets/forensic_result_sheet.dart';
 
 enum ForensicFilter {
   normal,
@@ -11,7 +13,9 @@ enum ForensicFilter {
 }
 
 class CameraInspectionScreen extends StatefulWidget {
-  const CameraInspectionScreen({super.key});
+  final File? initialImage;
+
+  const CameraInspectionScreen({this.initialImage, super.key});
 
   @override
   State<CameraInspectionScreen> createState() => _CameraInspectionScreenState();
@@ -22,6 +26,15 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
   File? _imageFile;
   ForensicFilter _activeFilter = ForensicFilter.normal;
   final TransformationController _transformController = TransformationController();
+  bool _isAnalyzing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialImage != null) {
+      _imageFile = widget.initialImage;
+    }
+  }
 
   Future<void> _pickImage(ImageSource source) async {
     final picked = await _picker.pickImage(source: source);
@@ -30,6 +43,8 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
         _imageFile = File(picked.path);
         _transformController.value = Matrix4.identity();
       });
+      // Fotoğraf çekilir çekilmez otomatik analiz başlat
+      _runForensicAnalysis();
     }
   }
 
@@ -37,6 +52,27 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
     setState(() {
       _transformController.value = Matrix4.identity();
     });
+  }
+
+  Future<void> _runForensicAnalysis() async {
+    if (_imageFile == null) return;
+
+    setState(() => _isAnalyzing = true);
+
+    try {
+      final report = await ForensicTriageService.analyzeImage(_imageFile!);
+      if (mounted) {
+        ForensicResultSheet.show(context, report, imageFile: _imageFile);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Adli analiz çalışırken hata: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isAnalyzing = false);
+    }
   }
 
   @override
@@ -47,12 +83,20 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
       appBar: AppBar(
         title: const Text('Adli Mikroskop & Spektral Filtreler', style: TextStyle(fontWeight: FontWeight.bold)),
         actions: [
-          if (_imageFile != null)
+          if (_imageFile != null) ...[
+            IconButton(
+              icon: _isAnalyzing
+                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.blueAccent))
+                  : const Icon(Icons.psychology, color: Colors.blueAccent),
+              tooltip: 'Adli Analizi Başlat',
+              onPressed: _isAnalyzing ? null : _runForensicAnalysis,
+            ),
             IconButton(
               icon: const Icon(Icons.zoom_out_map),
               tooltip: 'Yakınlaştırmayı Sıfırla',
               onPressed: _resetZoom,
             ),
+          ],
         ],
       ),
       body: Column(
@@ -73,27 +117,70 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
                             'İncelenecek belge görseli seçilmedi',
                             style: TextStyle(color: Colors.white70, fontSize: 16),
                           ),
-                          const SizedBox(height: 16),
-                          ElevatedButton.icon(
-                            onPressed: () => _pickImage(ImageSource.camera),
-                            icon: const Icon(Icons.camera_alt),
-                            label: const Text('Kamerayı Aç'),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: theme.colorScheme.primary,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                            ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'Fotoğraf çekildiğinde adli teşhis otomatik çalışır.',
+                            style: TextStyle(color: Colors.white38, fontSize: 12),
+                          ),
+                          const SizedBox(height: 20),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              ElevatedButton.icon(
+                                onPressed: () => _pickImage(ImageSource.camera),
+                                icon: const Icon(Icons.camera_alt),
+                                label: const Text('Kamera İle Çek'),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: theme.colorScheme.primary,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              OutlinedButton.icon(
+                                onPressed: () => _pickImage(ImageSource.gallery),
+                                icon: const Icon(Icons.photo_library),
+                                label: const Text('Galeriden Seç'),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: Colors.white,
+                                  side: const BorderSide(color: Colors.white38),
+                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
                     )
-                  : InteractiveViewer(
-                      transformationController: _transformController,
-                      minScale: 0.8,
-                      maxScale: 8.0,
-                      child: Center(
-                        child: _applyFilter(_imageFile!),
-                      ),
+                  : Stack(
+                      children: [
+                        InteractiveViewer(
+                          transformationController: _transformController,
+                          minScale: 0.8,
+                          maxScale: 8.0,
+                          child: Center(
+                            child: _applyFilter(_imageFile!),
+                          ),
+                        ),
+                        if (_isAnalyzing)
+                          Container(
+                            color: Colors.black54,
+                            child: const Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  CircularProgressIndicator(color: Colors.blueAccent),
+                                  SizedBox(height: 16),
+                                  Text(
+                                    'Cihaz Üzerinde Adli Analiz Yapılıyor...\n(Keskinlik, Kontrast, UV Floresans, Giyoş Deseni)',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
             ),
           ),
@@ -105,6 +192,31 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                // Adli Teşhis Butonu (Görsel Varsa)
+                if (_imageFile != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: _isAnalyzing ? null : _runForensicAnalysis,
+                        icon: _isAnalyzing
+                            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                            : const Icon(Icons.psychology),
+                        label: Text(
+                          _isAnalyzing ? 'Adli Analiz Hesaplanıyor...' : '⚡ FOTOĞRAFI ADLİ ANALİZ ET (TEŞHİS RAPORU)',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.blueAccent,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
+                    ),
+                  ),
+
                 // Filtre Butonları
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
@@ -131,7 +243,7 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
                       child: OutlinedButton.icon(
                         onPressed: () => _pickImage(ImageSource.camera),
                         icon: const Icon(Icons.camera_alt),
-                        label: const Text('Fotoğraf Çek'),
+                        label: const Text('Yeni Fotoğraf Çek'),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -165,11 +277,11 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
   }
 
   Widget _applyFilter(File file) {
-    final img = Image.file(file, fit: BoxFit.contain);
+    final imgWidget = Image.file(file, fit: BoxFit.contain);
 
     switch (_activeFilter) {
       case ForensicFilter.normal:
-        return img;
+        return imgWidget;
 
       case ForensicFilter.uvSimulation:
         // UV Simülasyonu: Mavi ve mor tonları artır, parlaklığı yükselt
@@ -180,7 +292,7 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
             0.0, 0.2, 2.0, 0.0, 30.0,  // B (Boost Blue)
             0.0, 0.0, 0.0, 1.0, 0.0,   // A
           ]),
-          child: img,
+          child: imgWidget,
         );
 
       case ForensicFilter.irSimulation:
@@ -192,7 +304,7 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
             0.33, 0.33, 0.33, 0.0, 0.0,
             0.0, 0.0, 0.0, 1.0, 0.0,
           ]),
-          child: img,
+          child: imgWidget,
         );
 
       case ForensicFilter.invert:
@@ -204,7 +316,7 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
              0.0,  0.0, -1.0, 0.0, 255.0,
              0.0,  0.0,  0.0, 1.0,   0.0,
           ]),
-          child: img,
+          child: imgWidget,
         );
 
       case ForensicFilter.highContrast:
@@ -216,7 +328,7 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
             0.0, 0.0, 1.6, 0.0, -50.0,
             0.0, 0.0, 0.0, 1.0, 0.0,
           ]),
-          child: img,
+          child: imgWidget,
         );
     }
   }

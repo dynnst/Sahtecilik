@@ -374,3 +374,7 @@ Sahtecilik/App_Data/
 # Tesseract büyük binary dosyaları — gerekirse Git LFS kullanın
 *.traineddata
 *.wasm
+
+# Mobile binaries
+*.apk
+*.aab
