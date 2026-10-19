@@ -211,6 +211,7 @@
     <Compile Include="Services\RegionSemanticsForensics.cs" />
     <Compile Include="Services\DocumentPreprocessingService.cs" />
     <Compile Include="Services\DocumentMrzScannerService.cs" />
+    <Compile Include="Services\OpticalDeviceManager.cs" />
     <Compile Include="Services\DocumentImageAlignmentService.cs" />
     <Compile Include="Services\DocumentPairGeometryValidator.cs" />
     <Compile Include="Services\DocumentCheckDigitService.cs" />

@@ -1898,5 +1898,84 @@ namespace Sahtecilik.Controllers
             public double Brightness { get; set; }
             public double GreenDominance { get; set; }
         }
+
+        #region Optical Reader Endpoints (3M & Regula)
+
+        [HttpPost]
+        [Authorize]
+        public JsonResult ConnectOpticalReader(string deviceType = "auto")
+        {
+            return Json(OpticalDeviceManager.ConnectDevice(deviceType));
+        }
+
+        [HttpGet]
+        [Authorize]
+        public JsonResult GetOpticalReaderStatus()
+        {
+            return Json(OpticalDeviceManager.GetStatus(), JsonRequestBehavior.AllowGet);
+        }
+
+        [HttpPost]
+        [Authorize]
+        public JsonResult ProcessOpticalScan(string rawData)
+        {
+            return Json(OpticalDeviceManager.ProcessScan(rawData, _dbContext));
+        }
+
+        [HttpPost]
+        [Authorize]
+        public JsonResult AutoDetectDocument(HttpPostedFileBase image, string rawMrz)
+        {
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(rawMrz))
+                {
+                    return Json(OpticalDeviceManager.ProcessScan(rawMrz, _dbContext));
+                }
+
+                if (image != null && image.ContentLength > 0)
+                {
+                    var uploadDir = UploadStorage.GetUploadDirectory("TempMrz");
+                    var tempFile = Path.Combine(uploadDir, $"mrz_ref_{Guid.NewGuid():N}.jpg");
+                    image.SaveAs(tempFile);
+
+                    try
+                    {
+                        var scanResult = DocumentMrzScannerService.ScanAndMatch(tempFile, _dbContext);
+                        return Json(new
+                        {
+                            success = scanResult.Success,
+                            summary = scanResult.Summary,
+                            documentType = scanResult.DocumentType,
+                            country = scanResult.IssuingCountry,
+                            documentNumber = scanResult.DocumentNumber,
+                            fullName = scanResult.FullName,
+                            surname = scanResult.Surname,
+                            givenNames = scanResult.GivenNames,
+                            birthDate = scanResult.BirthDate,
+                            expiryDate = scanResult.ExpiryDate,
+                            personalNumber = scanResult.PersonalNumber,
+                            sex = scanResult.Sex,
+                            matchedRefId = scanResult.MatchedReferenceDocumentId,
+                            matchedRefName = scanResult.MatchedReferenceDocumentName,
+                            allChecksPassed = scanResult.AllChecksPassed,
+                            findings = scanResult.Findings
+                        });
+                    }
+                    finally
+                    {
+                        try { if (System.IO.File.Exists(tempFile)) System.IO.File.Delete(tempFile); } catch { }
+                    }
+                }
+
+                return Json(new { success = false, message = "Görsel veya MRZ verisi gönderilmedi." });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = "Otomatik analiz hatası: " + ex.Message });
+            }
+        }
+
+        #endregion
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
@@ -2004,6 +2005,27 @@ namespace Sahtecilik.Controllers
             {
                 return Json(new { success = false, message = "Otomatik analiz hatası: " + ex.Message });
             }
+        }
+
+        [HttpPost]
+        [Authorize]
+        public JsonResult ConnectOpticalReader(string deviceType = "auto")
+        {
+            return Json(OpticalDeviceManager.ConnectDevice(deviceType));
+        }
+
+        [HttpGet]
+        [Authorize]
+        public JsonResult GetOpticalReaderStatus()
+        {
+            return Json(OpticalDeviceManager.GetStatus(), JsonRequestBehavior.AllowGet);
+        }
+
+        [HttpPost]
+        [Authorize]
+        public JsonResult ProcessOpticalScan(string rawData)
+        {
+            return Json(OpticalDeviceManager.ProcessScan(rawData, _dbContext));
         }
 
         private string SaveUploadedFile(System.Web.HttpPostedFileBase file, string prefix)

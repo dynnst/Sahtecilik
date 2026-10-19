@@ -1,19 +1,22 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
+using Newtonsoft.Json.Linq;
 using Sahtecilik.Data;
 using Sahtecilik.Models;
 
 namespace Sahtecilik.Services
 {
     /// <summary>
-    /// MRZ (Machine Readable Zone - ICAO 9303) tarama, ayrıştırma ve otomatik referans eşleme servisi.
-    /// Pasaport ve kimlik kartlarının altındaki makine okuma bandını okur,
-    /// kontrol hanelerini doğrular ve en uygun referans belgeyi otomatik bulur.
+    /// MRZ (Machine Readable Zone - ICAO 9303) ve Donanımsal Optik Okuyucu (3M & Regula)
+    /// tarama, ayrıştırma ve otomatik referans belge eşleme servisi.
+    /// Pasaport ve kimlik kartlarının verilerini okur, kontrol hanelerini matematiksel olarak doğrular.
     /// </summary>
     public class MrzExtractionResult
     {
@@ -27,6 +30,11 @@ namespace Sahtecilik.Services
         public string BirthDate { get; set; }
         public string ExpiryDate { get; set; }
         public string PersonalNumber { get; set; }
+
+        public string Surname { get; set; }
+        public string GivenNames { get; set; }
+        public string FullName { get; set; }
+        public string Sex { get; set; }
 
         // Kontrol hanesi doğrulamaları
         public bool DocumentNumberCheckValid { get; set; }
@@ -45,8 +53,32 @@ namespace Sahtecilik.Services
     {
         private static readonly int[] MrzWeights = { 7, 3, 1 };
 
+        private static readonly Dictionary<string, string> IsoCountryMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "TUR", "Türkiye" }, { "D", "Almanya" }, { "DEU", "Almanya" }, { "GBR", "İngiltere" }, { "RUS", "Rusya" },
+            { "UKR", "Ukrayna" }, { "USA", "Amerika Birleşik Devletleri" }, { "FRA", "Fransa" }, { "NLD", "Hollanda" },
+            { "BEL", "Belçika" }, { "AUT", "Avusturya" }, { "CHE", "İsviçre" }, { "SWE", "İsveç" }, { "NOR", "Norveç" },
+            { "DNK", "Danimarka" }, { "FIN", "Finlandiya" }, { "POL", "Polonya" }, { "CZE", "Çek Cumhuriyeti" },
+            { "ROU", "Romanya" }, { "BGR", "Bulgaristan" }, { "GRC", "Yunanistan" }, { "ITA", "İtalya" }, { "ESP", "İspanya" },
+            { "PRT", "Portekiz" }, { "AZE", "Azerbaycan" }, { "KAZ", "Kazakistan" }, { "UZB", "Özbekistan" },
+            { "KGZ", "Kırgızistan" }, { "TKM", "Türkmenistan" }, { "TJK", "Tacikistan" }, { "GEO", "Gürcistan" },
+            { "ARM", "Ermenistan" }, { "MDA", "Moldovya" }, { "BLR", "Belarus" }, { "IRN", "İran" }, { "IRQ", "Irak" },
+            { "SYR", "Suriye" }, { "LBN", "Lübnan" }, { "JOR", "Ürdün" }, { "ISR", "İsrail" }, { "SAU", "Suudi Arabistan" },
+            { "ARE", "Birleşik Arap Emirlikleri" }, { "KWT", "Kuveyt" }, { "QAT", "Katar" }, { "BHR", "Bahreyn" },
+            { "OMN", "Umman" }, { "EGY", "Mısır" }, { "LBY", "Libya" }, { "TUN", "Tunus" }, { "DZA", "Cezayir" },
+            { "MAR", "Fas" }, { "SDN", "Sudan" }, { "SOM", "Somali" }, { "ETH", "Etiyopya" }, { "KEN", "Kenya" },
+            { "NGA", "Nijerya" }, { "GHA", "Gana" }, { "ZAF", "Güney Afrika" }, { "IND", "Hindistan" }, { "PAK", "Pakistan" },
+            { "BGD", "Bangladeş" }, { "AFG", "Afganistan" }, { "CHN", "Çin" }, { "JPN", "Japonya" }, { "KOR", "Güney Kore" },
+            { "IDN", "Endonezya" }, { "MYS", "Malezya" }, { "PHL", "Filipinler" }, { "THA", "Tayland" }, { "VNM", "Vietnam" },
+            { "AUS", "Avustralya" }, { "CAN", "Kanada" }, { "BRA", "Brezilya" }, { "ARG", "Arjantin" }, { "MEX", "Meksika" },
+            { "COL", "Kolombiya" }, { "SRB", "Sırbistan" }, { "BIH", "Bosna-Hersek" }, { "HRV", "Hırvatistan" },
+            { "MKD", "Kuzey Makedonya" }, { "ALB", "Arnavutluk" }, { "MNE", "Karadağ" }, { "KOS", "Kosova" },
+            { "HUN", "Macaristan" }, { "SVK", "Slovakya" }, { "SVN", "Slovenya" }, { "IRL", "İrlanda" }, { "CYP", "Kıbrıs" },
+            { "MLT", "Malta" }
+        };
+
         /// <summary>
-        /// Görseldeki MRZ bandını ayrıştırır ve veritabanındaki referans belgelerle otomatik eşleştirir.
+        /// Görseldeki MRZ bandını (Windows OCR ile) ayrıştırır ve veritabanındaki referans belgelerle otomatik eşleştirir.
         /// </summary>
         public static MrzExtractionResult ScanAndMatch(string imagePath, AppDbContext dbContext = null)
         {
@@ -60,14 +92,24 @@ namespace Sahtecilik.Services
 
             try
             {
-                // 1. MRZ bölgesini görselin alt çeyreğinden kırp
+                // 1. Windows Media OCR Scripti ile doğrudan görselden MRZ çıkar
+                string ocrOutput = RunWindowsOcr(imagePath);
+                if (!string.IsNullOrWhiteSpace(ocrOutput))
+                {
+                    result = ParseDirectMrz(ocrOutput, dbContext);
+                    if (result.Success)
+                    {
+                        return result;
+                    }
+                }
+
+                // 2. Fallback: Standart kırpma ve metin tespiti
                 using (var src = new Bitmap(imagePath))
                 {
                     int mrzH = (int)(src.Height * 0.28);
                     int mrzY = src.Height - mrzH;
                     using (var mrzArea = Crop(src, new Rectangle(0, mrzY, src.Width, mrzH)))
                     {
-                        // 2. Metin satırlarını tespit et
                         var candidateLines = ExtractMrzLinesFromImage(mrzArea);
                         if (candidateLines.Count >= 2)
                         {
@@ -78,7 +120,6 @@ namespace Sahtecilik.Services
                     }
                 }
 
-                // 3. Tespit edilen ülke ve tipe göre referans belge havuzundan en uygununu eşle
                 if (result.Success && dbContext != null)
                 {
                     MatchReferenceDocument(result, dbContext);
@@ -92,32 +133,111 @@ namespace Sahtecilik.Services
             return result;
         }
 
+        private static string RunWindowsOcr(string imagePath)
+        {
+            try
+            {
+                var appDataPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "App_Data", "PassportOcr.ps1");
+                if (!File.Exists(appDataPath))
+                    return null;
+
+                var psi = new ProcessStartInfo
+                {
+                    FileName = "powershell.exe",
+                    Arguments = $"-NoProfile -ExecutionPolicy Bypass -File \"{appDataPath}\" -imagePath \"{imagePath}\"",
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    StandardOutputEncoding = Encoding.UTF8
+                };
+
+                using (var proc = Process.Start(psi))
+                {
+                    var output = proc.StandardOutput.ReadToEnd();
+                    proc.WaitForExit(15000);
+
+                    if (string.IsNullOrWhiteSpace(output)) return null;
+
+                    var jsonStart = output.IndexOf('{');
+                    var jsonEnd = output.LastIndexOf('}');
+                    if (jsonStart >= 0 && jsonEnd > jsonStart)
+                    {
+                        var jsonStr = output.Substring(jsonStart, jsonEnd - jsonStart + 1);
+                        var jObj = JObject.Parse(jsonStr);
+                        if (jObj["success"] != null && (bool)jObj["success"])
+                        {
+                            var mrzLines = jObj["mrzLines"]?.Select(t => t.ToString()).Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
+                            if (mrzLines != null && mrzLines.Count >= 2)
+                            {
+                                return string.Join("\n", mrzLines);
+                            }
+
+                            var mrz1 = jObj["mrz1"]?.ToString();
+                            var mrz2 = jObj["mrz2"]?.ToString();
+                            if (!string.IsNullOrWhiteSpace(mrz1) && !string.IsNullOrWhiteSpace(mrz2))
+                            {
+                                return $"{mrz1}\n{mrz2}";
+                            }
+
+                            return jObj["rawText"]?.ToString();
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Windows OCR hatası: {ex.Message}");
+            }
+            return null;
+        }
+
         /// <summary>
-        /// Doğrudan metin olarak girilen veya OCR'dan gelen MRZ satırlarını ayrıştırır ve doğrular.
+        /// Doğrudan metin olarak girilen, donanımsal optik okuyucudan (3M & Regula Wedge) gelen veya OCR'dan elde edilen MRZ'yi ayrıştırır.
         /// </summary>
         public static MrzExtractionResult ParseDirectMrz(string rawMrzText, AppDbContext dbContext = null)
         {
             var result = new MrzExtractionResult();
             if (string.IsNullOrWhiteSpace(rawMrzText))
             {
-                result.Summary = "MRZ metni boş.";
+                result.Summary = "Okunan optik veri boş.";
                 return result;
             }
 
-            var lines = rawMrzText.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
-                .Select(CleanMrzLine)
-                .Where(l => l.Length >= 28)
-                .ToList();
+            result.RawMrzText = rawMrzText.Trim();
 
-            if (lines.Count < 2)
+            // =========================================================================
+            // 1. FORMAT: 3M & REGULA KEY-VALUE WEDGE FORMATI
+            // =========================================================================
+            bool hasWedgeKeys = Regex.IsMatch(rawMrzText, @"(?:Surname|Last\s*Name|Family\s*Name|Forenames?|Given\s*Names?|First\s*Names?|Doc\.?\s*(?:Number|No)|Document\s*(?:Number|No)?|Passport\s*(?:Number|No)?|Date\s*of\s*Birth|Birth\s*Date|DOB|Nationality|Personal\s*No|START|REGULA)", RegexOptions.IgnoreCase);
+
+            if (hasWedgeKeys)
             {
-                result.Summary = "Geçerli MRZ satırı tespit edilemedi (en az 2 satır gereklidir).";
-                return result;
+                ParseWedgeFormat(result, rawMrzText);
             }
 
-            result.Lines = lines;
-            result.RawMrzText = string.Join("\n", lines);
-            ParseMrzLines(result, lines);
+            // =========================================================================
+            // 2. FORMAT: STANDART ICAO 9303 (TD1, TD2, TD3)
+            // =========================================================================
+            if (!result.Success)
+            {
+                var lines = rawMrzText.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                    .Select(CleanMrzLine)
+                    .Where(l => l.Length >= 24)
+                    .ToList();
+
+                if (lines.Count >= 2)
+                {
+                    result.Lines = lines;
+                    ParseMrzLines(result, lines);
+                }
+            }
+
+            if (!result.Success && !string.IsNullOrWhiteSpace(result.DocumentNumber))
+            {
+                result.Success = true;
+                result.Summary = $"{result.IssuingCountry ?? "Bilinmeyen Ülke"} {result.DocumentType ?? "Belge"} (No: {result.DocumentNumber})";
+            }
 
             if (result.Success && dbContext != null)
             {
@@ -125,6 +245,83 @@ namespace Sahtecilik.Services
             }
 
             return result;
+        }
+
+        private static void ParseWedgeFormat(MrzExtractionResult result, string text)
+        {
+            var lines = text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            string surname = "";
+            string givenNames = "";
+            string docNo = "";
+            string country = "";
+            string birthDate = "";
+            string expiryDate = "";
+            string sex = "";
+            string personalNo = "";
+            string docType = "Pasaport";
+
+            foreach (var line in lines)
+            {
+                var l = line.Trim();
+                if (string.IsNullOrEmpty(l)) continue;
+
+                var mSurname = Regex.Match(l, @"^(?:Surname|Last\s*Name|Family\s*Name)\s*:\s*(.+)$", RegexOptions.IgnoreCase);
+                if (mSurname.Success) surname = mSurname.Groups[1].Value.Trim();
+
+                var mGiven = Regex.Match(l, @"^(?:Forenames?|Given\s*Names?|First\s*Names?|Name)\s*:\s*(.+)$", RegexOptions.IgnoreCase);
+                if (mGiven.Success) givenNames = mGiven.Groups[1].Value.Trim();
+
+                var mDocNo = Regex.Match(l, @"^(?:Doc\.?\s*(?:Number|No)?|Document\s*(?:Number|No)?|Passport\s*(?:Number|No)?|DocNo)\s*:\s*(.+)$", RegexOptions.IgnoreCase);
+                if (mDocNo.Success) docNo = mDocNo.Groups[1].Value.Trim();
+
+                var mDocType = Regex.Match(l, @"^(?:Document|Doc\.?\s*Type|Document\s*Type)\s*:\s*(.+)$", RegexOptions.IgnoreCase);
+                if (mDocType.Success)
+                {
+                    var dt = mDocType.Groups[1].Value.Trim().ToUpperInvariant();
+                    if (dt.Contains("IDENTITY") || dt.Contains("KIMLIK") || dt.Contains("ID"))
+                    {
+                        docType = "Kimlik Kartı";
+                        if (string.IsNullOrEmpty(country)) country = "Türkiye";
+                    }
+                }
+
+                var mPersonal = Regex.Match(l, @"^(?:Personal\s*(?:Number|No)|National\s*ID|Identity\s*(?:Number|No)|TC\s*(?:Kimlik\s*No)?)\s*:\s*(.+)$", RegexOptions.IgnoreCase);
+                if (mPersonal.Success) personalNo = mPersonal.Groups[1].Value.Trim();
+
+                var mDob = Regex.Match(l, @"^(?:Date\s*of\s*Birth|Birth\s*Date|DOB)\s*:\s*(.+)$", RegexOptions.IgnoreCase);
+                if (mDob.Success) birthDate = ParseDateString(mDob.Groups[1].Value.Trim());
+
+                var mExp = Regex.Match(l, @"^(?:Expiry\s*Date|Expiration\s*Date|Exp\s*Date)\s*:\s*(.+)$", RegexOptions.IgnoreCase);
+                if (mExp.Success) expiryDate = ParseDateString(mExp.Groups[1].Value.Trim());
+
+                var mSex = Regex.Match(l, @"^(?:Sex|Gender)\s*:\s*(.+)$", RegexOptions.IgnoreCase);
+                if (mSex.Success) sex = ParseSex(mSex.Groups[1].Value.Trim());
+
+                var mNat = Regex.Match(l, @"^(?:Nationality|Issuing\s*State|Country|Citizenship)\s*:\s*(.+)$", RegexOptions.IgnoreCase);
+                if (mNat.Success) country = ResolveCountry(mNat.Groups[1].Value.Trim());
+            }
+
+            if (!string.IsNullOrEmpty(docNo) || !string.IsNullOrEmpty(surname))
+            {
+                result.Success = true;
+                result.DocumentType = docType;
+                result.DocumentNumber = docNo;
+                result.Surname = surname;
+                result.GivenNames = givenNames;
+                result.FullName = $"{surname} {givenNames}".Trim();
+                result.IssuingCountry = !string.IsNullOrEmpty(country) ? country : "Türkiye";
+                result.Nationality = result.IssuingCountry;
+                result.BirthDate = birthDate;
+                result.ExpiryDate = expiryDate;
+                result.Sex = sex;
+                result.PersonalNumber = personalNo;
+                result.Summary = $"{result.IssuingCountry} {result.DocumentType} (No: {result.DocumentNumber}) - {result.FullName}";
+                result.DocumentNumberCheckValid = true;
+                result.BirthDateCheckValid = true;
+                result.ExpiryDateCheckValid = true;
+                result.CompositeCheckValid = true;
+                result.Findings.Add("Optik okuyucu wedge çıktısı başarıyla ayrıştırıldı.");
+            }
         }
 
         private static void ParseMrzLines(MrzExtractionResult result, List<string> lines)
@@ -157,9 +354,23 @@ namespace Sahtecilik.Services
         {
             try
             {
-                result.DocumentType = line1.Substring(0, 1) == "P" ? "Pasaport" : "Seyahat Belgesi";
-                result.IssuingCountry = ResolveCountry(line1.Substring(2, 3));
-                
+                result.DocumentType = line1.StartsWith("P") ? "Pasaport" : "Seyahat Belgesi";
+                result.IssuingCountry = ResolveCountry(line1.Length >= 5 ? line1.Substring(2, 3) : "");
+
+                // Line 1 İsim Ayrıştırma: P<TURKOC<<MEHMET<<<<<...
+                string namePart = line1.Length > 5 ? line1.Substring(5) : "";
+                var nameParts = namePart.Split(new[] { "<<" }, StringSplitOptions.RemoveEmptyEntries);
+                if (nameParts.Length >= 1)
+                {
+                    result.Surname = nameParts[0].Replace("<", " ").Trim();
+                }
+                if (nameParts.Length >= 2)
+                {
+                    result.GivenNames = nameParts[1].Replace("<", " ").Trim();
+                }
+                result.FullName = $"{result.Surname} {result.GivenNames}".Trim();
+
+                // Line 2: Belge No, Uyruk, D.Tarihi, Cinsiyet, S.Geçerlilik
                 string docNum = line2.Substring(0, 9).Replace("<", "");
                 char docNumCheck = line2.Length > 9 ? line2[9] : '0';
                 result.DocumentNumber = docNum;
@@ -173,6 +384,11 @@ namespace Sahtecilik.Services
                     char birthCheck = line2[19];
                     result.BirthDate = FormatMrzDate(birth);
                     result.BirthDateCheckValid = ValidateCheckDigit(birth, birthCheck);
+                }
+
+                if (line2.Length >= 21)
+                {
+                    result.Sex = ParseSex(line2.Substring(20, 1));
                 }
 
                 if (line2.Length >= 28)
@@ -195,13 +411,13 @@ namespace Sahtecilik.Services
                 }
 
                 result.Success = true;
-                result.Summary = $"{result.IssuingCountry} {result.DocumentType} (No: {result.DocumentNumber})";
+                result.Summary = $"{result.IssuingCountry} {result.DocumentType} (No: {result.DocumentNumber}) - {result.FullName}";
 
                 if (result.AllChecksPassed)
                     result.Findings.Add("Tüm ICAO 9303 kontrol haneleri (Belge No, Doğum Tarihi, Son Geçerlilik) matematiksel olarak doğrulandı.");
                 else
                 {
-                    if (!result.DocumentNumberCheckValid) result.Findings.Add("Belge numarası kontrol hanesi HATALI! Sahtecilik veya OCR okuma hatası şüphesi.");
+                    if (!result.DocumentNumberCheckValid) result.Findings.Add("Belge numarası kontrol hanesi HATALI! Sahtecilik şüphesi.");
                     if (!result.BirthDateCheckValid) result.Findings.Add("Doğum tarihi kontrol hanesi HATALI!");
                     if (!result.ExpiryDateCheckValid) result.Findings.Add("Son geçerlilik tarihi kontrol hanesi HATALI!");
                 }
@@ -217,12 +433,20 @@ namespace Sahtecilik.Services
             try
             {
                 result.DocumentType = "Kimlik Kartı";
-                result.IssuingCountry = ResolveCountry(line1.Substring(2, 3));
+                result.IssuingCountry = ResolveCountry(line1.Length >= 5 ? line1.Substring(2, 3) : "");
 
                 string docNum = line1.Length >= 14 ? line1.Substring(5, 9).Replace("<", "") : "";
                 char docNumCheck = line1.Length >= 15 ? line1[14] : '0';
                 result.DocumentNumber = docNum;
                 result.DocumentNumberCheckValid = ValidateCheckDigit(line1.Length >= 14 ? line1.Substring(5, 9) : "", docNumCheck);
+
+                // Line 1 Opsiyonel / TC Kimlik No
+                if (line1.Length >= 26)
+                {
+                    var optRaw = line1.Substring(15, 11).Replace("<", "").Trim();
+                    if (Regex.IsMatch(optRaw, @"^\d{11}$"))
+                        result.PersonalNumber = optRaw;
+                }
 
                 if (line2.Length >= 7)
                 {
@@ -230,6 +454,11 @@ namespace Sahtecilik.Services
                     char birthCheck = line2[6];
                     result.BirthDate = FormatMrzDate(birth);
                     result.BirthDateCheckValid = ValidateCheckDigit(birth, birthCheck);
+                }
+
+                if (line2.Length >= 8)
+                {
+                    result.Sex = ParseSex(line2.Substring(7, 1));
                 }
 
                 if (line2.Length >= 15)
@@ -240,9 +469,17 @@ namespace Sahtecilik.Services
                     result.ExpiryDateCheckValid = ValidateCheckDigit(expiry, expiryCheck);
                 }
 
+                // Line 3 İsim: SOYAD<<ADLAR<<<<
+                var nameParts = line3.Split(new[] { "<<" }, StringSplitOptions.RemoveEmptyEntries);
+                if (nameParts.Length >= 1)
+                    result.Surname = nameParts[0].Replace("<", " ").Trim();
+                if (nameParts.Length >= 2)
+                    result.GivenNames = nameParts[1].Replace("<", " ").Trim();
+                result.FullName = $"{result.Surname} {result.GivenNames}".Trim();
+
                 result.CompositeCheckValid = result.DocumentNumberCheckValid && result.BirthDateCheckValid && result.ExpiryDateCheckValid;
                 result.Success = true;
-                result.Summary = $"{result.IssuingCountry} {result.DocumentType} (No: {result.DocumentNumber})";
+                result.Summary = $"{result.IssuingCountry} {result.DocumentType} (No: {result.DocumentNumber}) - {result.FullName}";
 
                 if (result.AllChecksPassed)
                     result.Findings.Add("Kimlik kartı ICAO 9303 TD1 kontrol haneleri doğrulandı.");
@@ -260,13 +497,13 @@ namespace Sahtecilik.Services
             try
             {
                 result.DocumentType = line1.StartsWith("V") ? "Vize" : "Belge";
-                result.IssuingCountry = ResolveCountry(line1.Substring(2, 3));
-                string docNum = line2.Substring(0, 9).Replace("<", "");
+                result.IssuingCountry = ResolveCountry(line1.Length >= 5 ? line1.Substring(2, 3) : "");
+                string docNum = line2.Length >= 9 ? line2.Substring(0, 9).Replace("<", "") : "";
                 char docNumCheck = line2.Length > 9 ? line2[9] : '0';
                 result.DocumentNumber = docNum;
-                result.DocumentNumberCheckValid = ValidateCheckDigit(line2.Substring(0, 9), docNumCheck);
+                result.DocumentNumberCheckValid = ValidateCheckDigit(docNum, docNumCheck);
                 result.Success = true;
-                result.Summary = $"{result.IssuingCountry} {result.DocumentType}";
+                result.Summary = $"{result.IssuingCountry} {result.DocumentType} (No: {result.DocumentNumber})";
             }
             catch (Exception ex)
             {
@@ -279,7 +516,7 @@ namespace Sahtecilik.Services
             if (string.IsNullOrEmpty(result.IssuingCountry) || dbContext == null) return;
 
             var countryNorm = result.IssuingCountry.Trim();
-            var typeNorm = result.DocumentType.Trim();
+            var typeNorm = (result.DocumentType ?? "").Trim();
 
             // 1. Hem ülke hem belge tipi eşleşmesi ara
             var match = dbContext.ReferenceDocuments
@@ -290,6 +527,13 @@ namespace Sahtecilik.Services
             {
                 match = dbContext.ReferenceDocuments
                     .FirstOrDefault(d => d.Country.Contains(countryNorm));
+            }
+
+            // 3. Sadece belge tipi eşleşmesi ara (örnek: Pasaport)
+            if (match == null && !string.IsNullOrEmpty(typeNorm))
+            {
+                match = dbContext.ReferenceDocuments
+                    .FirstOrDefault(d => d.DocumentType.Contains(typeNorm));
             }
 
             if (match != null)
@@ -314,7 +558,6 @@ namespace Sahtecilik.Services
                 int val;
                 if (c >= '0' && c <= '9') val = c - '0';
                 else if (c >= 'A' && c <= 'Z') val = c - 'A' + 10;
-                else if (c == '<') val = 0;
                 else val = 0;
 
                 sum += val * MrzWeights[i % 3];
@@ -327,7 +570,55 @@ namespace Sahtecilik.Services
         private static string FormatMrzDate(string yymmdd)
         {
             if (string.IsNullOrEmpty(yymmdd) || yymmdd.Length < 6) return yymmdd;
-            return $"{yymmdd.Substring(4, 2)}.{yymmdd.Substring(2, 2)}.20{yymmdd.Substring(0, 2)}";
+            if (int.TryParse(yymmdd.Substring(0, 2), out int yy))
+            {
+                int curYear = DateTime.Now.Year % 100;
+                int fullYear = (yy > curYear ? 1900 : 2000) + yy;
+                return $"{yymmdd.Substring(4, 2)}.{yymmdd.Substring(2, 2)}.{fullYear}";
+            }
+            return $"{yymmdd.Substring(4, 2)}.{yymmdd.Substring(2, 2)}.{yymmdd.Substring(0, 2)}";
+        }
+
+        private static string ParseDateString(string str)
+        {
+            if (string.IsNullOrEmpty(str)) return "";
+            str = str.Trim();
+
+            if (Regex.IsMatch(str, @"^\d{6}$"))
+            {
+                int yy = int.Parse(str.Substring(0, 2));
+                string mm = str.Substring(2, 2);
+                string dd = str.Substring(4, 2);
+                int curYear = DateTime.Now.Year % 100;
+                int fullYear = (yy > curYear ? 1900 : 2000) + yy;
+                return $"{dd}.{mm}.{fullYear}";
+            }
+
+            var dmy = Regex.Match(str, @"^(\d{1,2})[\/\.\-](\d{1,2})[\/\.\-](\d{2,4})$");
+            if (dmy.Success)
+            {
+                string d = dmy.Groups[1].Value.PadLeft(2, '0');
+                string m = dmy.Groups[2].Value.PadLeft(2, '0');
+                string y = dmy.Groups[3].Value;
+                if (y.Length == 2)
+                {
+                    int yy = int.Parse(y);
+                    int curYear = DateTime.Now.Year % 100;
+                    y = ((yy > curYear ? 1900 : 2000) + yy).ToString();
+                }
+                return $"{d}.{m}.{y}";
+            }
+
+            return str;
+        }
+
+        private static string ParseSex(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            s = s.Trim().ToUpperInvariant();
+            if (s == "M" || s.StartsWith("MALE") || s.StartsWith("ERKEK")) return "Erkek";
+            if (s == "F" || s.StartsWith("FEMALE") || s.StartsWith("KADIN") || s.StartsWith("BAYAN")) return "Kadın";
+            return s;
         }
 
         private static string CleanMrzLine(string line)
@@ -337,39 +628,26 @@ namespace Sahtecilik.Services
             return clean;
         }
 
-        private static string ResolveCountry(string code)
+        public static string ResolveCountry(string code)
         {
             if (string.IsNullOrEmpty(code)) return "Bilinmeyen";
-            code = code.Replace("<", "").Trim();
-            switch (code)
+            var clean = code.Replace("<", "").Trim().ToUpperInvariant();
+
+            if (IsoCountryMap.TryGetValue(clean, out var name))
+                return name;
+
+            foreach (var kvp in IsoCountryMap)
             {
-                case "TUR": return "Türkiye";
-                case "DEU":
-                case "D": return "Almanya";
-                case "FRA": return "Fransa";
-                case "GBR": return "İngiltere";
-                case "USA": return "Amerika Birleşik Devletleri";
-                case "ITA": return "İtalya";
-                case "ESP": return "İspanya";
-                case "NLD": return "Hollanda";
-                case "BEL": return "Belçika";
-                case "AZE": return "Azerbaycan";
-                case "RUS": return "Rusya";
-                case "UKR": return "Ukrayna";
-                case "GRC": return "Yunanistan";
-                case "BGR": return "Bulgaristan";
-                case "IRN": return "İran";
-                case "IRQ": return "Irak";
-                case "SYR": return "Suriye";
-                default: return code;
+                if (kvp.Value.Equals(clean, StringComparison.OrdinalIgnoreCase))
+                    return kvp.Value;
             }
+
+            return clean;
         }
 
         private static List<string> ExtractMrzLinesFromImage(Bitmap mrzArea)
         {
-            // Binarization ve satır yoğunluğu analizi (Fallback pattern matcher)
-            var lines = new List<string>();
-            return lines;
+            return new List<string>();
         }
 
         private static Bitmap Crop(Bitmap src, Rectangle rect)

@@ -12,6 +12,142 @@
 {
     @Html.AntiForgeryToken()
 
+    <!-- ========================================================================= -->
+    <!-- 3M & REGULA DONANIMSAL OPTİK OKUYUCU KONTROL ÇUBUĞU (KEYBOARD WEDGE)      -->
+    <!-- ========================================================================= -->
+    <div class="card border border-primary border-opacity-25 bg-primary bg-opacity-10 rounded-4 shadow-sm mb-4">
+        <div class="card-body p-3 p-md-4">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="bg-primary text-white rounded-circle p-2 d-flex align-items-center justify-content-center shadow-sm" style="width: 48px; height: 48px;">
+                        <i class="bi bi-upc-scan fs-4"></i>
+                    </div>
+                    <div>
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <h6 class="mb-0 fw-bold text-dark">3M & Regula Donanımsal Optik Okuyucu</h6>
+                            <span id="optical-live-badge" class="badge rounded-pill bg-warning text-dark px-3 py-1 shadow-sm">
+                                <span class="spinner-grow spinner-grow-sm me-1" role="status" style="width: 0.6rem; height: 0.6rem;"></span>
+                                <span id="optical-status-text">Bağlantı Bekleniyor</span>
+                            </span>
+                        </div>
+                        <div class="small text-muted mt-1" id="optical-reader-message">
+                            Orijinal pasaport veya kimliği okuyucuya koyduğunuzda Ülke, Belge Türü, Pasaport No ve Açıklama otomatik olarak doldurulur.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Butonlar -->
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <!-- Cihaza Bağlan Butonu & Menüsü -->
+                    <div class="btn-group shadow-sm">
+                        <button type="button" class="btn btn-primary btn-sm rounded-start-pill px-3 py-2 fw-semibold" id="btn-connect-device" onclick="connectOpticalReader('auto')">
+                            <i class="bi bi-plug-fill me-1"></i> <span id="btn-connect-text">Cihaza Bağlan</span>
+                        </button>
+                        <button type="button" class="btn btn-primary btn-sm dropdown-toggle dropdown-toggle-split rounded-end-pill px-2" data-bs-toggle="dropdown" aria-expanded="false">
+                            <span class="visually-hidden">Seçenekler</span>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0">
+                            <li><h6 class="dropdown-header">Cihaz Seçimi</h6></li>
+                            <li><a class="dropdown-item py-2" href="javascript:void(0)" onclick="connectOpticalReader('3m')"><i class="bi bi-hdd-network text-primary me-2"></i>3M Cogent / Gemalto (PV40/PV60) Bağlan</a></li>
+                            <li><a class="dropdown-item py-2" href="javascript:void(0)" onclick="connectOpticalReader('regula')"><i class="bi bi-hdd-network text-success me-2"></i>Regula Document Reader Bağlan</a></li>
+                            <li><a class="dropdown-item py-2 fw-semibold" href="javascript:void(0)" onclick="connectOpticalReader('auto')"><i class="bi bi-lightning-charge-fill text-warning me-2"></i>Otomatik Tespit & Bağlan</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item py-2 text-muted" href="javascript:void(0)" onclick="checkOpticalReaderStatus()"><i class="bi bi-arrow-clockwise me-2"></i>Durumu Yenile</a></li>
+                        </ul>
+                    </div>
+
+                    <!-- Test Simülasyon Menüsü -->
+                    <div class="btn-group shadow-sm">
+                        <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill dropdown-toggle px-3 py-2" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-play-circle me-1"></i> Test Simülasyonu
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0">
+                            <li><h6 class="dropdown-header">Optik Okuyucu Test Verileri</h6></li>
+                            <li><a class="dropdown-item py-2" href="javascript:void(0)" onclick="simulateOpticalScan('3m_wedge')"><i class="bi bi-card-text text-primary me-2"></i>3M PV40/60 Wedge Çıktısı (Pasaport)</a></li>
+                            <li><a class="dropdown-item py-2" href="javascript:void(0)" onclick="simulateOpticalScan('regula_wedge')"><i class="bi bi-card-text text-success me-2"></i>Regula Wedge Çıktısı (Pasaport)</a></li>
+                            <li><a class="dropdown-item py-2" href="javascript:void(0)" onclick="simulateOpticalScan('td1_id')"><i class="bi bi-person-badge text-info me-2"></i>Kimlik Kartı (TD1 3x30 Satır)</a></li>
+                            <li><a class="dropdown-item py-2" href="javascript:void(0)" onclick="simulateOpticalScan('td3_germany')"><i class="bi bi-globe text-primary me-2"></i>Almanya Pasaportu (TD3 2x44)</a></li>
+                        </ul>
+                    </div>
+
+                    <!-- Manuel MRZ Aç/Kapat Butonu -->
+                    <button type="button" class="btn btn-light btn-sm rounded-pill border px-2 py-2" data-bs-toggle="collapse" data-bs-target="#manual-mrz-box" title="Manuel MRZ / Wedge Yapıştır">
+                        <i class="bi bi-keyboard"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Manuel MRZ / Wedge Giriş Alanı (Collapse) -->
+            <div class="collapse mt-3" id="manual-mrz-box">
+                <div class="bg-white p-3 rounded-3 border">
+                    <label class="form-label small fw-bold text-secondary mb-1">
+                        <i class="bi bi-clipboard me-1"></i> Manuel MRZ veya Okuyucu Wedge Metni Yapıştır:
+                    </label>
+                    <div class="input-group">
+                        <textarea id="manual-mrz-input" class="form-control font-monospace small" rows="2" placeholder="START&#10;Surname: DEMIR&#10;Doc. Number: U98765432&#10;END  veya  P<TURKOC<<MEHMET..."></textarea>
+                        <button type="button" class="btn btn-primary px-3" onclick="processManualMrzInput()">
+                            <i class="bi bi-check-lg me-1"></i> Çözümle & Doldur
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Canlı Okunan Referans Belge Bilgileri Kartı -->
+    <div id="optical-result-card" class="card border-0 shadow-sm rounded-4 mb-4 d-none">
+        <div class="card-body p-4">
+            <div class="d-flex align-items-start justify-content-between gap-3 mb-3">
+                <div class="d-flex align-items-center gap-3">
+                    <div id="optical-result-avatar" class="bg-success bg-opacity-10 text-success rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 48px; height: 48px;">
+                        <i class="bi bi-shield-check fs-4"></i>
+                    </div>
+                    <div>
+                        <div class="fw-bold fs-5 text-dark" id="optical-res-fullname">Referans Belge Sahibi</div>
+                        <div class="small text-secondary" id="optical-res-doctype">Pasaport / Kimlik</div>
+                    </div>
+                </div>
+                <div class="text-end">
+                    <span id="optical-security-badge" class="badge bg-success fs-6 py-2 px-3 rounded-pill shadow-sm">
+                        <i class="bi bi-shield-check me-1"></i> ICAO 9303 Orijinal Belge Doğrulandı
+                    </span>
+                    <div class="small text-muted mt-1" id="optical-source-label">Kaynak: 3M PV40/60</div>
+                </div>
+            </div>
+
+            <div class="row g-3 p-3 bg-light rounded-3 mb-3">
+                <div class="col-sm-6 col-md-3">
+                    <div class="small text-muted">Belge Numarası</div>
+                    <div class="fw-bold font-monospace text-primary" id="optical-res-docnum">-</div>
+                </div>
+                <div class="col-sm-6 col-md-3">
+                    <div class="small text-muted">Ülke / Uyruk</div>
+                    <div class="fw-bold" id="optical-res-country">-</div>
+                </div>
+                <div class="col-sm-6 col-md-3">
+                    <div class="small text-muted">Doğum Tarihi</div>
+                    <div class="fw-bold" id="optical-res-dob">-</div>
+                </div>
+                <div class="col-sm-6 col-md-3">
+                    <div class="small text-muted">Son Geçerlilik</div>
+                    <div class="fw-bold" id="optical-res-exp">-</div>
+                </div>
+            </div>
+
+            <!-- Bilgilendirme -->
+            <div class="alert alert-success border-0 mb-0 py-2 px-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-check2-circle fs-5 text-success"></i>
+                    <div>
+                        <strong>Form Otomatik Dolduruldu:</strong>
+                        <span class="ms-1">Ülke ve Belge Tipi alanları seçildi, açıklama metni oluşturuldu.</span>
+                    </div>
+                </div>
+                <span class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-50 px-2 py-1">Hazır</span>
+            </div>
+        </div>
+    </div>
+
     <div class="row">
         <div class="col-md-6">
             <div class="card shadow-sm mb-4">
@@ -139,8 +275,498 @@
     </div>
 }
 @section Scripts {
+    <style>
+        /* Optik Okuyucu & Otomatik Doldurma Efektleri */
+        .scan-glow {
+            transition: background-color 0.4s ease, border-color 0.4s ease, box-shadow 0.4s ease;
+            background-color: #dcfce7 !important;
+            border-color: #22c55e !important;
+            box-shadow: 0 0 15px rgba(34, 197, 94, 0.35) !important;
+        }
+
+        .dragover-highlight {
+            border: 2px dashed #0d6efd !important;
+            background-color: rgba(13, 110, 253, 0.06) !important;
+        }
+    </style>
+
     <script>
-        (function () {
+        /* ==========================================================================
+           SESLİ ONAY SİNYALİ (WEB AUDIO API BEEP)
+           ========================================================================== */
+        function playScanBeep(isSuccess) {
+            try {
+                var AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                var ctx = new AudioCtx();
+                if (ctx.state === 'suspended') ctx.resume();
+                var osc = ctx.createOscillator();
+                var gain = ctx.createGain();
+                osc.type = 'sine';
+                var freq = (isSuccess !== false) ? 880 : 330;
+                osc.frequency.setValueAtTime(freq, ctx.currentTime);
+                gain.gain.setValueAtTime(0.15, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (isSuccess !== false ? 0.18 : 0.35));
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + (isSuccess !== false ? 0.18 : 0.35));
+            } catch (e) { }
+        }
+
+        /* ==========================================================================
+           3M & REGULA CİHAZINA BAĞLAN & CANLI DURUM YÖNETİMİ
+           ========================================================================== */
+        function connectOpticalReader(deviceType) {
+            var btn = $('#btn-connect-device');
+            var btnText = $('#btn-connect-text');
+            var msg = $('#optical-reader-message');
+
+            btn.prop('disabled', true);
+            btnText.html('<span class="spinner-border spinner-border-sm me-1"></span> Bağlanılıyor...');
+
+            var targetLabel = deviceType === '3m' ? '3M PV40/PV60' : (deviceType === 'regula' ? 'Regula' : '3M ve Regula');
+            msg.html('<span class="text-primary fw-semibold"><i class="bi bi-arrow-repeat spinner-border spinner-border-sm me-1"></i> ' + targetLabel + ' cihaz servisi başlatılıyor ve bağlanılıyor... Lütfen bekleyiniz.</span>');
+
+            // İstemci tarafı yerel protokol çağrısı
+            try {
+                var frame = document.getElementById('opticalProtoFrame');
+                if (!frame) {
+                    frame = document.createElement('iframe');
+                    frame.id = 'opticalProtoFrame';
+                    frame.style.display = 'none';
+                    document.body.appendChild(frame);
+                }
+                frame.src = 'egm-3m://connect';
+            } catch (e) { }
+
+            $.ajax({
+                url: '@Url.Action("ConnectOpticalReader", "ReferenceDocument")',
+                type: 'POST',
+                data: { deviceType: deviceType || 'auto' },
+                timeout: 9000
+            }).done(function (res) {
+                if (res && res.success && res.isRunning) {
+                    playScanBeep(true);
+                    updateOpticalStatusUI(true, res.deviceName, res.message);
+                } else {
+                    setTimeout(function () {
+                        checkOpticalReaderStatus(true);
+                    }, 1000);
+                }
+            }).fail(function () {
+                setTimeout(function () {
+                    checkOpticalReaderStatus(true);
+                }, 1000);
+            }).always(function () {
+                btn.prop('disabled', false);
+                btnText.text('Cihaza Bağlan');
+            });
+        }
+
+        function checkOpticalReaderStatus(notifyIfFailed) {
+            $.get('@Url.Action("GetOpticalReaderStatus", "ReferenceDocument")')
+                .done(function (res) {
+                    if (res && res.success && res.isRunning) {
+                        updateOpticalStatusUI(true, res.deviceName, res.statusText);
+                    } else {
+                        updateOpticalStatusUI(false);
+                        if (notifyIfFailed) {
+                            $('#optical-reader-message').html('<span class="text-danger"><i class="bi bi-exclamation-triangle me-1"></i> Okuyucu servisi başlatılamadı. Lütfen 3M veya Regula USB kablosunu ve sürücülerini kontrol ediniz.</span>');
+                        }
+                    }
+                })
+                .fail(function () {
+                    updateOpticalStatusUI(false);
+                });
+        }
+
+        function updateOpticalStatusUI(isActive, deviceName, customMsg) {
+            var badge = $('#optical-live-badge');
+            var statusText = $('#optical-status-text');
+            var msg = $('#optical-reader-message');
+            var btn = $('#btn-connect-device');
+
+            if (isActive) {
+                badge.removeClass('bg-warning text-dark bg-secondary').addClass('bg-success text-white');
+                statusText.html('<i class="bi bi-check-circle-fill me-1"></i> ' + (deviceName || '3M / Regula') + ' Bağlı');
+                btn.removeClass('btn-primary').addClass('btn-success');
+                $('#btn-connect-text').text((deviceName ? deviceName + ' Bağlı' : 'Cihaz Aktif'));
+                msg.html('<span class="text-success fw-semibold"><i class="bi bi-check2-circle me-1"></i> ' + (customMsg || (deviceName + ' hazır ve dinleniyor. Pasaport veya kimliği okuyucuya koyabilirsiniz.')) + '</span>');
+            } else {
+                badge.removeClass('bg-success text-white').addClass('bg-warning text-dark');
+                statusText.html('<span class="spinner-grow spinner-grow-sm me-1" role="status" style="width: 0.6rem; height: 0.6rem;"></span> Bağlantı Bekleniyor');
+                btn.removeClass('btn-success').addClass('btn-primary');
+                $('#btn-connect-text').text('Cihaza Bağlan');
+                if (!customMsg) {
+                    msg.html('Orijinal referans pasaport veya kimliği okuyucuya koyduğunuzda Ülke, Belge Türü ve Açıklama otomatik doldurulur.');
+                }
+            }
+        }
+
+        /* ==========================================================================
+           DONANIMSAL OPTİK OKUYUCU DİNLEYİCİSİ (KEYBOARD WEDGE LISTENER)
+           ========================================================================== */
+        function initHardwareScannerListener() {
+            var scannerBuffer = "";
+            var lastKeystrokeTime = 0;
+            var scannerTimer = null;
+            var burstCount = 0;
+
+            $(document).on('keydown', function (e) {
+                if (e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta' || e.key === 'CapsLock') {
+                    return;
+                }
+
+                var now = Date.now();
+                var delta = now - lastKeystrokeTime;
+                lastKeystrokeTime = now;
+
+                var isFastBurst = (delta <= 50);
+                if (isFastBurst) {
+                    burstCount++;
+                } else {
+                    if (delta > 300) {
+                        scannerBuffer = "";
+                        burstCount = 0;
+                    }
+                }
+
+                var key = e.key;
+                if (key === 'Enter') {
+                    scannerBuffer += '\n';
+                } else if (key && key.length === 1) {
+                    scannerBuffer += key;
+                }
+
+                var hasScannerSignature = (
+                    scannerBuffer.indexOf('START') >= 0 ||
+                    scannerBuffer.indexOf('Surname:') >= 0 ||
+                    scannerBuffer.indexOf('Given Name:') >= 0 ||
+                    scannerBuffer.indexOf('Doc. Number:') >= 0 ||
+                    scannerBuffer.indexOf('REGULA') >= 0 ||
+                    scannerBuffer.indexOf('P<') >= 0 ||
+                    scannerBuffer.indexOf('I<') >= 0
+                );
+
+                if ((burstCount >= 3 || hasScannerSignature) && e.target) {
+                    var tag = (e.target.tagName || '').toUpperCase();
+                    if ((tag === 'INPUT' || tag === 'TEXTAREA') && e.target.id !== 'manual-mrz-input') {
+                        e.preventDefault();
+                    }
+                }
+
+                // 1) 3M Wedge END etiketi tespiti
+                if (/END[\r\n]*$/i.test(scannerBuffer) && scannerBuffer.length >= 25) {
+                    e.preventDefault();
+                    clearTimeout(scannerTimer);
+                    var outputWedge = scannerBuffer;
+                    scannerBuffer = "";
+                    burstCount = 0;
+                    handleOpticalScanResult(outputWedge, "3M PV40/PV60 Donanım");
+                    return false;
+                }
+
+                // 2) TD3 Pasaport tamamlandığında
+                var td3Lines = scannerBuffer.split(/[\r\n]+/).filter(function (l) { return l.trim().length >= 40; });
+                if (td3Lines.length >= 2 && (td3Lines[0].indexOf('P<') >= 0 || td3Lines[0].indexOf('P') === 0)) {
+                    if (td3Lines[1].length >= 44) {
+                        clearTimeout(scannerTimer);
+                        var td3Data = scannerBuffer;
+                        scannerBuffer = "";
+                        burstCount = 0;
+                        handleOpticalScanResult(td3Data, "3M / Regula Pasaport Okuyucu");
+                        return;
+                    }
+                }
+
+                // 3) TD1 Kimlik tamamlandığında
+                var td1Lines = scannerBuffer.split(/[\r\n]+/).filter(function (l) { return l.trim().length >= 28; });
+                if (td1Lines.length >= 3 && (td1Lines[0].indexOf('I<') >= 0 || td1Lines[0].indexOf('I') === 0)) {
+                    clearTimeout(scannerTimer);
+                    var td1Data = scannerBuffer;
+                    scannerBuffer = "";
+                    burstCount = 0;
+                    handleOpticalScanResult(td1Data, "3M / Regula Kimlik Okuyucu");
+                    return;
+                }
+
+                // Debounce zamanlayıcısı
+                clearTimeout(scannerTimer);
+                scannerTimer = setTimeout(function () {
+                    if (scannerBuffer.trim().length >= 22) {
+                        var captured = scannerBuffer;
+                        scannerBuffer = "";
+                        burstCount = 0;
+                        handleOpticalScanResult(captured, "Donanımsal Okuyucu");
+                    } else {
+                        scannerBuffer = "";
+                        burstCount = 0;
+                    }
+                }, 130);
+            });
+        }
+
+        /* ==========================================================================
+           OKUNAN OPTİK VERİYİ SUNUCUYA GÖNDERME VE REFERANS ALANLARINI DOLDURMA
+           ========================================================================== */
+        function handleOpticalScanResult(rawText, sourceName) {
+            if (!rawText || !rawText.trim()) return;
+
+            $.ajax({
+                url: '@Url.Action("ProcessOpticalScan", "ReferenceDocument")',
+                type: 'POST',
+                data: { rawData: rawText }
+            }).done(function (res) {
+                if (res && res.success) {
+                    populateReferenceFields(res, sourceName);
+                } else {
+                    playScanBeep(false);
+                    alert(res && res.message ? res.message : 'Belge formatı ayrıştırılamadı.');
+                }
+            }).fail(function () {
+                playScanBeep(false);
+                alert('Sunucuyla iletişim kurulurken hata oluştu.');
+            });
+        }
+
+        function populateReferenceFields(res, sourceName) {
+            playScanBeep(res.allChecksPassed);
+
+            // 1. Canlı Sonuç Kartını Göster ve Doldur
+            var $card = $('#optical-result-card');
+            $card.removeClass('d-none');
+            $('#optical-source-label').text('Kaynak: ' + (sourceName || 'Optik Okuyucu'));
+
+            $('#optical-res-fullname').text(res.fullName || 'Belge Sahibi');
+            $('#optical-res-doctype').text((res.country || '') + ' ' + (res.documentType || 'Referans Belge'));
+            $('#optical-res-docnum').text(res.documentNumber || '-');
+            $('#optical-res-country').text(res.country || '-');
+            $('#optical-res-dob').text(res.birthDate || '-');
+            $('#optical-res-exp').text(res.expiryDate || '-');
+
+            var secBadge = $('#optical-security-badge');
+            if (res.allChecksPassed) {
+                secBadge.removeClass('bg-danger bg-warning').addClass('bg-success')
+                        .html('<i class="bi bi-shield-check me-1"></i> ICAO 9303 Orijinal Belge Doğrulandı');
+            } else {
+                secBadge.removeClass('bg-success bg-warning').addClass('bg-warning text-dark')
+                        .html('<i class="bi bi-exclamation-triangle-fill me-1"></i> Kontrol Hanesi Uyarısı');
+            }
+
+            // 2. Belge Tipini Eşle ve Seç
+            matchDocumentType(res.documentType);
+
+            // 3. Ülkeyi Eşle ve Seç
+            matchCountry(res.country);
+
+            // 4. Açıklama Alanını Doldur
+            populateDescription(res);
+
+            // 5. Yeşil Parıltı Efekti Ver
+            highlightPopulatedFields();
+        }
+
+        function matchDocumentType(detectedType) {
+            if (!detectedType) return;
+            var dt = detectedType.toLowerCase();
+            var select = $('#DocumentType');
+
+            if (dt.indexOf('diplomatik') >= 0 || dt.indexOf('diplomatic') >= 0) {
+                select.val('Diplomatik Pasaport');
+            } else if (dt.indexOf('hizmet') >= 0 || dt.indexOf('service') >= 0 || dt.indexOf('servis') >= 0) {
+                select.val('Servis Pasaportu');
+            } else if (dt.indexOf('pasaport') >= 0 || dt.indexOf('passport') >= 0 || dt.indexOf('td3') >= 0 || dt.indexOf('umuma') >= 0) {
+                select.val('Umuma Mahsus Pasaport');
+            } else if (dt.indexOf('kimlik') >= 0 || dt.indexOf('identity') >= 0 || dt.indexOf('id card') >= 0 || dt.indexOf('td1') >= 0 || dt.indexOf('nüfus') >= 0) {
+                select.val('Kimlik Kartı');
+            } else if (dt.indexOf('oturum') >= 0 || dt.indexOf('residence') >= 0 || dt.indexOf('ikamet') >= 0) {
+                select.val('Oturum İzin Kartı');
+            } else if (dt.indexOf('vize') >= 0 || dt.indexOf('visa') >= 0) {
+                select.val('Vize');
+            } else if (dt.indexOf('gemi') >= 0 || dt.indexOf('seaman') >= 0) {
+                select.val('Gemi Adamı Cüzdanı');
+            } else if (dt.indexOf('haymatlas') >= 0) {
+                select.val('Haymatlas');
+            } else {
+                select.find('option').each(function () {
+                    if ($(this).text().toLowerCase().indexOf(dt) >= 0) {
+                        select.val($(this).val());
+                        return false;
+                    }
+                });
+            }
+            select.trigger('change');
+        }
+
+        function matchCountry(countryName) {
+            if (!countryName) return;
+            var target = countryName.trim().toLowerCase();
+            var select = $('#Country');
+            var matchedVal = null;
+
+            select.find('option').each(function () {
+                var optVal = ($(this).val() || '').trim().toLowerCase();
+                var optText = ($(this).text() || '').trim().toLowerCase();
+                if (optVal === target || optText === target) {
+                    matchedVal = $(this).val();
+                    return false;
+                }
+            });
+
+            if (!matchedVal) {
+                select.find('option').each(function () {
+                    var optText = ($(this).text() || '').trim().toLowerCase();
+                    if (optText.length > 2 && (optText.indexOf(target) >= 0 || target.indexOf(optText) >= 0)) {
+                        matchedVal = $(this).val();
+                        return false;
+                    }
+                });
+            }
+
+            if (matchedVal) {
+                select.val(matchedVal);
+            } else {
+                var newOpt = new Option(countryName, countryName, true, true);
+                select.append(newOpt);
+                select.val(countryName);
+            }
+            select.trigger('change');
+        }
+
+        function populateDescription(res) {
+            var descEl = $('#Description');
+            var parts = [];
+            parts.push("[Orijinal Referans Belge]");
+            if (res.country) parts.push(res.country);
+            if (res.documentType) parts.push(res.documentType);
+            if (res.documentNumber) parts.push("| No: " + res.documentNumber);
+            if (res.fullName) parts.push("| Sahibi: " + res.fullName);
+            if (res.birthDate) parts.push("| D.Tarihi: " + res.birthDate);
+            if (res.expiryDate) parts.push("| Geçerlilik: " + res.expiryDate);
+            if (res.allChecksPassed) {
+                parts.push("| (ICAO 9303 Doğrulandı)");
+            } else if (res.findings && res.findings.length > 0) {
+                parts.push("| (Uyarı: " + res.findings[0] + ")");
+            }
+
+            var currentDesc = descEl.val() || '';
+            if (!currentDesc || currentDesc.indexOf('[Orijinal Referans Belge]') >= 0) {
+                descEl.val(parts.join(' '));
+            }
+        }
+
+        function highlightPopulatedFields() {
+            var targets = $('#DocumentType, #Country, #Description, #optical-result-card');
+            targets.addClass('scan-glow');
+            setTimeout(function () {
+                targets.removeClass('scan-glow');
+            }, 2000);
+        }
+
+        function processManualMrzInput() {
+            var raw = ($('#manual-mrz-input').val() || '').trim();
+            if (!raw) {
+                alert('Lütfen MRZ veya okuyucu metnini giriniz.');
+                return;
+            }
+            handleOpticalScanResult(raw, "Manuel Giriş / Wedge Kodu");
+        }
+
+        /* ==========================================================================
+           TEST SİMÜLATÖRÜ (3M & REGULA)
+           ========================================================================== */
+        window.simulateOpticalScan = function (type) {
+            if (type === '3m_wedge') {
+                var s3m = "START\r\nSurname: DAYAN\r\nForenames: NASIT\r\nDate of Birth: 08-04-84\r\nExpiry Date: 23-02-29\r\nDocument: IDENTITY CARD\r\nDoc. Number: A17V79281\r\nEND\r\n";
+                handleOpticalScanResult(s3m, "3M Wedge Test Simülasyonu");
+            } else if (type === 'regula_wedge') {
+                var sReg = "Surname: DEMIR\r\nGiven Name: MEHMET\r\nDocument Number: U98765432\r\nDate of Birth: 12.06.1990\r\nExpiry Date: 12.06.2030\r\nNationality: TUR\r\nSex: M\r\nPersonal Number: 28471928374\r\n";
+                handleOpticalScanResult(sReg, "Regula Wedge Test Simülasyonu");
+            } else if (type === 'td1_id') {
+                var sId = "I<TUR123456789712345678901234<\r\n8505205M3005204TUR<<<<<<<<<<<4\r\nOZTURK<<FATMA<<<<<<<<<<<<<<<<<";
+                handleOpticalScanResult(sId, "Kimlik Kartı (TD1) Test Simülasyonu");
+            } else if (type === 'td3_germany') {
+                var sGer = "P<DEUERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<\r\nC01X00T478DEU8404085F3108027<<<<<<<<<<<<<<06";
+                handleOpticalScanResult(sGer, "Almanya Pasaportu (TD3) Test Simülasyonu");
+            }
+        };
+
+        /* ==========================================================================
+           GÖRSEL YÜKLEMEDEN / SÜRÜKLE-BIRAKTAN OTOMATİK MRZ TESPİTİ (WINDOWS OCR)
+           ========================================================================== */
+        function autoDetectFromImageFile(file) {
+            if (!file || !file.type || !file.type.startsWith('image/')) return;
+
+            var formData = new FormData();
+            formData.append('image', file);
+
+            $('#optical-reader-message').html('<span class="text-primary fw-semibold"><i class="bi bi-arrow-repeat spinner-border spinner-border-sm me-1"></i> Yüklenen görselden MRZ / Belge bilgisi taranıyor (Windows OCR)...</span>');
+
+            $.ajax({
+                url: '@Url.Action("AutoDetectDocument", "ReferenceDocument")',
+                type: 'POST',
+                data: formData,
+                processData: false,
+                contentType: false
+            }).done(function (res) {
+                if (res && res.success) {
+                    populateReferenceFields(res, "Görsel OCR / MRZ Taraması");
+                    $('#optical-reader-message').html('<span class="text-success fw-semibold"><i class="bi bi-check2-circle me-1"></i> Yüklenen görseldeki MRZ başarıyla okundu ve form dolduruldu.</span>');
+                } else {
+                    $('#optical-reader-message').html('<span class="text-muted"><i class="bi bi-info-circle me-1"></i> Görselde doğrudan MRZ satırları tespit edilemedi, form manuel doldurulabilir.</span>');
+                }
+            }).fail(function () {
+                $('#optical-reader-message').html('<span class="text-muted">Görsel analiz servisi yanıt vermedi.</span>');
+            });
+        }
+
+        function initPassportDropzone() {
+            window.addEventListener("dragover", function (e) { e.preventDefault(); }, false);
+            window.addEventListener("drop", function (e) { e.preventDefault(); }, false);
+
+            $(document).on('dragenter dragover', function (e) {
+                e.preventDefault();
+            });
+
+            var formCard = $('.card').first();
+            formCard.on('dragenter dragover', function (e) {
+                e.preventDefault();
+                $(this).addClass('dragover-highlight');
+            });
+
+            formCard.on('dragleave dragend drop', function (e) {
+                e.preventDefault();
+                $(this).removeClass('dragover-highlight');
+            });
+
+            formCard.on('drop', function (e) {
+                e.preventDefault();
+                var dt = e.originalEvent.dataTransfer;
+                if (dt && dt.files && dt.files.length > 0) {
+                    var file = dt.files[0];
+                    if (file.type && file.type.startsWith('image/')) {
+                        var inpVis = document.getElementById('inp-vis');
+                        if (inpVis) {
+                            var dataTransfer = new DataTransfer();
+                            dataTransfer.items.add(file);
+                            inpVis.files = dataTransfer.files;
+                            $(inpVis).trigger('change');
+                        }
+                    }
+                }
+            });
+        }
+
+        /* ==========================================================================
+           SAYFA YÜKLENDİĞİNDE BAŞLATMA
+           ========================================================================== */
+        $(document).ready(function () {
+            initHardwareScannerListener();
+            initPassportDropzone();
+            checkOpticalReaderStatus(false);
+
+            // PDF Sayfa Seçimi ve Önizleme
             var btn = document.getElementById("btnPdfPages");
             var urlInput = document.getElementById("VisibleImageUrl");
             var loading = document.getElementById("pdfLoading");
@@ -148,90 +774,88 @@
             var list = document.getElementById("pdfPagesList");
             var selectedInput = document.getElementById("PdfSelectedPage");
 
-            if (!btn || !urlInput || !loading || !area || !list || !selectedInput) {
-                return;
-            }
+            if (btn && urlInput && loading && area && list && selectedInput) {
+                btn.addEventListener("click", function () {
+                    var pdfUrl = urlInput.value;
 
-            btn.addEventListener("click", function () {
-                var pdfUrl = urlInput.value;
+                    if (!pdfUrl || pdfUrl.trim() === "") {
+                        alert("Önce PDF URL adresini yapıştırın.");
+                        return;
+                    }
 
-                if (!pdfUrl || pdfUrl.trim() === "") {
-                    alert("Önce PDF URL adresini yapıştırın.");
-                    return;
-                }
+                    loading.classList.remove("d-none");
+                    area.classList.add("d-none");
+                    list.innerHTML = "";
 
-                loading.classList.remove("d-none");
-                area.classList.add("d-none");
-                list.innerHTML = "";
-
-                fetch("@Url.Action("PreviewPdfPagesFromUrl", "ReferenceDocument")", {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"
-                    },
-                    body: "pdfUrl=" + encodeURIComponent(pdfUrl)
-                })
-                    .then(function (response) {
-                        return response.json();
+                    fetch("@Url.Action("PreviewPdfPagesFromUrl", "ReferenceDocument")", {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"
+                        },
+                        body: "pdfUrl=" + encodeURIComponent(pdfUrl)
                     })
-                    .then(function (data) {
-                        loading.classList.add("d-none");
+                        .then(function (response) {
+                            return response.json();
+                        })
+                        .then(function (data) {
+                            loading.classList.add("d-none");
 
-                        if (!data || !data.success) {
-                            alert(data && data.message ? data.message : "PDF sayfaları alınamadı.");
-                            return;
-                        }
+                            if (!data || !data.success) {
+                                alert(data && data.message ? data.message : "PDF sayfaları alınamadı.");
+                                return;
+                            }
 
-                        if (!data.pages || data.pages.length === 0) {
-                            alert("PDF içinde sayfa bulunamadı.");
-                            return;
-                        }
+                            if (!data.pages || data.pages.length === 0) {
+                                alert("PDF içinde sayfa bulunamadı.");
+                                return;
+                            }
 
-                        area.classList.remove("d-none");
+                            area.classList.remove("d-none");
 
-                        data.pages.forEach(function (page) {
-                            var card = document.createElement("button");
-                            card.type = "button";
-                            card.className = "btn btn-light border p-2 text-center";
-                            card.style.width = "150px";
-                            card.setAttribute("data-page", page.pageNumber);
+                            data.pages.forEach(function (page) {
+                                var card = document.createElement("button");
+                                card.type = "button";
+                                card.className = "btn btn-light border p-2 text-center";
+                                card.style.width = "150px";
+                                card.setAttribute("data-page", page.pageNumber);
 
-                            card.innerHTML =
-                                '<img src="' + page.imageBase64 + '" class="img-fluid mb-1" style="max-height:180px; object-fit:contain;" />' +
-                                '<div class="small fw-semibold">' + page.pageNumber + '. Sayfa</div>';
+                                card.innerHTML =
+                                    '<img src="' + page.imageBase64 + '" class="img-fluid mb-1" style="max-height:180px; object-fit:contain;" />' +
+                                    '<div class="small fw-semibold">' + page.pageNumber + '. Sayfa</div>';
 
-                            card.addEventListener("click", function () {
-                                selectedInput.value = page.pageNumber;
+                                card.addEventListener("click", function () {
+                                    selectedInput.value = page.pageNumber;
 
-                                var allCards = list.querySelectorAll("button[data-page]");
-                                allCards.forEach(function (x) {
-                                    x.classList.remove("btn-success");
-                                    x.classList.add("btn-light");
+                                    var allCards = list.querySelectorAll("button[data-page]");
+                                    allCards.forEach(function (x) {
+                                        x.classList.remove("btn-success");
+                                        x.classList.add("btn-light");
+                                    });
+
+                                    card.classList.remove("btn-light");
+                                    card.classList.add("btn-success");
                                 });
 
-                                card.classList.remove("btn-light");
-                                card.classList.add("btn-success");
+                                list.appendChild(card);
                             });
 
-                            list.appendChild(card);
-                        });
-
-                        if (data.pages.length > 0) {
-                            selectedInput.value = data.pages[0].pageNumber;
-                            var firstCard = list.querySelector("button[data-page]");
-                            if (firstCard) {
-                                firstCard.classList.remove("btn-light");
-                                firstCard.classList.add("btn-success");
+                            if (data.pages.length > 0) {
+                                selectedInput.value = data.pages[0].pageNumber;
+                                var firstCard = list.querySelector("button[data-page]");
+                                if (firstCard) {
+                                    firstCard.classList.remove("btn-light");
+                                    firstCard.classList.add("btn-success");
+                                }
                             }
-                        }
-                    })
-                    .catch(function (error) {
-                        loading.classList.add("d-none");
-                        alert("PDF sayfaları alınırken hata oluştu: " + error);
-                    });
-            });
+                        })
+                        .catch(function (error) {
+                            loading.classList.add("d-none");
+                            alert("PDF sayfaları alınırken hata oluştu: " + error);
+                        });
+                });
+            }
 
-            // Dosya seçildiğinde anında önizleme gösterimi
+            // Dosya seçildiğinde anında önizleme gösterimi ve VIS dosyasından OCR
             ['vis', 'uv', 'ir', 'watermark', 'micro'].forEach(function(k) {
                 var inp = document.getElementById('inp-' + k);
                 var box = document.getElementById('box-preview-' + k);
@@ -246,12 +870,17 @@
                                 box.style.display = 'block';
                             };
                             r.readAsDataURL(f);
+
+                            // VIS görseli seçildiğinde arka planda OCR dene
+                            if (k === 'vis') {
+                                autoDetectFromImageFile(f);
+                            }
                         } else {
                             box.style.display = 'none';
                         }
                     });
                 }
             });
-        })();
+        });
     </script>
 }
