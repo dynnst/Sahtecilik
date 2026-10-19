@@ -2028,6 +2028,13 @@ namespace Sahtecilik.Controllers
             return Json(OpticalDeviceManager.ProcessScan(rawData, _dbContext));
         }
 
+        [HttpPost]
+        [Authorize]
+        public JsonResult ScanOpticalReaderWithImages()
+        {
+            return Json(OpticalDeviceManager.ScanWithImages(_dbContext));
+        }
+
         private string SaveUploadedFile(System.Web.HttpPostedFileBase file, string prefix)
         {
             if (file == null || file.ContentLength == 0) return null;

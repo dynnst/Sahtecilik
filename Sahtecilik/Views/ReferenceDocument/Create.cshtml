@@ -38,6 +38,11 @@
 
                 <!-- Butonlar -->
                 <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <!-- Cihazdan Görselleri Çek Butonu -->
+                    <button type="button" class="btn btn-success btn-sm rounded-pill px-3 py-2 fw-semibold shadow-sm" id="btn-fetch-scanner-images" onclick="triggerDirectDeviceScan();" title="3M / Regula optik okuyucudan VIS, UV ve IR fotoğraflarını çek">
+                        <i class="bi bi-camera-fill me-1"></i> <span id="btn-fetch-text">Cihazdan Görselleri Çek</span>
+                    </button>
+
                     <!-- Cihaza Bağlan Butonu & Menüsü -->
                     <div class="btn-group shadow-sm">
                         <button type="button" class="btn btn-primary btn-sm rounded-start-pill px-3 py-2 fw-semibold" id="btn-connect-device" onclick="connectOpticalReader('auto')">
@@ -190,14 +195,28 @@
 
         <div class="col-md-6">
             <div class="card shadow-sm mb-4">
-                <div class="card-header bg-secondary text-white">Görsel Yükleme</div>
+                <div class="card-header bg-secondary text-white d-flex align-items-center justify-content-between">
+                    <span><i class="bi bi-images me-1"></i> Görsel Yükleme</span>
+                    <button type="button" class="btn btn-warning btn-sm fw-bold text-dark rounded-pill px-3 shadow-sm" onclick="triggerDirectDeviceScan();" title="3M / Regula optik okuyucudan VIS, UV ve IR fotoğraflarını çek">
+                        <i class="bi bi-camera-fill me-1"></i> Cihazdan Görselleri Çek
+                    </button>
+                </div>
                 <div class="card-body">
+                    <!-- Gizli Base64 Alanları (Optik Okuyucudan doğrudan aktarılan görseller için) -->
+                    @Html.HiddenFor(m => m.VisibleImageBase64, new { id = "inp-base64-vis" })
+                    @Html.HiddenFor(m => m.UvImageBase64, new { id = "inp-base64-uv" })
+                    @Html.HiddenFor(m => m.IrImageBase64, new { id = "inp-base64-ir" })
+                    @Html.HiddenFor(m => m.PhotoCropBase64, new { id = "inp-base64-photo" })
+
                     <div class="mb-3">
                         @Html.LabelFor(m => m.VisibleImage, new { @class = "form-label fw-semibold" })
                         <span class="badge bg-info ms-1">VIS</span>
                         <input type="file" name="VisibleImage" id="inp-vis" class="form-control mb-1" accept="image/*" />
                         <div class="mt-2" id="box-preview-vis" style="display:none;">
-                            <img id="img-preview-vis" style="max-height:90px; max-width:160px; object-fit:contain; border-radius:6px; border:1px solid #ced4da; padding:2px; background:#fff;" />
+                            <div class="d-flex align-items-center gap-2 mb-1">
+                                <img id="img-preview-vis" style="max-height:120px; max-width:200px; object-fit:contain; border-radius:6px; border:2px solid #ced4da; padding:2px; background:#fff;" />
+                                <span id="badge-source-vis" class="badge bg-success d-none"><i class="bi bi-camera-fill me-1"></i> Optik Okuyucudan Alındı</span>
+                            </div>
                         </div>
                         <input type="text"
                                id="VisibleImageUrl"
@@ -230,7 +249,10 @@
                         <span class="badge bg-warning ms-1">UV</span>
                         <input type="file" name="UvImage" id="inp-uv" class="form-control mb-1" accept="image/*" />
                         <div class="mt-2" id="box-preview-uv" style="display:none;">
-                            <img id="img-preview-uv" style="max-height:90px; max-width:160px; object-fit:contain; border-radius:6px; border:1px solid #ced4da; padding:2px; background:#fff;" />
+                            <div class="d-flex align-items-center gap-2 mb-1">
+                                <img id="img-preview-uv" style="max-height:120px; max-width:200px; object-fit:contain; border-radius:6px; border:2px solid #ced4da; padding:2px; background:#fff;" />
+                                <span id="badge-source-uv" class="badge bg-success d-none"><i class="bi bi-camera-fill me-1"></i> Optik Okuyucudan Alındı</span>
+                            </div>
                         </div>
                         <input type="text" name="UvImageUrl" class="form-control" placeholder="veya URL'den otomatik çek (Link yapıştırın)" />
                     </div>
@@ -239,7 +261,10 @@
                         <span class="badge bg-danger ms-1">IR</span>
                         <input type="file" name="IrImage" id="inp-ir" class="form-control mb-1" accept="image/*" />
                         <div class="mt-2" id="box-preview-ir" style="display:none;">
-                            <img id="img-preview-ir" style="max-height:90px; max-width:160px; object-fit:contain; border-radius:6px; border:1px solid #ced4da; padding:2px; background:#fff;" />
+                            <div class="d-flex align-items-center gap-2 mb-1">
+                                <img id="img-preview-ir" style="max-height:120px; max-width:200px; object-fit:contain; border-radius:6px; border:2px solid #ced4da; padding:2px; background:#fff;" />
+                                <span id="badge-source-ir" class="badge bg-success d-none"><i class="bi bi-camera-fill me-1"></i> Optik Okuyucudan Alındı</span>
+                            </div>
                         </div>
                         <input type="text" name="IrImageUrl" class="form-control" placeholder="veya URL'den otomatik çek (Link yapıştırın)" />
                     </div>
@@ -759,6 +784,85 @@
         }
 
         /* ==========================================================================
+           DOĞRUDAN DONANIM TARAMASI VE GÖRSEL ÇEKİMİ (VIS, UV, IR)
+           ========================================================================== */
+        function triggerDirectDeviceScan() {
+            var btnTop = $('#btn-fetch-scanner-images');
+            var btnText = $('#btn-fetch-text');
+            var msg = $('#optical-reader-message');
+
+            btnTop.prop('disabled', true);
+            var prevText = btnText.html();
+            btnText.html('<span class="spinner-border spinner-border-sm me-1"></span> Taranıyor...');
+            msg.html('<span class="text-primary fw-semibold"><i class="bi bi-camera-fill spinner-grow spinner-grow-sm me-1"></i> 3M / Regula optik okuyucu taranıyor: VIS, UV, IR fotoğrafları ve belge bilgileri alınıyor... Lütfen bekleyiniz.</span>');
+
+            $.ajax({
+                url: '@Url.Action("ScanOpticalReaderWithImages", "ReferenceDocument")',
+                type: 'POST',
+                timeout: 30000
+            }).done(function (res) {
+                if (res && res.success) {
+                    playScanBeep(true);
+
+                    // 1) VIS Görseli
+                    if (res.visBase64) {
+                        $('#inp-base64-vis').val(res.visBase64);
+                        $('#img-preview-vis').attr('src', 'data:image/jpeg;base64,' + res.visBase64);
+                        $('#box-preview-vis').show().addClass('scan-glow');
+                        $('#badge-source-vis').removeClass('d-none bg-secondary bg-warning bg-danger').addClass('bg-success')
+                            .html('<i class="bi bi-camera-fill me-1"></i> Cihazdan Alındı (VIS)');
+                    }
+
+                    // 2) UV Görseli
+                    if (res.uvBase64) {
+                        $('#inp-base64-uv').val(res.uvBase64);
+                        $('#img-preview-uv').attr('src', 'data:image/jpeg;base64,' + res.uvBase64);
+                        $('#box-preview-uv').show().addClass('scan-glow');
+                        $('#badge-source-uv').removeClass('d-none bg-secondary bg-success bg-danger').addClass('bg-warning text-dark')
+                            .html('<i class="bi bi-camera-fill me-1"></i> Cihazdan Alındı (UV)');
+                    }
+
+                    // 3) IR Görseli
+                    if (res.irBase64) {
+                        $('#inp-base64-ir').val(res.irBase64);
+                        $('#img-preview-ir').attr('src', 'data:image/jpeg;base64,' + res.irBase64);
+                        $('#box-preview-ir').show().addClass('scan-glow');
+                        $('#badge-source-ir').removeClass('d-none bg-secondary bg-success bg-warning').addClass('bg-danger')
+                            .html('<i class="bi bi-camera-fill me-1"></i> Cihazdan Alındı (IR)');
+                    }
+
+                    // 4) Varsa Fotoğraf Kırpımı
+                    if (res.photoBase64) {
+                        $('#inp-base64-photo').val(res.photoBase64);
+                    }
+
+                    // 5) Belge alanlarını doldur
+                    populateReferenceFields(res, res.deviceName || "3M / Regula Optik Okuyucu");
+
+                    // Glow efektini yavaşça kaldır
+                    setTimeout(function () {
+                        $('.scan-glow').removeClass('scan-glow');
+                    }, 2500);
+
+                    msg.html('<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> Cihazdan VIS, UV ve IR görselleri başarıyla çekildi ve forma yerleştirildi! Dilerseniz "Dosya Seç" ile değiştirebilirsiniz.</span>');
+                } else {
+                    playScanBeep(false);
+                    var errMsg = (res && res.message) ? res.message : 'Okuyucudan görüntü alınamadı. Cihazın bağlı ve belgenin okuyucu camında olduğundan emin olunuz.';
+                    msg.html('<span class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i> ' + errMsg + '</span>');
+                    alert(errMsg);
+                }
+            }).fail(function (xhr, status, error) {
+                playScanBeep(false);
+                var err = 'Sunucu veya donanım servisiyle iletişim hatası: ' + error;
+                msg.html('<span class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i> ' + err + '</span>');
+                alert(err);
+            }).always(function () {
+                btnTop.prop('disabled', false);
+                btnText.html(prevText);
+            });
+        }
+
+        /* ==========================================================================
            SAYFA YÜKLENDİĞİNDE BAŞLATMA
            ========================================================================== */
         $(document).ready(function () {
@@ -870,6 +974,20 @@
                                 box.style.display = 'block';
                             };
                             r.readAsDataURL(f);
+
+                            // Manuel dosya seçildiğinde optik okuyucudan gelen gizli base64 verisini temizle
+                            var b64Inp = document.getElementById('inp-base64-' + k);
+                            if (b64Inp) {
+                                b64Inp.value = '';
+                            }
+
+                            // Kaynak etiketini manuel olarak güncelle
+                            var badge = document.getElementById('badge-source-' + k);
+                            if (badge) {
+                                badge.className = 'badge bg-secondary';
+                                badge.innerHTML = '<i class="bi bi-file-earmark-arrow-up me-1"></i> Manuel Dosya Seçildi';
+                                badge.classList.remove('d-none');
+                            }
 
                             // VIS görseli seçildiğinde arka planda OCR dene
                             if (k === 'vis') {

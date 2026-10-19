@@ -43,6 +43,12 @@ namespace Sahtecilik.ViewModels
         public string IrImageUrl { get; set; }
         public string WatermarkImageUrl { get; set; }
         public string MicroPrintImageUrl { get; set; }
+
+        public string VisibleImageBase64 { get; set; }
+        public string UvImageBase64 { get; set; }
+        public string IrImageBase64 { get; set; }
+        public string PhotoCropBase64 { get; set; }
+
         [Display(Name = "PDF Sayfası")]
         [Range(1, 9999, ErrorMessage = "PDF sayfa numarası 1 veya daha büyük olmalıdır.")]
         public int PdfSelectedPage { get; set; } = 1;

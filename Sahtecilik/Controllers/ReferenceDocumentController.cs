@@ -440,6 +440,10 @@ namespace Sahtecilik.Controllers
             try
             {
                 doc.VisibleImagePath = SaveUploadedFile(vm.VisibleImage, "visible", selectedPage);
+                if (doc.VisibleImagePath == null && !string.IsNullOrWhiteSpace(vm.VisibleImageBase64))
+                {
+                    doc.VisibleImagePath = SaveBase64Image(vm.VisibleImageBase64, "visible");
+                }
                 if (doc.VisibleImagePath == null && !string.IsNullOrWhiteSpace(vm.VisibleImageUrl))
                 {
                     doc.VisibleImagePath = SaveFileFromUrl(vm.VisibleImageUrl, "visible", out err, selectedPage);
@@ -447,6 +451,10 @@ namespace Sahtecilik.Controllers
                 }
 
                 doc.UvImagePath = SaveUploadedFile(vm.UvImage, "uv", selectedPage);
+                if (doc.UvImagePath == null && !string.IsNullOrWhiteSpace(vm.UvImageBase64))
+                {
+                    doc.UvImagePath = SaveBase64Image(vm.UvImageBase64, "uv");
+                }
                 if (doc.UvImagePath == null && !string.IsNullOrWhiteSpace(vm.UvImageUrl))
                 {
                     doc.UvImagePath = SaveFileFromUrl(vm.UvImageUrl, "uv", out err, selectedPage);
@@ -454,6 +462,10 @@ namespace Sahtecilik.Controllers
                 }
 
                 doc.IrImagePath = SaveUploadedFile(vm.IrImage, "ir", selectedPage);
+                if (doc.IrImagePath == null && !string.IsNullOrWhiteSpace(vm.IrImageBase64))
+                {
+                    doc.IrImagePath = SaveBase64Image(vm.IrImageBase64, "ir");
+                }
                 if (doc.IrImagePath == null && !string.IsNullOrWhiteSpace(vm.IrImageUrl))
                 {
                     doc.IrImagePath = SaveFileFromUrl(vm.IrImageUrl, "ir", out err, selectedPage);
@@ -1973,6 +1985,38 @@ namespace Sahtecilik.Controllers
             catch (Exception ex)
             {
                 return Json(new { success = false, message = "Otomatik analiz hatası: " + ex.Message });
+            }
+        }
+
+        [HttpPost]
+        [Authorize]
+        public JsonResult ScanOpticalReaderWithImages()
+        {
+            return Json(OpticalDeviceManager.ScanWithImages(_dbContext));
+        }
+
+        private string SaveBase64Image(string base64Data, string prefix)
+        {
+            if (string.IsNullOrWhiteSpace(base64Data)) return null;
+            try
+            {
+                string cleanBase64 = base64Data;
+                int commaIdx = cleanBase64.IndexOf(',');
+                if (commaIdx >= 0)
+                {
+                    cleanBase64 = cleanBase64.Substring(commaIdx + 1);
+                }
+                byte[] bytes = Convert.FromBase64String(cleanBase64);
+                string uploadDir = UploadStorage.GetUploadDirectory("References");
+                string fileName = $"ref_{prefix}_{Guid.NewGuid():N}.jpg";
+                string fullPath = Path.Combine(uploadDir, fileName);
+                System.IO.File.WriteAllBytes(fullPath, bytes);
+                return $"~/Uploads/References/{fileName}";
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.WriteLine("Base64 save error: " + ex.Message);
+                return null;
             }
         }
 

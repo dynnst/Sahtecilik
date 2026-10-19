@@ -369,7 +369,9 @@ Sahtecilik/Uploads/Inspections/
 Sahtecilik/Uploads/References/
 
 # Uygulama verileri (offline paketler, workstation görselleri)
-Sahtecilik/App_Data/
+Sahtecilik/App_Data/*
+!Sahtecilik/App_Data/ReaderScanner.cs
+!Sahtecilik/App_Data/ReaderScanner.exe
 
 # Tesseract büyük binary dosyaları — gerekirse Git LFS kullanın
 *.traineddata
