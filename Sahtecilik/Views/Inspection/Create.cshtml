@@ -191,187 +191,273 @@
                         </div>
                     </div>
 
-                    <!-- Referans Belge Alanı -->
-                    <div class="mb-5">
-                        <label class="form-label fw-semibold mb-2">
-                            <i class="bi bi-file-earmark-text me-1 text-primary"></i>Referans Belge
-                        </label>
-                        @if (!Model.AvailableDocuments.Any())
-                        {
-                            <div class="alert alert-warning border-0 shadow-sm">
-                                <div class="d-flex align-items-start gap-2">
-                                    <i class="bi bi-info-circle-fill fs-5 mt-1"></i>
-                                    <div>
-                                        <strong>İnceleme başlatabilmek için en az bir referans belgeye ihtiyaç vardır.</strong><br />
-                                        Referans belgeler, sahtecilik analizinde karşılaştırma yapılacak orijinal dokümanlardır.
-                                        @if (User.IsInRole("Admin") || User.IsInRole("Teacher"))
-                                        {
-                                            <span>Lütfen önce referans belge ekleyin, ardından bu sayfaya dönerek inceleme işlemini başlatın.</span>
-                                            <div class="mt-2">
-                                                @Html.ActionLink("+ Referans Belge Ekle", "Create", "ReferenceDocument", null, new { @class = "btn btn-sm btn-warning" })
+                    <!-- ========================================================================= -->
+                    <!-- 1. BÖLÜM: ORİJİNAL REFERANS BELGE (STANDART NUMUNE)                         -->
+                    <!-- ========================================================================= -->
+                    <div class="card border border-2 border-success rounded-4 shadow-sm mb-5 bg-white overflow-hidden">
+                        <div class="card-header bg-success bg-opacity-10 text-success border-bottom border-success border-opacity-25 py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <div class="d-flex align-items-center gap-2">
+                                <i class="bi bi-shield-check fs-4 text-success"></i>
+                                <div>
+                                    <h6 class="mb-0 fw-bold text-dark">1. ORİJİNAL REFERANS BELGE (STANDART NUMUNE)</h6>
+                                    <span class="small text-muted">Karşılaştırma yapılacak sisteme kayıtlı orijinal belge ve 5 adli güvenlik katmanı</span>
+                                </div>
+                            </div>
+                            <span class="badge bg-success px-3 py-2 rounded-pill shadow-sm"><i class="bi bi-patch-check-fill me-1"></i> Orijinal Şablon</span>
+                        </div>
+                        <div class="card-body p-4">
+                            <div class="mb-4">
+                                <label class="form-label fw-bold text-dark mb-1">
+                                    <i class="bi bi-file-earmark-check text-success me-1"></i> Referans Belgeyi Seçiniz:
+                                </label>
+                                @if (!Model.AvailableDocuments.Any())
+                                {
+                                    <div class="alert alert-warning border-0 shadow-sm">
+                                        <div class="d-flex align-items-start gap-2">
+                                            <i class="bi bi-info-circle-fill fs-5 mt-1"></i>
+                                            <div>
+                                                <strong>İnceleme başlatabilmek için en az bir referans belgeye ihtiyaç vardır.</strong><br />
+                                                Referans belgeler, sahtecilik analizinde karşılaştırma yapılacak orijinal dokümanlardır.
+                                                @if (User.IsInRole("Admin") || User.IsInRole("Teacher"))
+                                                {
+                                                    <span>Lütfen önce referans belge ekleyin, ardından bu sayfaya dönerek inceleme işlemini başlatın.</span>
+                                                    <div class="mt-2">
+                                                        @Html.ActionLink("+ Referans Belge Ekle", "Create", "ReferenceDocument", null, new { @class = "btn btn-sm btn-warning" })
+                                                    </div>
+                                                }
+                                                else
+                                                {
+                                                    <span>Lütfen eğitimcinizin veya yöneticinizin referans belge eklemesini bekleyin.</span>
+                                                }
                                             </div>
-                                        }
-                                        else
+                                        </div>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <select name="ReferenceDocumentId" id="sel-ref-doc" class="form-select form-select-lg shadow-sm border border-success border-opacity-50 bg-light fw-semibold" required>
+                                        <option value="">-- Karşılaştırılacak Referans Belgeyi Seçiniz --</option>
+                                        @foreach (var doc in Model.AvailableDocuments)
                                         {
-                                            <span>Lütfen eğitimcinizin veya yöneticinizin referans belge eklemesini bekleyin.</span>
+                                            <option value="@doc.Id"
+                                                    @(Model.ReferenceDocumentId == doc.Id ? "selected" : "")
+                                                    data-ref-vis="ref:@doc.Id:vis"
+                                                    data-ref-uv="ref:@doc.Id:uv"
+                                                    data-ref-ir="ref:@doc.Id:ir"
+                                                    data-ref-watermark="ref:@doc.Id:watermark"
+                                                    data-ref-micro="ref:@doc.Id:micro">@doc.DocumentType – @doc.Country</option>
                                         }
+                                    </select>
+                                    <div class="invalid-feedback">Lütfen bir referans belge seçin.</div>
+                                }
+
+                                <!-- Akıllı Algılama & Referans Eşleme Kartı -->
+                                <div id="smart-detect-card" class="alert alert-secondary border-0 shadow-sm d-none mt-3">
+                                    <div class="d-flex align-items-center gap-3">
+                                        <div id="smart-detect-spinner" class="spinner-border spinner-border-sm text-primary d-none" role="status"></div>
+                                        <i id="smart-detect-icon" class="bi bi-shield-check fs-4 text-primary"></i>
+                                        <div class="flex-grow-1">
+                                            <div class="fw-semibold" id="smart-detect-title">Akıllı Belge Tanıma</div>
+                                            <div class="small" id="smart-detect-desc">Yüklenen görsel analiz ediliyor...</div>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
-                        }
-                        else
-                        {
-                            <select name="ReferenceDocumentId" id="sel-ref-doc" class="form-select form-select-lg shadow-sm border-0 bg-light" required>
-                                <option value="">-- Referans belge seçin --</option>
-                                @foreach (var doc in Model.AvailableDocuments)
-                                {
-                                    <option value="@doc.Id"
-                                            @(Model.ReferenceDocumentId == doc.Id ? "selected" : "")
-                                            data-ref-vis="ref:@doc.Id:vis"
-                                            data-ref-uv="ref:@doc.Id:uv"
-                                            data-ref-ir="ref:@doc.Id:ir"
-                                            data-ref-watermark="ref:@doc.Id:watermark"
-                                            data-ref-micro="ref:@doc.Id:micro">@doc.DocumentType – @doc.Country</option>
-                                }
-                            </select>
-                            <div class="invalid-feedback">Lütfen bir referans belge seçin.</div>
-                        }
-                        
-                        <!-- Akıllı Algılama & Referans Eşleme Kartı -->
-                        <div id="smart-detect-card" class="alert alert-secondary border-0 shadow-sm d-none mt-3">
-                            <div class="d-flex align-items-center gap-3">
-                                <div id="smart-detect-spinner" class="spinner-border spinner-border-sm text-primary d-none" role="status"></div>
-                                <i id="smart-detect-icon" class="bi bi-shield-check fs-4 text-primary"></i>
-                                <div class="flex-grow-1">
-                                    <div class="fw-semibold" id="smart-detect-title">Akıllı Belge Tanıma</div>
-                                    <div class="small" id="smart-detect-desc">Yüklenen görsel analiz ediliyor...</div>
+
+                            <!-- Referans Belgenin 5 Güvenlik Katmanı Önizleme Galerisi -->
+                            <div class="p-3 bg-light rounded-3 border">
+                                <div class="d-flex align-items-center justify-content-between mb-2">
+                                    <span class="small fw-bold text-success text-uppercase">
+                                        <i class="bi bi-layers-fill me-1"></i> Orijinal Referans Belge Güvenlik Katmanları (Sistem Standartları)
+                                    </span>
+                                    <span class="small text-muted">Seçilen referans belgenin 5 temel adli katmanı</span>
+                                </div>
+                                <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-5 g-3">
+                                    <!-- 1. Referans VIS -->
+                                    <div class="col">
+                                        <div class="card h-100 border-0 shadow-sm rounded-3 overflow-hidden">
+                                            <div class="card-header bg-white py-1 px-2 border-bottom d-flex align-items-center justify-content-between">
+                                                <span class="badge bg-info">VIS</span>
+                                                <span class="small fw-bold text-secondary" style="font-size:11px;">Görünür Işık</span>
+                                            </div>
+                                            <div class="reference-preview-box">
+                                                <img id="ref-preview-vis" alt="Referans VIS" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <!-- 2. Referans UV -->
+                                    <div class="col">
+                                        <div class="card h-100 border-0 shadow-sm rounded-3 overflow-hidden">
+                                            <div class="card-header bg-white py-1 px-2 border-bottom d-flex align-items-center justify-content-between">
+                                                <span class="badge bg-warning text-dark">UV</span>
+                                                <span class="small fw-bold text-secondary" style="font-size:11px;">Morötesi</span>
+                                            </div>
+                                            <div class="reference-preview-box">
+                                                <img id="ref-preview-uv" alt="Referans UV" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <!-- 3. Referans IR -->
+                                    <div class="col">
+                                        <div class="card h-100 border-0 shadow-sm rounded-3 overflow-hidden">
+                                            <div class="card-header bg-white py-1 px-2 border-bottom d-flex align-items-center justify-content-between">
+                                                <span class="badge bg-danger">IR</span>
+                                                <span class="small fw-bold text-secondary" style="font-size:11px;">Kızılötesi</span>
+                                            </div>
+                                            <div class="reference-preview-box">
+                                                <img id="ref-preview-ir" alt="Referans IR" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <!-- 4. Referans FİLİGRAN -->
+                                    <div class="col">
+                                        <div class="card h-100 border-0 shadow-sm rounded-3 overflow-hidden">
+                                            <div class="card-header bg-white py-1 px-2 border-bottom d-flex align-items-center justify-content-between">
+                                                <span class="badge bg-secondary">FİLİGRAN</span>
+                                                <span class="small fw-bold text-secondary" style="font-size:11px;">Işık Geçirgen</span>
+                                            </div>
+                                            <div class="reference-preview-box">
+                                                <img id="ref-preview-watermark" alt="Referans Filigran" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <!-- 5. Referans MİKROBASKI -->
+                                    <div class="col">
+                                        <div class="card h-100 border-0 shadow-sm rounded-3 overflow-hidden">
+                                            <div class="card-header bg-white py-1 px-2 border-bottom d-flex align-items-center justify-content-between">
+                                                <span class="badge bg-dark">MİKRO</span>
+                                                <span class="small fw-bold text-secondary" style="font-size:11px;">Mikrobaskı</span>
+                                            </div>
+                                            <div class="reference-preview-box">
+                                                <img id="ref-preview-micro" alt="Referans Mikrobaskı" />
+                                            </div>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                         </div>
                     </div>
 
-                    <!-- İncelenecek Görseller - Grid Düzeni + Önizleme -->
+                    <!-- ========================================================================= -->
+                    <!-- 2. BÖLÜM: İNCELENECEK ŞÜPHELİ / YOLCU BELGESİ GÖRSELLERİ                     -->
+                    <!-- ========================================================================= -->
                     <div id="upload-panel">
-                        <div class="card border-0 shadow-sm mb-5">
-                            <div class="card-header bg-transparent border-bottom fw-semibold py-3 px-4 d-flex flex-wrap align-items-center justify-content-between">
-                                <span><i class="bi bi-images me-2 text-primary"></i> İncelenecek Belge Görselleri</span>
+                        <div class="card border border-2 border-primary rounded-4 shadow-sm mb-5 bg-white overflow-hidden">
+                            <div class="card-header bg-primary bg-opacity-10 text-primary border-bottom border-primary border-opacity-25 py-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
+                                <div class="d-flex align-items-center gap-2">
+                                    <i class="bi bi-search fs-4 text-primary"></i>
+                                    <div>
+                                        <h6 class="mb-0 fw-bold text-dark">2. İNCELENECEK ŞÜPHELİ / YOLCU BELGESİ</h6>
+                                        <span class="small text-muted">Optik okuyucudan çekilen veya bilgisayardan yüklenen incelenecek görseller</span>
+                                    </div>
+                                </div>
                                 <div class="d-flex align-items-center gap-2">
                                     <button type="button" id="btn-fetch-scanner-images" class="btn btn-warning btn-sm fw-bold text-dark rounded-pill px-3 shadow-sm" onclick="triggerDirectDeviceScan();" title="3M / Regula optik okuyucudan VIS, UV ve IR fotoğraflarını çek">
                                         <i class="bi bi-camera-fill me-1"></i> <span id="btn-fetch-text">Cihazdan Görselleri Çek</span>
                                     </button>
-                                    <span class="badge bg-danger ms-2">VIS zorunlu</span>
+                                    <span class="badge bg-danger ms-1">VIS zorunlu</span>
                                 </div>
                             </div>
                             <div class="card-body p-4">
                                 <div class="alert alert-info border-0 small mb-4">
-                                    <strong><i class="bi bi-aspect-ratio"></i> Boyut hizalama:</strong>
-                                    İncelenen belge referanstan farklı piksel boyutunda olabilir. Analiz sırasında her katman (VIS, UV, IR, filigran, mikrobaskı)
-                                    <strong>ilgili referans katmanının genişlik × yüksekliğine</strong> otomatik ölçeklenir.
+                                    <strong><i class="bi bi-aspect-ratio"></i> Otomatik Boyut ve Katman Hizalama:</strong>
+                                    İncelenen belge görselleri, optik okuyucudan çekildiğinde veya dosya olarak yüklendiğinde analiz sırasında
+                                    <strong>ilgili referans katmanının boyutlarına</strong> otomatik olarak ölçeklenir ve piksel düzeyinde hizalanır.
                                 </div>
                                 <div class="row g-4">
-                                    <!-- VIS Görseli -->
+                                    <!-- 1. İncelenen VIS Görseli -->
                                     <div class="col-md-6 col-lg-4">
-                                        <label class="form-label fw-semibold mb-2 d-flex align-items-center justify-content-between">
-                                            <span><span class="badge bg-info me-2">VIS</span> Görünür Işık Görseli <span class="text-danger">*</span></span>
-                                            <span id="badge-source-vis" class="badge bg-success d-none"></span>
-                                        </label>
-                                        <div class="input-group">
-                                            <span class="input-group-text bg-white border-end-0"><i class="bi bi-camera fs-5"></i></span>
-                                            <input type="file" name="SubmittedImage" id="inp-vis" class="form-control border-start-0" accept="image/*" />
-                                        </div>
-                                        <div class="form-text text-muted mt-2">Görünür ışık altında çekilmiş net bir fotoğraf</div>
-                                        <div id="vis-filename" class="small text-secondary mt-1"></div>
-                                        <!-- Önizleme alanı -->
-                                        <div class="preview-wrapper mt-2">
-                                            <img id="preview-vis" class="img-preview" src="#" alt="Önizleme" style="display:none;">
-                                        </div>
-                                        <div class="reference-preview mt-2" data-ref-preview="vis">
-                                            <div class="reference-preview-title"><i class="bi bi-shield-check"></i> Referans VIS</div>
-                                            <div class="reference-preview-box"><img id="ref-preview-vis" alt="Referans VIS" /></div>
+                                        <div class="p-3 border rounded-3 bg-light h-100">
+                                            <label class="form-label fw-semibold mb-2 d-flex align-items-center justify-content-between">
+                                                <span><span class="badge bg-info me-2">VIS</span> İncelenen Görünür Işık <span class="text-danger">*</span></span>
+                                                <span id="badge-source-vis" class="badge bg-success d-none"></span>
+                                            </label>
+                                            <div class="input-group">
+                                                <span class="input-group-text bg-white border-end-0"><i class="bi bi-camera fs-5"></i></span>
+                                                <input type="file" name="SubmittedImage" id="inp-vis" class="form-control border-start-0" accept="image/*" />
+                                            </div>
+                                            <div class="form-text text-muted mt-2">Görünür ışık altında fotoğraf</div>
+                                            <div id="vis-filename" class="small text-secondary mt-1"></div>
+                                            <!-- Önizleme alanı -->
+                                            <div class="preview-wrapper mt-2">
+                                                <img id="preview-vis" class="img-preview" src="#" alt="Önizleme" style="display:none;">
+                                            </div>
                                         </div>
                                     </div>
 
-                                    <!-- UV Görseli -->
+                                    <!-- 2. İncelenen UV Görseli -->
                                     <div class="col-md-6 col-lg-4">
-                                        <label class="form-label fw-semibold mb-2 d-flex align-items-center justify-content-between">
-                                            <span><span class="badge bg-warning text-dark me-2">UV</span> UV Görsel</span>
-                                            <span id="badge-source-uv" class="badge bg-warning text-dark d-none"></span>
-                                        </label>
-                                        <div class="input-group">
-                                            <span class="input-group-text bg-white border-end-0"><i class="bi bi-sunglasses fs-5"></i></span>
-                                            <input type="file" name="SubmittedUvImage" id="inp-uv" class="form-control border-start-0" accept="image/*" />
-                                        </div>
-                                        <div class="form-text text-muted mt-2">UV ışık altında görüntü</div>
-                                        <div id="uv-filename" class="small text-secondary mt-1"></div>
-                                        <div class="preview-wrapper mt-2">
-                                            <img id="preview-uv" class="img-preview" src="#" alt="Önizleme" style="display:none;">
-                                        </div>
-                                        <div class="reference-preview mt-2" data-ref-preview="uv">
-                                            <div class="reference-preview-title"><i class="bi bi-shield-check"></i> Referans UV</div>
-                                            <div class="reference-preview-box"><img id="ref-preview-uv" alt="Referans UV" /></div>
+                                        <div class="p-3 border rounded-3 bg-light h-100">
+                                            <label class="form-label fw-semibold mb-2 d-flex align-items-center justify-content-between">
+                                                <span><span class="badge bg-warning text-dark me-2">UV</span> İncelenen UV Görsel</span>
+                                                <span id="badge-source-uv" class="badge bg-warning text-dark d-none"></span>
+                                            </label>
+                                            <div class="input-group">
+                                                <span class="input-group-text bg-white border-end-0"><i class="bi bi-sunglasses fs-5"></i></span>
+                                                <input type="file" name="SubmittedUvImage" id="inp-uv" class="form-control border-start-0" accept="image/*" />
+                                            </div>
+                                            <div class="form-text text-muted mt-2">Morötesi ışık altında görüntü</div>
+                                            <div id="uv-filename" class="small text-secondary mt-1"></div>
+                                            <div class="preview-wrapper mt-2">
+                                                <img id="preview-uv" class="img-preview" src="#" alt="Önizleme" style="display:none;">
+                                            </div>
                                         </div>
                                     </div>
 
-                                    <!-- IR Görseli -->
+                                    <!-- 3. İncelenen IR Görseli -->
                                     <div class="col-md-6 col-lg-4">
-                                        <label class="form-label fw-semibold mb-2 d-flex align-items-center justify-content-between">
-                                            <span><span class="badge bg-danger me-2">IR</span> IR Görsel</span>
-                                            <span id="badge-source-ir" class="badge bg-danger d-none"></span>
-                                        </label>
-                                        <div class="input-group">
-                                            <span class="input-group-text bg-white border-end-0"><i class="bi bi-infinity fs-5"></i></span>
-                                            <input type="file" name="SubmittedIrImage" id="inp-ir" class="form-control border-start-0" accept="image/*" />
-                                        </div>
-                                        <div class="form-text text-muted mt-2">Kızılötesi görüntü analizi için</div>
-                                        <div id="ir-filename" class="small text-secondary mt-1"></div>
-                                        <div class="preview-wrapper mt-2">
-                                            <img id="preview-ir" class="img-preview" src="#" alt="Önizleme" style="display:none;">
-                                        </div>
-                                        <div class="reference-preview mt-2" data-ref-preview="ir">
-                                            <div class="reference-preview-title"><i class="bi bi-shield-check"></i> Referans IR</div>
-                                            <div class="reference-preview-box"><img id="ref-preview-ir" alt="Referans IR" /></div>
+                                        <div class="p-3 border rounded-3 bg-light h-100">
+                                            <label class="form-label fw-semibold mb-2 d-flex align-items-center justify-content-between">
+                                                <span><span class="badge bg-danger me-2">IR</span> İncelenen IR Görsel</span>
+                                                <span id="badge-source-ir" class="badge bg-danger d-none"></span>
+                                            </label>
+                                            <div class="input-group">
+                                                <span class="input-group-text bg-white border-end-0"><i class="bi bi-infinity fs-5"></i></span>
+                                                <input type="file" name="SubmittedIrImage" id="inp-ir" class="form-control border-start-0" accept="image/*" />
+                                            </div>
+                                            <div class="form-text text-muted mt-2">Kızılötesi görüntü analizi için</div>
+                                            <div id="ir-filename" class="small text-secondary mt-1"></div>
+                                            <div class="preview-wrapper mt-2">
+                                                <img id="preview-ir" class="img-preview" src="#" alt="Önizleme" style="display:none;">
+                                            </div>
                                         </div>
                                     </div>
 
-                                    <!-- Filigran Görseli -->
+                                    <!-- 4. İncelenen Filigran Görseli -->
                                     <div class="col-md-6 col-lg-4">
-                                        <label class="form-label fw-semibold mb-2 d-flex align-items-center justify-content-between">
-                                            <span><span class="badge bg-secondary me-2">FİLİGRAN</span> Filigran Görseli</span>
-                                            <span id="badge-source-watermark" class="badge bg-secondary d-none"></span>
-                                        </label>
-                                        <div class="input-group">
-                                            <span class="input-group-text bg-white border-end-0"><i class="bi bi-droplet fs-5"></i></span>
-                                            <input type="file" name="SubmittedWatermarkImage" id="inp-watermark" class="form-control border-start-0" accept="image/*" />
-                                        </div>
-                                        <div class="form-text text-muted mt-2">Filigran detayları için</div>
-                                        <div id="watermark-filename" class="small text-secondary mt-1"></div>
-                                        <div class="preview-wrapper mt-2">
-                                            <img id="preview-watermark" class="img-preview" src="#" alt="Önizleme" style="display:none;">
-                                        </div>
-                                        <div class="reference-preview mt-2" data-ref-preview="watermark">
-                                            <div class="reference-preview-title"><i class="bi bi-shield-check"></i> Referans Filigran</div>
-                                            <div class="reference-preview-box"><img id="ref-preview-watermark" alt="Referans Filigran" /></div>
+                                        <div class="p-3 border rounded-3 bg-light h-100">
+                                            <label class="form-label fw-semibold mb-2 d-flex align-items-center justify-content-between">
+                                                <span><span class="badge bg-secondary me-2">FİLİGRAN</span> İncelenen Filigran Görseli</span>
+                                                <span id="badge-source-watermark" class="badge bg-secondary d-none"></span>
+                                            </label>
+                                            <div class="input-group">
+                                                <span class="input-group-text bg-white border-end-0"><i class="bi bi-droplet fs-5"></i></span>
+                                                <input type="file" name="SubmittedWatermarkImage" id="inp-watermark" class="form-control border-start-0" accept="image/*" />
+                                            </div>
+                                            <div class="form-text text-muted mt-2">Filigran detayları (arka ışık/koaksiyel)</div>
+                                            <div id="watermark-filename" class="small text-secondary mt-1"></div>
+                                            <div class="preview-wrapper mt-2">
+                                                <img id="preview-watermark" class="img-preview" src="#" alt="Önizleme" style="display:none;">
+                                            </div>
                                         </div>
                                     </div>
 
-                                    <!-- Mikrobaskı Görseli -->
+                                    <!-- 5. İncelenen Mikrobaskı Görseli -->
                                     <div class="col-md-6 col-lg-4">
-                                        <label class="form-label fw-semibold mb-2 d-flex align-items-center justify-content-between">
-                                            <span><span class="badge bg-dark me-2">MİKROBASKI</span> Mikrobaskı Görseli</span>
-                                            <span id="badge-source-micro" class="badge bg-dark d-none"></span>
-                                        </label>
-                                        <div class="input-group">
-                                            <span class="input-group-text bg-white border-end-0"><i class="bi bi-zoom-in fs-5"></i></span>
-                                            <input type="file" name="SubmittedMicroPrintImage" id="inp-micro" class="form-control border-start-0" accept="image/*" />
-                                        </div>
-                                        <div class="form-text text-muted mt-2">Mikro baskı detaylarını gösteren görsel</div>
-                                        <div id="micro-filename" class="small text-secondary mt-1"></div>
-                                        <div class="preview-wrapper mt-2">
-                                            <img id="preview-micro" class="img-preview" src="#" alt="Önizleme" style="display:none;">
-                                        </div>
-                                        <div class="reference-preview mt-2" data-ref-preview="micro">
-                                            <div class="reference-preview-title"><i class="bi bi-shield-check"></i> Referans Mikrobaskı</div>
-                                            <div class="reference-preview-box"><img id="ref-preview-micro" alt="Referans Mikrobaskı" /></div>
+                                        <div class="p-3 border rounded-3 bg-light h-100">
+                                            <label class="form-label fw-semibold mb-2 d-flex align-items-center justify-content-between">
+                                                <span><span class="badge bg-dark me-2">MİKROBASKI</span> İncelenen Mikrobaskı Görseli</span>
+                                                <span id="badge-source-micro" class="badge bg-dark d-none"></span>
+                                            </label>
+                                            <div class="input-group">
+                                                <span class="input-group-text bg-white border-end-0"><i class="bi bi-zoom-in fs-5"></i></span>
+                                                <input type="file" name="SubmittedMicroPrintImage" id="inp-micro" class="form-control border-start-0" accept="image/*" />
+                                            </div>
+                                            <div class="form-text text-muted mt-2">Mikro baskı detaylarını gösteren görsel</div>
+                                            <div id="micro-filename" class="small text-secondary mt-1"></div>
+                                            <div class="preview-wrapper mt-2">
+                                                <img id="preview-micro" class="img-preview" src="#" alt="Önizleme" style="display:none;">
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
@@ -471,7 +557,7 @@
         }
 
         .reference-preview-box {
-            height: 118px;
+            height: 130px;
             border-radius: 6px;
             background: #111827;
             display: flex;
@@ -479,9 +565,10 @@
             justify-content: center;
             overflow: hidden;
             color: #94a3b8;
-            font-size: 12px;
+            font-size: 11px;
             text-align: center;
-            padding: 6px;
+            padding: 4px;
+            position: relative;
         }
 
         .reference-preview-box img {
@@ -489,6 +576,13 @@
             height: 100%;
             object-fit: contain;
             display: none;
+            cursor: pointer;
+            transition: transform 0.2s ease-in-out;
+        }
+
+        .reference-preview-box img:hover {
+            transform: scale(1.2);
+            z-index: 10;
         }
 
         /* Optik Okuyucu Animasyonları */
