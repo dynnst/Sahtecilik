@@ -78,13 +78,13 @@ namespace Sahtecilik.Helpers
         public static string GetRoleDescription(string role)
         {
             if (role == AppRoles.Admin)
-                return "?? ADMİN - Tüm belgeleri oluştur, düzenle, sil + Bölge yönetimi";
+                return "YÖNETİCİ (Admin) - Tüm belgeleri oluşturma, düzenleme, silme, bölge yönetimi ve tüm adli vakaları denetleme yetkisine sahiptir.";
             else if (role == AppRoles.Teacher)
-                return "????? ÖĞRETMEN - Kendi eklediği belgeleri düzenle, sil + Bölge yönetimi";
+                return "ÖĞRETMEN (Teacher) - Yeni referans belge ekleme, paket yükleme, kendi eklediği belgeleri düzenleme/silme ve adli inceleme yetkisine sahiptir.";
             else if (role == AppRoles.Student)
-                return "????? ÖĞRENCİ - Sadece referans belgeleri görüntüle (Detay sekmesi)";
+                return "ÖĞRENCİ (Student) - Referans belgeleri yalnızca görüntüleme (Detay sekmesi) ve eğitim amaçlı inceleme yapma yetkisine sahiptir. Belge oluşturma veya silme yetkisi yoktur.";
             else
-                return "? Bilinmeyen Rol";
+                return "Bilinmeyen Rol";
         }
 
         /// <summary>
@@ -125,4 +125,3 @@ namespace Sahtecilik.Helpers
         }
     }
 }
-

@@ -14,7 +14,7 @@
 <body>
     <nav class="navbar navbar-expand-sm navbar-dark bg-dark">
         <div class="container-fluid">
-            @Html.ActionLink("🛂 Pasaport İnceleme Sistemi", "Index", "Home", new { area = "" }, new { @class = "navbar-brand fw-bold" })
+            @Html.ActionLink("🛡️ Pasaport İnceleme Sistemi", "Index", "Home", new { area = "" }, new { @class = "navbar-brand fw-bold" })
             <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" title="Menü">
                 <span class="navbar-toggler-icon"></span>
             </button>
@@ -39,24 +39,24 @@
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown"><i class="bi bi-shield-shaded me-1"></i>Adli İnceleme</a>
                         <ul class="dropdown-menu shadow border-0 rounded-3">
-                            <li>@Html.ActionLink("⚡ Adli Teşhis Masası (Triage Hub)", "Index", "Inspection", new { area = "" }, new { @class = "dropdown-item fw-bold text-primary bg-primary-subtle py-2 mb-1 rounded-2" })</li>
-                            <li>@Html.ActionLink("➕ Manuel İnceleme Başlat", "Create", "Inspection", new { area = "" }, new { @class = "dropdown-item small" })</li>
-                            <li>@Html.ActionLink("📁 İnceleme Geçmişi", "History", "Inspection", new { area = "" }, new { @class = "dropdown-item small" })</li>
+                            <li>@Html.ActionLink("Adli Teşhis Masası (Triage Hub)", "Index", "Inspection", new { area = "" }, new { @class = "dropdown-item fw-bold text-primary bg-primary-subtle py-2 mb-1 rounded-2" })</li>
+                            <li>@Html.ActionLink("Manuel İnceleme Başlat", "Create", "Inspection", new { area = "" }, new { @class = "dropdown-item small" })</li>
+                            <li>@Html.ActionLink("İnceleme Geçmişi", "History", "Inspection", new { area = "" }, new { @class = "dropdown-item small" })</li>
                             <li><hr class="dropdown-divider"></li>
                             <li class="dropdown-header small text-muted text-uppercase fw-bold" style="font-size: 0.7rem;">Derinlemesine Adli İnceleme Modülleri</li>
-                            <li>@Html.ActionLink("🔤 1. MRZ & Metin Doğrulama", "DocumentTextValidation", "Inspection", new { area = "" }, new { @class = "dropdown-item fw-semibold text-success" })</li>
-                            <li>@Html.ActionLink("👁️ 2. Spektral Karşılaştırma & Karar", "Compare", "Inspection", new { area = "" }, new { @class = "dropdown-item fw-semibold text-primary" })</li>
-                            <li>@Html.ActionLink("🛡️ 3. Güvenlik Unsurları Analizi", "SecurityTermAnalysis", "Inspection", new { area = "" }, new { @class = "dropdown-item fw-semibold text-info" })</li>
-                            <li>@Html.ActionLink("🔬 4. Forensic Workstation (Mikroskop)", "ForensicWorkstation", "Inspection", new { area = "" }, new { @class = "dropdown-item fw-semibold text-warning" })</li>
-                            <li>@Html.ActionLink("📄 5. RAM'de PDF Görüntüleyici", "LivePdfViewer", "Inspection", new { area = "" }, new { @class = "dropdown-item fw-semibold text-secondary" })</li>
+                            <li>@Html.ActionLink("1. MRZ & Metin Doğrulama", "DocumentTextValidation", "Inspection", new { area = "" }, new { @class = "dropdown-item fw-semibold text-success" })</li>
+                            <li>@Html.ActionLink("2. Spektral Karşılaştırma & Karar", "Compare", "Inspection", new { area = "" }, new { @class = "dropdown-item fw-semibold text-primary" })</li>
+                            <li>@Html.ActionLink("3. Güvenlik Unsurları Analizi", "SecurityTermAnalysis", "Inspection", new { area = "" }, new { @class = "dropdown-item fw-semibold text-info" })</li>
+                            <li>@Html.ActionLink("4. Forensic Workstation (Mikroskop)", "ForensicWorkstation", "Inspection", new { area = "" }, new { @class = "dropdown-item fw-semibold text-warning" })</li>
+                            <li>@Html.ActionLink("5. RAM'de PDF Görüntüleyici", "LivePdfViewer", "Inspection", new { area = "" }, new { @class = "dropdown-item fw-semibold text-secondary" })</li>
                             <li><hr class="dropdown-divider"></li>
-                            <li>@Html.ActionLink("📊 Analiz Doğrulama & Metrikler", "AnalysisValidation", "Inspection", new { area = "" }, new { @class = "dropdown-item text-muted small" })</li>
+                            <li>@Html.ActionLink("Analiz Doğrulama & Metrikler", "AnalysisValidation", "Inspection", new { area = "" }, new { @class = "dropdown-item text-muted small" })</li>
                         </ul>
                     </li>
                     @if (User.IsInRole("Admin"))
                     {
                         <li class="nav-item">
-                            @Html.ActionLink("🛡️ Admin Paneli", "Dashboard", "Admin", new { area = "" }, new { @class = "nav-link text-warning fw-semibold" })
+                            @Html.ActionLink("Admin Paneli", "Dashboard", "Admin", new { area = "" }, new { @class = "nav-link text-warning fw-semibold" })
                         </li>
                     }
                 </ul>
@@ -112,7 +112,7 @@
         @RenderBody()
         <hr />
         <footer class="text-center text-muted py-2">
-            <small>&copy; @DateTime.Now.Year — Pasaport Belge İnceleme Sistemi</small>
+            <small>&copy; @DateTime.Now.Year - Pasaport Belge İnceleme Sistemi</small>
         </footer>
     </div>
 

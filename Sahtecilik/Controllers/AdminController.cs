@@ -32,7 +32,7 @@ namespace Sahtecilik.Controllers
 
             if (!UserRoleHelper.UserExists(sicil))
             {
-                ViewBag.ErrorMessage = $"? Sicil {sicil} sistemde bulunamadı!";
+                ViewBag.ErrorMessage = $"Sicil {sicil} sistemde bulunamadı!";
                 return View();
             }
 
@@ -56,7 +56,7 @@ namespace Sahtecilik.Controllers
                 return Json(new { success = false, message = "Sicil numarası boş" }, JsonRequestBehavior.AllowGet);
 
             if (!UserRoleHelper.UserExists(sicil))
-                return Json(new { success = false, message = $"Sicil {sicil} bulunamadı" }, JsonRequestBehavior.AllowGet);
+                return Json(new { success = false, message = $"Sicil {sicil} sistemde bulunamadı" }, JsonRequestBehavior.AllowGet);
 
             var (fullName, role, isActive, lastLogin) = UserRoleHelper.GetUserInfoBySicil(sicil);
 
@@ -71,17 +71,15 @@ namespace Sahtecilik.Controllers
                 roleDescription = UserRoleHelper.GetRoleDescription(role),
                 permissions = new
                 {
-                    createDocument = role == "Admin" || role == "Teacher",
-                    editAllDocuments = role == "Admin",
-                    editOwnDocuments = role == "Teacher",
-                    deleteAllDocuments = role == "Admin",
-                    deleteOwnDocuments = role == "Teacher",
-                    addRegions = role == "Admin" || role == "Teacher",
+                    createDocument = role == AppRoles.Admin || role == AppRoles.Teacher,
+                    editAllDocuments = role == AppRoles.Admin,
+                    editOwnDocuments = role == AppRoles.Teacher,
+                    deleteAllDocuments = role == AppRoles.Admin,
+                    deleteOwnDocuments = role == AppRoles.Teacher,
+                    addRegions = role == AppRoles.Admin || role == AppRoles.Teacher,
                     viewDetails = true
                 }
             }, JsonRequestBehavior.AllowGet);
         }
     }
 }
-
-
