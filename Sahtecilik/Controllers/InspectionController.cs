@@ -113,18 +113,21 @@ namespace Sahtecilik.Controllers
         // POST: Inspection/RunUnifiedAnalysis
         [HttpPost]
         [ValidateInput(false)]
-        public JsonResult RunUnifiedAnalysis(int? inspectionId, HttpPostedFileBase visImage, HttpPostedFileBase uvImage, HttpPostedFileBase irImage, int? referenceDocumentId, string manualMrz = null)
+        public JsonResult RunUnifiedAnalysis(int? inspectionId, HttpPostedFileBase visImage, HttpPostedFileBase uvImage, HttpPostedFileBase irImage, int? referenceDocumentId, string manualMrz = null, string visBase64 = null, string uvBase64 = null, string irBase64 = null, string photoBase64 = null)
         {
             try
             {
                 InspectionCase inspection = null;
 
                 // 1. Yeni belge yüklendiyse yeni inceleme kaydı oluştur
-                if (visImage != null && visImage.ContentLength > 0)
+                bool hasVisUpload = visImage != null && visImage.ContentLength > 0;
+                bool hasVisBase64 = !string.IsNullOrWhiteSpace(visBase64);
+
+                if (hasVisUpload || hasVisBase64)
                 {
-                    string subVisPath = SaveUploadedFile(visImage, "vis");
-                    string subUvPath = uvImage != null && uvImage.ContentLength > 0 ? SaveUploadedFile(uvImage, "uv") : null;
-                    string subIrPath = irImage != null && irImage.ContentLength > 0 ? SaveUploadedFile(irImage, "ir") : null;
+                    string subVisPath = hasVisUpload ? SaveUploadedFile(visImage, "vis") : SaveBase64Image(visBase64, "vis");
+                    string subUvPath = (uvImage != null && uvImage.ContentLength > 0) ? SaveUploadedFile(uvImage, "uv") : (!string.IsNullOrWhiteSpace(uvBase64) ? SaveBase64Image(uvBase64, "uv") : null);
+                    string subIrPath = (irImage != null && irImage.ContentLength > 0) ? SaveUploadedFile(irImage, "ir") : (!string.IsNullOrWhiteSpace(irBase64) ? SaveBase64Image(irBase64, "ir") : null);
 
                     int refId = referenceDocumentId.GetValueOrDefault(0);
 
@@ -161,7 +164,7 @@ namespace Sahtecilik.Controllers
                     inspection = new InspectionCase
                     {
                         ReferenceDocumentId = refId,
-                        ImageSource = "unified_hub",
+                        ImageSource = hasVisBase64 ? "optical_reader" : "unified_hub",
                         OperatorName = CurrentUserFullName,
                         OperatorSicil = CurrentUserSicil,
                         InspectedAt = DateTime.Now,
@@ -493,8 +496,12 @@ namespace Sahtecilik.Controllers
             if (vm.ReferenceDocumentId <= 0)
                 ModelState.AddModelError(nameof(vm.ReferenceDocumentId), "Lütfen bir referans belge seçin.");
 
-            bool hasVis = vm.SubmittedImage != null && vm.SubmittedImage.ContentLength > 0;
-            if (!hasVis)
+            bool hasVisUpload = vm.SubmittedImage != null && vm.SubmittedImage.ContentLength > 0;
+            bool hasVisBase64 = !string.IsNullOrWhiteSpace(vm.SubmittedImageBase64);
+            bool hasUvBase64 = !string.IsNullOrWhiteSpace(vm.SubmittedUvImageBase64);
+            bool hasIrBase64 = !string.IsNullOrWhiteSpace(vm.SubmittedIrImageBase64);
+
+            if (!hasVisUpload && !hasVisBase64)
                 ModelState.AddModelError(nameof(vm.SubmittedImage),
                     "Görünür (VIS) görseli zorunludur. Farklı boyutlarda yüklenebilir; analizde referansa göre hizalanır.");
 
@@ -508,14 +515,17 @@ namespace Sahtecilik.Controllers
                 return View(vm);
             }
 
-            var geometry = DocumentPairGeometryValidator.ValidateUploads(
+                        var geometry = DocumentPairGeometryValidator.ValidateUploads(
                 refDocForValidation,
                 MapVirtualToPhysical,
                 vm.SubmittedImage,
                 vm.SubmittedUvImage,
                 vm.SubmittedIrImage,
                 vm.SubmittedWatermarkImage,
-                vm.SubmittedMicroPrintImage);
+                vm.SubmittedMicroPrintImage,
+                hasVisBase64,
+                hasUvBase64,
+                hasIrBase64);
 
             if (!geometry.IsValid)
             {
@@ -529,13 +539,13 @@ namespace Sahtecilik.Controllers
             var inspection = new InspectionCase
             {
                 ReferenceDocumentId = vm.ReferenceDocumentId,
-                ImageSource = vm.ImageSource ?? "upload",
+                ImageSource = hasVisBase64 ? "optical_reader" : (vm.ImageSource ?? "upload"),
                 OperatorName  = currentUser,
                 OperatorSicil = CurrentUserSicil,   // ID tabanlı yetki denetimi için
                 InspectedAt = DateTime.Now,
-                SubmittedImagePath = SaveUploadedFile(vm.SubmittedImage, "vis"),
-                SubmittedUvImagePath = SaveUploadedFile(vm.SubmittedUvImage, "uv"),
-                SubmittedIrImagePath = SaveUploadedFile(vm.SubmittedIrImage, "ir"),
+                SubmittedImagePath = hasVisUpload ? SaveUploadedFile(vm.SubmittedImage, "vis") : SaveBase64Image(vm.SubmittedImageBase64, "vis"),
+                SubmittedUvImagePath = (vm.SubmittedUvImage != null && vm.SubmittedUvImage.ContentLength > 0) ? SaveUploadedFile(vm.SubmittedUvImage, "uv") : SaveBase64Image(vm.SubmittedUvImageBase64, "uv"),
+                SubmittedIrImagePath = (vm.SubmittedIrImage != null && vm.SubmittedIrImage.ContentLength > 0) ? SaveUploadedFile(vm.SubmittedIrImage, "ir") : SaveBase64Image(vm.SubmittedIrImageBase64, "ir"),
                 SubmittedWatermarkImagePath = SaveUploadedFile(vm.SubmittedWatermarkImage, "watermark"),
                 SubmittedMicroPrintImagePath = SaveUploadedFile(vm.SubmittedMicroPrintImage, "micro")
             };
@@ -2030,9 +2040,37 @@ namespace Sahtecilik.Controllers
 
         [HttpPost]
         [Authorize]
-        public JsonResult ScanOpticalReaderWithImages()
+                public JsonResult ScanOpticalReaderWithImages()
         {
             return Json(OpticalDeviceManager.ScanWithImages(_dbContext));
+        }
+
+        private string SaveBase64Image(string base64Data, string prefix)
+        {
+            if (string.IsNullOrWhiteSpace(base64Data)) return null;
+            try
+            {
+                string cleanBase64 = base64Data;
+                int commaIdx = cleanBase64.IndexOf(',');
+                if (commaIdx >= 0)
+                {
+                    cleanBase64 = cleanBase64.Substring(commaIdx + 1);
+                }
+                byte[] bytes = Convert.FromBase64String(cleanBase64);
+                string uploadDir = UploadStorage.GetUploadDirectory("Inspections");
+                string rawFileName = $"{prefix}_raw_{Guid.NewGuid():N}.jpg";
+                string rawFilePath = Path.Combine(uploadDir, rawFileName);
+                System.IO.File.WriteAllBytes(rawFilePath, bytes);
+
+                string finalPhysicalPath = DocumentPreprocessingService.PreprocessAndSave(rawFilePath, uploadDir, prefix);
+                string finalFileName = Path.GetFileName(finalPhysicalPath);
+                return UploadStorage.ToUploadsVirtualPath("Inspections", finalFileName);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.WriteLine("Base64 save error: " + ex.Message);
+                return null;
+            }
         }
 
         private string SaveUploadedFile(System.Web.HttpPostedFileBase file, string prefix)

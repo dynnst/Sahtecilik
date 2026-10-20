@@ -58,7 +58,10 @@ namespace Sahtecilik.Services
             HttpPostedFileBase subUv,
             HttpPostedFileBase subIr,
             HttpPostedFileBase subWatermark,
-            HttpPostedFileBase subMicro)
+            HttpPostedFileBase subMicro,
+            bool hasVisBase64 = false,
+            bool hasUvBase64 = false,
+            bool hasIrBase64 = false)
         {
             var result = new DocumentGeometryValidation { IsValid = true };
 
@@ -70,16 +73,18 @@ namespace Sahtecilik.Services
                 return result;
             }
 
-            if (subVis == null || subVis.ContentLength <= 0)
+            if ((subVis == null || subVis.ContentLength <= 0) && !hasVisBase64)
             {
                 result.IsValid = false;
                 result.Errors.Add("İncelenecek görünür (VIS) görseli zorunludur.");
                 return result;
             }
 
-            if (subUv != null && subUv.ContentLength > 0 && string.IsNullOrEmpty(mapRefPath(refDoc?.UvImagePath)))
+            bool hasUv = (subUv != null && subUv.ContentLength > 0) || hasUvBase64;
+            if (hasUv && string.IsNullOrEmpty(mapRefPath(refDoc?.UvImagePath)))
                 result.Errors.Add("UV görseli yüklendi ancak referans belgede UV katmanı yok.");
-            if (subIr != null && subIr.ContentLength > 0 && string.IsNullOrEmpty(mapRefPath(refDoc?.IrImagePath)))
+            bool hasIr = (subIr != null && subIr.ContentLength > 0) || hasIrBase64;
+            if (hasIr && string.IsNullOrEmpty(mapRefPath(refDoc?.IrImagePath)))
                 result.Errors.Add("IR görseli yüklendi ancak referans belgede IR katmanı yok.");
             if (subWatermark != null && subWatermark.ContentLength > 0 && string.IsNullOrEmpty(mapRefPath(refDoc?.WatermarkImagePath)))
                 result.Errors.Add("Filigran görseli yüklendi ancak referans belgede filigran katmanı yok.");

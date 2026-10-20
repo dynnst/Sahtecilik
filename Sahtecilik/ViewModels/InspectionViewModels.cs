@@ -24,6 +24,12 @@ namespace Sahtecilik.ViewModels
         public HttpPostedFileBase SubmittedWatermarkImage { get; set; }
         public HttpPostedFileBase SubmittedMicroPrintImage { get; set; }
 
+                // Optik Okuyucudan doğrudan aktarılan görseller (Base64)
+        public string SubmittedImageBase64 { get; set; }
+        public string SubmittedUvImageBase64 { get; set; }
+        public string SubmittedIrImageBase64 { get; set; }
+        public string SubmittedPhotoCropBase64 { get; set; }
+
         public string ImageSource { get; set; } = "upload";
 
         public IEnumerable<ReferenceDocument> AvailableDocuments { get; set; }
