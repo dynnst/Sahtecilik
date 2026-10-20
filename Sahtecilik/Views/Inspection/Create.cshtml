@@ -778,7 +778,7 @@
         }
 
         function connectOpticalReader(deviceType) {
-            deviceType = deviceType || #sel-optical-device.val() || 'auto';
+            deviceType = deviceType || $('#sel-optical-device').val() || 'auto';
             var btn = $('#btn-connect-device');
             var btnText = $('#btn-connect-text');
             var msg = $('#optical-reader-message');
@@ -798,7 +798,7 @@
                     frame.style.display = 'none';
                     document.body.appendChild(frame);
                 }
-                frame.src = 'egm-3m://connect';
+                // frame.src = 'egm-3m://connect';
             } catch (e) { }
 
             $.ajax({

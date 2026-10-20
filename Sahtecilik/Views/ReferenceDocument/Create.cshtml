@@ -488,7 +488,7 @@
         }
 
         function connectOpticalReader(deviceType) {
-            deviceType = deviceType || #sel-optical-device.val() || 'auto';
+            deviceType = deviceType || $('#sel-optical-device').val() || 'auto';
             var btn = $('#btn-connect-device');
             var btnText = $('#btn-connect-text');
             var msg = $('#optical-reader-message');
@@ -508,7 +508,7 @@
                     frame.style.display = 'none';
                     document.body.appendChild(frame);
                 }
-                frame.src = 'egm-3m://connect';
+                // frame.src = 'egm-3m://connect';
             } catch (e) { }
 
             $.ajax({
@@ -945,7 +945,7 @@
             $.ajax({
                 url: '@Url.Action("ScanOpticalReaderWithImages", "ReferenceDocument")',
                 type: 'POST',
-                data: { deviceType: (#sel-optical-device.val() || 'auto') },
+                data: { deviceType: ($('#sel-optical-device').val() || 'auto') },
                 timeout: 30000
             }).done(function (res) {
                 if (res && res.success) {
@@ -1035,7 +1035,7 @@
             initPassportDropzone();
                         var savedDev = 'auto';
             try { savedDev = localStorage.getItem('selected_optical_device') || 'auto'; } catch(e){}
-            if (#sel-optical-device.length) { #sel-optical-device.val(savedDev); }
+            if ($('#sel-optical-device').length) { $('#sel-optical-device').val(savedDev); }
             checkOpticalReaderStatus(false);
 
             // PDF Sayfa Seçimi ve Önizleme
