@@ -28,6 +28,8 @@ namespace Sahtecilik.ViewModels
         public string SubmittedImageBase64 { get; set; }
         public string SubmittedUvImageBase64 { get; set; }
         public string SubmittedIrImageBase64 { get; set; }
+        public string SubmittedWatermarkImageBase64 { get; set; }
+        public string SubmittedMicroPrintImageBase64 { get; set; }
         public string SubmittedPhotoCropBase64 { get; set; }
 
         public string ImageSource { get; set; } = "upload";

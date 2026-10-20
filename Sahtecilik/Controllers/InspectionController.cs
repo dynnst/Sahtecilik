@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -546,8 +546,12 @@ namespace Sahtecilik.Controllers
                 SubmittedImagePath = hasVisUpload ? SaveUploadedFile(vm.SubmittedImage, "vis") : SaveBase64Image(vm.SubmittedImageBase64, "vis"),
                 SubmittedUvImagePath = (vm.SubmittedUvImage != null && vm.SubmittedUvImage.ContentLength > 0) ? SaveUploadedFile(vm.SubmittedUvImage, "uv") : SaveBase64Image(vm.SubmittedUvImageBase64, "uv"),
                 SubmittedIrImagePath = (vm.SubmittedIrImage != null && vm.SubmittedIrImage.ContentLength > 0) ? SaveUploadedFile(vm.SubmittedIrImage, "ir") : SaveBase64Image(vm.SubmittedIrImageBase64, "ir"),
-                SubmittedWatermarkImagePath = SaveUploadedFile(vm.SubmittedWatermarkImage, "watermark"),
-                SubmittedMicroPrintImagePath = SaveUploadedFile(vm.SubmittedMicroPrintImage, "micro")
+                SubmittedWatermarkImagePath = (vm.SubmittedWatermarkImage != null && vm.SubmittedWatermarkImage.ContentLength > 0)
+                    ? SaveUploadedFile(vm.SubmittedWatermarkImage, "watermark")
+                    : (!string.IsNullOrWhiteSpace(vm.SubmittedWatermarkImageBase64) ? SaveBase64Image(vm.SubmittedWatermarkImageBase64, "watermark") : SaveBase64Image(ForensicFeatureExtractor.ExtractWatermarkBase64(vm.SubmittedImageBase64, vm.SubmittedIrImageBase64), "watermark")),
+                SubmittedMicroPrintImagePath = (vm.SubmittedMicroPrintImage != null && vm.SubmittedMicroPrintImage.ContentLength > 0)
+                    ? SaveUploadedFile(vm.SubmittedMicroPrintImage, "micro")
+                    : (!string.IsNullOrWhiteSpace(vm.SubmittedMicroPrintImageBase64) ? SaveBase64Image(vm.SubmittedMicroPrintImageBase64, "micro") : SaveBase64Image(ForensicFeatureExtractor.ExtractMicroprintBase64(vm.SubmittedImageBase64), "micro"))
             };
 
             _inspectionService.Create(inspection);

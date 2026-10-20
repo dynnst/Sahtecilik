@@ -38,6 +38,8 @@
                     @Html.HiddenFor(m => m.SubmittedImageBase64, new { id = "inp-base64-vis" })
                     @Html.HiddenFor(m => m.SubmittedUvImageBase64, new { id = "inp-base64-uv" })
                     @Html.HiddenFor(m => m.SubmittedIrImageBase64, new { id = "inp-base64-ir" })
+                    @Html.HiddenFor(m => m.SubmittedWatermarkImageBase64, new { id = "inp-base64-watermark" })
+                    @Html.HiddenFor(m => m.SubmittedMicroPrintImageBase64, new { id = "inp-base64-micro" })
                     @Html.HiddenFor(m => m.SubmittedPhotoCropBase64, new { id = "inp-base64-photo" })
 
                     <!-- ========================================================================= -->
@@ -254,11 +256,11 @@
                             <div class="card-header bg-transparent border-bottom fw-semibold py-3 px-4 d-flex flex-wrap align-items-center justify-content-between">
                                 <span><i class="bi bi-images me-2 text-primary"></i> İncelenecek Belge Görselleri</span>
                                 <div class="d-flex align-items-center gap-2">
-    <button type="button" class="btn btn-warning btn-sm fw-bold text-dark rounded-pill px-3 shadow-sm" onclick="triggerDirectDeviceScan();" title="3M / Regula optik okuyucudan VIS, UV ve IR fotoÄŸraflarÄ±nÄ± Ã§ek">
-        <i class="bi bi-camera-fill me-1"></i> Cihazdan GÃ¶rselleri Ã‡ek
-    </button>
-    <span class="badge bg-danger ms-2">VIS zorunlu</span>
-</div>
+                                    <button type="button" id="btn-fetch-scanner-images" class="btn btn-warning btn-sm fw-bold text-dark rounded-pill px-3 shadow-sm" onclick="triggerDirectDeviceScan();" title="3M / Regula optik okuyucudan VIS, UV ve IR fotoğraflarını çek">
+                                        <i class="bi bi-camera-fill me-1"></i> <span id="btn-fetch-text">Cihazdan Görselleri Çek</span>
+                                    </button>
+                                    <span class="badge bg-danger ms-2">VIS zorunlu</span>
+                                </div>
                             </div>
                             <div class="card-body p-4">
                                 <div class="alert alert-info border-0 small mb-4">
@@ -269,12 +271,13 @@
                                 <div class="row g-4">
                                     <!-- VIS Görseli -->
                                     <div class="col-md-6 col-lg-4">
-                                        <label class="form-label fw-semibold mb-2">
-                                            <span class="badge bg-info me-2">VIS</span> Görünür Işık Görseli <span class="text-danger">*</span>
+                                        <label class="form-label fw-semibold mb-2 d-flex align-items-center justify-content-between">
+                                            <span><span class="badge bg-info me-2">VIS</span> Görünür Işık Görseli <span class="text-danger">*</span></span>
+                                            <span id="badge-source-vis" class="badge bg-success d-none"></span>
                                         </label>
                                         <div class="input-group">
                                             <span class="input-group-text bg-white border-end-0"><i class="bi bi-camera fs-5"></i></span>
-                                            <input type="file" name="SubmittedImage" id="inp-vis" class="form-control border-start-0" accept="image/*" required />
+                                            <input type="file" name="SubmittedImage" id="inp-vis" class="form-control border-start-0" accept="image/*" />
                                         </div>
                                         <div class="form-text text-muted mt-2">Görünür ışık altında çekilmiş net bir fotoğraf</div>
                                         <div id="vis-filename" class="small text-secondary mt-1"></div>
@@ -290,8 +293,9 @@
 
                                     <!-- UV Görseli -->
                                     <div class="col-md-6 col-lg-4">
-                                        <label class="form-label fw-semibold mb-2">
-                                            <span class="badge bg-warning text-dark me-2">UV</span> UV Görsel
+                                        <label class="form-label fw-semibold mb-2 d-flex align-items-center justify-content-between">
+                                            <span><span class="badge bg-warning text-dark me-2">UV</span> UV Görsel</span>
+                                            <span id="badge-source-uv" class="badge bg-warning text-dark d-none"></span>
                                         </label>
                                         <div class="input-group">
                                             <span class="input-group-text bg-white border-end-0"><i class="bi bi-sunglasses fs-5"></i></span>
@@ -310,8 +314,9 @@
 
                                     <!-- IR Görseli -->
                                     <div class="col-md-6 col-lg-4">
-                                        <label class="form-label fw-semibold mb-2">
-                                            <span class="badge bg-danger me-2">IR</span> IR Görsel
+                                        <label class="form-label fw-semibold mb-2 d-flex align-items-center justify-content-between">
+                                            <span><span class="badge bg-danger me-2">IR</span> IR Görsel</span>
+                                            <span id="badge-source-ir" class="badge bg-danger d-none"></span>
                                         </label>
                                         <div class="input-group">
                                             <span class="input-group-text bg-white border-end-0"><i class="bi bi-infinity fs-5"></i></span>
@@ -330,8 +335,9 @@
 
                                     <!-- Filigran Görseli -->
                                     <div class="col-md-6 col-lg-4">
-                                        <label class="form-label fw-semibold mb-2">
-                                            <span class="badge bg-secondary me-2">FİLİGRAN</span> Filigran Görseli
+                                        <label class="form-label fw-semibold mb-2 d-flex align-items-center justify-content-between">
+                                            <span><span class="badge bg-secondary me-2">FİLİGRAN</span> Filigran Görseli</span>
+                                            <span id="badge-source-watermark" class="badge bg-secondary d-none"></span>
                                         </label>
                                         <div class="input-group">
                                             <span class="input-group-text bg-white border-end-0"><i class="bi bi-droplet fs-5"></i></span>
@@ -350,8 +356,9 @@
 
                                     <!-- Mikrobaskı Görseli -->
                                     <div class="col-md-6 col-lg-4">
-                                        <label class="form-label fw-semibold mb-2">
-                                            <span class="badge bg-dark me-2">MİKROBASKI</span> Mikrobaskı Görseli
+                                        <label class="form-label fw-semibold mb-2 d-flex align-items-center justify-content-between">
+                                            <span><span class="badge bg-dark me-2">MİKROBASKI</span> Mikrobaskı Görseli</span>
+                                            <span id="badge-source-micro" class="badge bg-dark d-none"></span>
                                         </label>
                                         <div class="input-group">
                                             <span class="input-group-text bg-white border-end-0"><i class="bi bi-zoom-in fs-5"></i></span>
@@ -535,8 +542,8 @@
 
             btnTop.prop('disabled', true);
             var prevText = btnText.html();
-            btnText.html('<span class="spinner-border spinner-border-sm me-1"></span> TaranÄ±yor...');
-            msg.html('<span class="text-primary fw-semibold"><i class="bi bi-camera-fill spinner-grow spinner-grow-sm me-1"></i> 3M / Regula optik okuyucu taranÄ±yor: VIS, UV, IR fotoÄŸraflarÄ± ve belge bilgileri alÄ±nÄ±yor... LÃ¼tfen bekleyiniz.</span>');
+            btnText.html('<span class="spinner-border spinner-border-sm me-1"></span> Taranıyor...');
+            msg.html('<span class="text-primary fw-semibold"><i class="bi bi-camera-fill spinner-grow spinner-grow-sm me-1"></i> 3M / Regula optik okuyucu taranıyor: VIS, UV, IR fotoğrafları ve belge bilgileri alınıyor... Lütfen bekleyiniz.</span>');
 
             $.ajax({
                 url: '@Url.Action("ScanOpticalReaderWithImages", "Inspection")',
@@ -546,7 +553,10 @@
                 if (res && res.success) {
                     playScanBeep(true);
 
-                    // 1) VIS GÃ¶rseli
+                    // Kaynak tipini ayarla
+                    $('#inp-image-source').val('optical_reader');
+
+                    // 1) VIS Görseli
                     if (res.visBase64) {
                         $('#inp-base64-vis').val(res.visBase64);
                         var prevVis = document.getElementById('preview-vis');
@@ -556,14 +566,14 @@
                             $(prevVis).addClass('scan-glow');
                         }
                         $('#badge-source-vis').removeClass('d-none bg-secondary bg-warning bg-danger').addClass('bg-success')
-                            .html('<i class="bi bi-camera-fill me-1"></i> Cihazdan AlÄ±ndÄ± (VIS)');
+                            .html('<i class="bi bi-camera-fill me-1"></i> Cihazdan Alındı (VIS)');
                         var visFilename = document.getElementById('vis-filename');
                         if (visFilename) {
                             visFilename.innerHTML = '<span class="badge bg-success"><i class="bi bi-camera-fill me-1"></i> 3M/Regula VIS</span>';
                         }
                     }
 
-                    // 2) UV GÃ¶rseli
+                    // 2) UV Görseli
                     if (res.uvBase64) {
                         $('#inp-base64-uv').val(res.uvBase64);
                         var prevUv = document.getElementById('preview-uv');
@@ -573,14 +583,14 @@
                             $(prevUv).addClass('scan-glow');
                         }
                         $('#badge-source-uv').removeClass('d-none bg-secondary bg-success bg-danger').addClass('bg-warning text-dark')
-                            .html('<i class="bi bi-camera-fill me-1"></i> Cihazdan AlÄ±ndÄ± (UV)');
+                            .html('<i class="bi bi-camera-fill me-1"></i> Cihazdan Alındı (UV)');
                         var uvFilename = document.getElementById('uv-filename');
                         if (uvFilename) {
                             uvFilename.innerHTML = '<span class="badge bg-warning text-dark"><i class="bi bi-camera-fill me-1"></i> 3M/Regula UV</span>';
                         }
                     }
 
-                    // 3) IR GÃ¶rseli
+                    // 3) IR Görseli
                     if (res.irBase64) {
                         $('#inp-base64-ir').val(res.irBase64);
                         var prevIr = document.getElementById('preview-ir');
@@ -590,35 +600,69 @@
                             $(prevIr).addClass('scan-glow');
                         }
                         $('#badge-source-ir').removeClass('d-none bg-secondary bg-success bg-warning').addClass('bg-danger')
-                            .html('<i class="bi bi-camera-fill me-1"></i> Cihazdan AlÄ±ndÄ± (IR)');
+                            .html('<i class="bi bi-camera-fill me-1"></i> Cihazdan Alındı (IR)');
                         var irFilename = document.getElementById('ir-filename');
                         if (irFilename) {
                             irFilename.innerHTML = '<span class="badge bg-danger"><i class="bi bi-camera-fill me-1"></i> 3M/Regula IR</span>';
                         }
                     }
 
-                    // 4) Varsa FotoÄŸraf KÄ±rpÄ±mÄ±
+                    // 4) Filigran Görseli
+                    if (res.watermarkBase64) {
+                        $('#inp-base64-watermark').val(res.watermarkBase64);
+                        var prevWatermark = document.getElementById('preview-watermark');
+                        if (prevWatermark) {
+                            prevWatermark.src = 'data:image/jpeg;base64,' + res.watermarkBase64;
+                            prevWatermark.style.display = 'block';
+                            $(prevWatermark).addClass('scan-glow');
+                        }
+                        $('#badge-source-watermark').removeClass('d-none').addClass('bg-secondary')
+                            .html('<i class="bi bi-droplet me-1"></i> Cihazdan Alındı');
+                        var wmFilename = document.getElementById('watermark-filename');
+                        if (wmFilename) {
+                            wmFilename.innerHTML = '<span class="badge bg-secondary"><i class="bi bi-droplet me-1"></i> 3M/Regula Filigran</span>';
+                        }
+                    }
+
+                    // 5) Mikrobaskı Görseli
+                    if (res.microBase64) {
+                        $('#inp-base64-micro').val(res.microBase64);
+                        var prevMicro = document.getElementById('preview-micro');
+                        if (prevMicro) {
+                            prevMicro.src = 'data:image/jpeg;base64,' + res.microBase64;
+                            prevMicro.style.display = 'block';
+                            $(prevMicro).addClass('scan-glow');
+                        }
+                        $('#badge-source-micro').removeClass('d-none').addClass('bg-dark')
+                            .html('<i class="bi bi-zoom-in me-1"></i> Cihazdan Alındı');
+                        var microFilename = document.getElementById('micro-filename');
+                        if (microFilename) {
+                            microFilename.innerHTML = '<span class="badge bg-dark"><i class="bi bi-zoom-in me-1"></i> 3M/Regula Mikrobaskı</span>';
+                        }
+                    }
+
+                    // 6) Varsa Fotoğraf Kırpımı
                     if (res.photoBase64) {
                         $('#inp-base64-photo').val(res.photoBase64);
                     }
 
-                    // 5) Belge detaylarÄ±nÄ± ve referans eÅŸleÅŸmesini doldur
-                    handleOpticalScanResult(res.rawText || (res.documentNumber + " " + res.country), res.deviceName || "Optik Okuyucu DonanÄ±mÄ±");
+                    // 7) Kart detaylarını doğrudan doldur ve referans belgeyi otomatik eşleştir
+                    applyScanResultToForm(res, res.deviceName || "3M / Regula Optik Okuyucu");
 
                     setTimeout(function () {
                         $('.scan-glow').removeClass('scan-glow');
                     }, 2500);
 
-                    msg.html('<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> Cihazdan VIS, UV ve IR gÃ¶rselleri baÅŸarÄ±yla Ã§ekildi ve forma yerleÅŸtirildi! "Analizi BaÅŸlat" butonuna basarak incelemeyi baÅŸlatabilirsiniz.</span>');
+                    msg.html('<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> Cihazdan VIS, UV, IR fotoğrafları ve belge bilgileri başarıyla çekildi! "Analizi Başlat" butonuna tıklayarak incelemeyi hemen başlatabilirsiniz.</span>');
                 } else {
                     playScanBeep(false);
-                    var errMsg = (res && res.message) ? res.message : 'Okuyucudan gÃ¶rÃ¼ntÃ¼ alÄ±namadÄ±. CihazÄ±n baÄŸlÄ± ve belgenin okuyucu camÄ±nda olduÄŸundan emin olunuz.';
+                    var errMsg = (res && res.message) ? res.message : 'Okuyucudan görüntü alınamadı. Cihazın bağlı ve belgenin okuyucu camında olduğundan emin olunuz.';
                     msg.html('<span class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i> ' + errMsg + '</span>');
                     alert(errMsg);
                 }
             }).fail(function (xhr, status, error) {
                 playScanBeep(false);
-                var err = 'Sunucu veya donanÄ±m servisiyle iletiÅŸim hatasÄ±: ' + error;
+                var err = 'Sunucu veya donanım servisiyle iletişim hatası: ' + error;
                 msg.html('<span class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i> ' + err + '</span>');
                 alert(err);
             }).always(function () {
@@ -822,6 +866,94 @@
         }
 
         /* ==========================================================================
+           OPTİK SONUCU FORMA VE KARTLARA YERLEŞTİRME & REFERANS OTOMATİK EŞLEME
+           ========================================================================== */
+        function applyScanResultToForm(res, sourceName) {
+            if (!res) return;
+
+            // Kaynak türünü optik okuyucu olarak işaretle
+            $('#inp-image-source').val('optical_reader');
+
+            var $card = $('#optical-result-card');
+            $card.removeClass('d-none');
+            $('#optical-source-label').text('Kaynak: ' + (sourceName || res.deviceName || 'Optik Okuyucu'));
+
+            // Kart alanlarını doldur
+            $('#optical-res-fullname').text(res.fullName || 'Belge Sahibi');
+            $('#optical-res-doctype').text((res.country || '') + ' ' + (res.documentType || 'Belge'));
+            $('#optical-res-docnum').text(res.documentNumber || '-');
+            $('#optical-res-country').text(res.country || '-');
+            $('#optical-res-dob').text(res.birthDate || '-');
+            $('#optical-res-exp').text(res.expiryDate || '-');
+
+            // ICAO Güvenlik Kontrolleri Rozeti
+            var secBadge = $('#optical-security-badge');
+            var forgeryAlert = $('#optical-forgery-alert');
+
+            if (res.allChecksPassed) {
+                secBadge.removeClass('bg-danger bg-warning').addClass('bg-success')
+                        .html('<i class="bi bi-shield-check me-1"></i> ICAO Kontrol Haneleri Geçerli');
+                forgeryAlert.addClass('d-none');
+            } else {
+                secBadge.removeClass('bg-success bg-warning').addClass('bg-danger')
+                        .html('<i class="bi bi-exclamation-triangle-fill me-1"></i> Kontrol Hanesi Hatası');
+                
+                var findingsHtml = (res.findings && res.findings.length) 
+                    ? res.findings.join('<br>') 
+                    : 'Belge numarası veya doğum tarihi kontrol hanesi matematiksel olarak tutarsız!';
+                
+                $('#optical-forgery-findings').html(findingsHtml);
+                forgeryAlert.removeClass('d-none');
+            }
+
+            // Otomatik Referans Belge Eşleme
+            var refMatchBox = $('#optical-ref-match-box');
+            var matchedId = res.matchedRefId;
+
+            // 1. MatchedRefId backend tarafından sağlanmamışsa ülke adına göre dropdown'da ara
+            if (!matchedId && res.country) {
+                var countryLower = (res.country || '').toLowerCase().trim();
+                $('#sel-ref-doc option').each(function () {
+                    var val = $(this).val();
+                    var txt = $(this).text().toLowerCase();
+                    if (val && countryLower && txt.indexOf(countryLower) >= 0) {
+                        matchedId = val;
+                        return false;
+                    }
+                });
+            }
+
+            // 2. Hala bulunamadıysa ve dropdown'da seçenek varsa ilk geçerli seçeneği seç
+            if (!matchedId) {
+                var firstVal = $('#sel-ref-doc option[value!=""]:first').val();
+                if (firstVal) {
+                    matchedId = firstVal;
+                }
+            }
+
+            if (matchedId) {
+                $('#sel-ref-doc').val(matchedId).trigger('change');
+                var selName = $('#sel-ref-doc option:selected').text();
+                $('#optical-matched-ref-name').text(res.matchedRefName || selName);
+                refMatchBox.removeClass('d-none');
+            } else {
+                refMatchBox.addClass('d-none');
+            }
+
+            // Görsel onay parıltısı
+            $card.addClass('scan-glow');
+            setTimeout(function () {
+                $card.removeClass('scan-glow');
+            }, 1800);
+
+            // Akıllı algılama kartı
+            var $smartCard = $('#smart-detect-card');
+            $smartCard.removeClass('d-none alert-secondary alert-danger alert-info').addClass(res.allChecksPassed ? 'alert-success' : 'alert-warning');
+            $('#smart-detect-title').html('<i class="bi bi-upc-scan text-success me-1"></i> ' + (res.summary || 'Okuyucudan Aktarıldı'));
+            $('#smart-detect-desc').html('Belge No: <strong>' + (res.documentNumber || '-') + '</strong> | Sahibi: <strong>' + (res.fullName || '-') + '</strong>' + ($('#sel-ref-doc option:selected').text() ? ' | Referans: <strong>' + $('#sel-ref-doc option:selected').text() + '</strong>' : ''));
+        }
+
+        /* ==========================================================================
            OKUNAN OPTİK VERİYİ SUNUCUYA GÖNDERME VE SONUÇLARI İŞLEME
            ========================================================================== */
         function handleOpticalScanResult(rawText, sourceName) {
@@ -838,57 +970,7 @@
             }).done(function (res) {
                 if (res && res.success) {
                     playScanBeep(res.allChecksPassed);
-
-                    // Kart alanlarını doldur
-                    $('#optical-res-fullname').text(res.fullName || 'Belge Sahibi');
-                    $('#optical-res-doctype').text((res.country || '') + ' ' + (res.documentType || 'Belge'));
-                    $('#optical-res-docnum').text(res.documentNumber || '-');
-                    $('#optical-res-country').text(res.country || '-');
-                    $('#optical-res-dob').text(res.birthDate || '-');
-                    $('#optical-res-exp').text(res.expiryDate || '-');
-
-                    // ICAO Güvenlik Kontrolleri Rozeti
-                    var secBadge = $('#optical-security-badge');
-                    var forgeryAlert = $('#optical-forgery-alert');
-
-                    if (res.allChecksPassed) {
-                        secBadge.removeClass('bg-danger bg-warning').addClass('bg-success')
-                                .html('<i class="bi bi-shield-check me-1"></i> ICAO Kontrol Haneleri Geçerli');
-                        forgeryAlert.addClass('d-none');
-                    } else {
-                        secBadge.removeClass('bg-success bg-warning').addClass('bg-danger')
-                                .html('<i class="bi bi-exclamation-triangle-fill me-1"></i> Kontrol Hanesi Hatası');
-                        
-                        var findingsHtml = (res.findings && res.findings.length) 
-                            ? res.findings.join('<br>') 
-                            : 'Belge numarası veya doğum tarihi kontrol hanesi matematiksel olarak tutarsız!';
-                        
-                        $('#optical-forgery-findings').html(findingsHtml);
-                        forgeryAlert.removeClass('d-none');
-                    }
-
-                    // Otomatik Referans Belge Eşleme
-                    var refMatchBox = $('#optical-ref-match-box');
-                    if (res.matchedRefId) {
-                        $('#sel-ref-doc').val(res.matchedRefId).trigger('change');
-                        $('#optical-matched-ref-name').text(res.matchedRefName || 'Eşleşti');
-                        refMatchBox.removeClass('d-none');
-                    } else {
-                        refMatchBox.addClass('d-none');
-                    }
-
-                    // Yeşil parıltı görsel doğrulaması
-                    $card.addClass('scan-glow');
-                    setTimeout(function () {
-                        $card.removeClass('scan-glow');
-                    }, 1800);
-
-                    // Akıllı algılama kartına da senkronize et
-                    var $smartCard = $('#smart-detect-card');
-                    $smartCard.removeClass('d-none alert-secondary alert-danger alert-info').addClass(res.allChecksPassed ? 'alert-success' : 'alert-warning');
-                    $('#smart-detect-title').html('<i class="bi bi-upc-scan text-success me-1"></i> ' + (res.summary || 'Okuyucudan Aktarıldı'));
-                    $('#smart-detect-desc').html('Belge No: <strong>' + (res.documentNumber || '-') + '</strong> | Sahibi: <strong>' + (res.fullName || '-') + '</strong>' + (res.matchedRefName ? ' | Referans: <strong>' + res.matchedRefName + '</strong>' : ''));
-
+                    applyScanResultToForm(res, sourceName);
                 } else {
                     playScanBeep(false);
                     alert(res && res.message ? res.message : 'Belge formatı ayrıştırılamadı.');
@@ -977,6 +1059,7 @@
             if (!form) return;
 
             form.addEventListener('submit', function (e) {
+                // 1) Dosya veya Cihazdan Base64 görsel kontrolü
                 var hasFile = false;
                 var fileInputs = form.querySelectorAll('input[type="file"]');
                 for (var i = 0; i < fileInputs.length; i++) {
@@ -985,8 +1068,23 @@
                         break;
                     }
                 }
-                if (!hasFile) {
-                    alert("Lütfen incelenecek görsellerden en az birini yükleyin.");
+                var hasBase64 = !!(
+                    $('#inp-base64-vis').val() ||
+                    $('#inp-base64-uv').val() ||
+                    $('#inp-base64-ir').val()
+                );
+
+                if (!hasFile && !hasBase64) {
+                    alert("Lütfen incelenecek belge için en az bir görsel seçin veya optik okuyucudan çekin.");
+                    e.preventDefault();
+                    return;
+                }
+
+                // 2) Referans belge seçilmiş mi kontrolü
+                var refId = $('#sel-ref-doc').val();
+                if (!refId || parseInt(refId, 10) <= 0) {
+                    alert("Lütfen karşılaştırma yapılacak bir Referans Belge seçiniz.");
+                    $('#sel-ref-doc').focus();
                     e.preventDefault();
                     return;
                 }
@@ -1000,7 +1098,7 @@
                 var status = document.getElementById('upload-status');
 
                 btn.disabled = true;
-                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Yükleniyor…';
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Analiz Başlatılıyor…';
                 wrap.style.display = 'block';
 
                 var xhr = new XMLHttpRequest();
@@ -1011,7 +1109,7 @@
                         bar.style.width = p + '%';
                         pct.textContent = p + '%';
                         if (p === 100) {
-                            status.textContent = 'Yükleme tamamlandı, analiz başlıyor…';
+                            status.textContent = 'Veriler aktarıldı, analiz çalıştırılıyor…';
                             bar.classList.remove('progress-bar-animated');
                             bar.classList.add('bg-success');
                             bar.classList.remove('bg-primary');
@@ -1020,9 +1118,11 @@
                 });
 
                 xhr.addEventListener('load', function () {
-                    if (xhr.responseURL) {
+                    // Karşılaştırma sayfasına veya başka bir hedefe yönlendirilmişse
+                    if (xhr.responseURL && xhr.responseURL.toLowerCase().indexOf('/inspection/create') === -1) {
                         window.location.href = xhr.responseURL;
                     } else {
+                        // Eğer doğrulama hatası sebebiyle Create sayfası döndüyse sayfayı yenilemeden hata mesajlarıyla göster
                         document.open();
                         document.write(xhr.responseText);
                         document.close();

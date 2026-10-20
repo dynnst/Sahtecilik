@@ -82,14 +82,14 @@ namespace Sahtecilik.Services
 
             bool hasUv = (subUv != null && subUv.ContentLength > 0) || hasUvBase64;
             if (hasUv && string.IsNullOrEmpty(mapRefPath(refDoc?.UvImagePath)))
-                result.Errors.Add("UV görseli yüklendi ancak referans belgede UV katmanı yok.");
+                result.Warnings.Add("İncelenen belgeden UV görseli alındı ancak referans belgede UV katmanı bulunmadığından UV karşılaştırması atlanacak.");
             bool hasIr = (subIr != null && subIr.ContentLength > 0) || hasIrBase64;
             if (hasIr && string.IsNullOrEmpty(mapRefPath(refDoc?.IrImagePath)))
-                result.Errors.Add("IR görseli yüklendi ancak referans belgede IR katmanı yok.");
+                result.Warnings.Add("İncelenen belgeden IR görseli alındı ancak referans belgede IR katmanı bulunmadığından IR karşılaştırması atlanacak.");
             if (subWatermark != null && subWatermark.ContentLength > 0 && string.IsNullOrEmpty(mapRefPath(refDoc?.WatermarkImagePath)))
-                result.Errors.Add("Filigran görseli yüklendi ancak referans belgede filigran katmanı yok.");
+                result.Warnings.Add("İncelenen belgeden Filigran görseli alındı ancak referans belgede filigran katmanı yok.");
             if (subMicro != null && subMicro.ContentLength > 0 && string.IsNullOrEmpty(mapRefPath(refDoc?.MicroPrintImagePath)))
-                result.Errors.Add("Mikrobaskı görseli yüklendi ancak referans belgede mikrobaskı katmanı yok.");
+                result.Warnings.Add("İncelenen belgeden Mikrobaskı görseli alındı ancak referans belgede mikrobaskı katmanı yok.");
 
             result.Warnings.Add("Farklı piksel boyutları kabul edilir; analiz sırasında görseller referansa göre otomatik hizalanır.");
             result.IsValid = result.Errors.Count == 0;
@@ -114,7 +114,10 @@ namespace Sahtecilik.Services
 
             if (!refOk)
             {
-                result.Errors.Add($"{label} yüklendi ancak referans belgede bu katman tanımlı değil.");
+                if (required)
+                    result.Errors.Add($"{label} yüklendi ancak referans belgede bu katman tanımlı değil.");
+                else
+                    result.Warnings.Add($"{label} yüklendi ancak referans belgede bu katman tanımlı değil; ilgili katman analizi atlandı.");
                 return;
             }
 
