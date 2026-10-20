@@ -1,14 +1,17 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 using Sahtecilik.Data;
 
 namespace Sahtecilik.Services
 {
     /// <summary>
-    /// 3M (Cogent/Gemalto PV40/PV60) ve Regula Document Reader donanımsal cihaz yönetim servisi.
-    /// Kullanıcının harici script çalıştırmasına gerek kalmadan cihaz servislerini denetler ve başlatır.
+    /// 3M (Cogent/Gemalto PV40/PV60/AT9000) ve Regula Document Reader donanımsal cihaz yönetim servisi.
+    /// Kullanıcının harici script çalıştırmasına gerek kalmadan cihaz servislerini denetler, başlatır ve görselleri çeker.
     /// </summary>
     public static class OpticalDeviceManager
     {
@@ -16,7 +19,8 @@ namespace Sahtecilik.Services
         {
             @"C:\Program Files (x86)\Thales\Gemalto Document Reader SDK\3.7.1.18\Bin\OutputWedgeSysTray.exe",
             @"C:\Program Files\Thales\Gemalto Document Reader SDK\3.7.1.18\Bin\OutputWedgeSysTray.exe",
-            @"C:\Program Files (x86)\3M\3M Page Reader\OutputWedgeSysTray.exe"
+            @"C:\Program Files (x86)\3M\3M Page Reader\OutputWedgeSysTray.exe",
+            @"C:\Program Files\3M\3M Page Reader\OutputWedgeSysTray.exe"
         };
 
         private static readonly string[] RegulaPaths = new string[]
@@ -26,7 +30,17 @@ namespace Sahtecilik.Services
             @"C:\Program Files\Regula\Reader\DocReader.exe",
             @"C:\Program Files (x86)\Regula\Reader\DocReader.exe",
             @"C:\Program Files\Regula\Document Reader SDK\Bin\Regula Reader.exe",
-            @"C:\Program Files (x86)\Regula\Document Reader SDK\Bin\Regula Reader.exe"
+            @"C:\Program Files (x86)\Regula\Document Reader SDK\Bin\Regula Reader.exe",
+            @"C:\Program Files\Regula\Document Reader SDK\RegulaReaderService.exe"
+        };
+
+        private static readonly string[] RegulaScanFolders = new string[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Regula\Document Reader SDK\Scans"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"Regula\Document Reader SDK\Scans"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"Regula\Scans"),
+            @"C:\Regula\Scans",
+            @"C:\RegulaScans"
         };
 
         public static object ConnectDevice(string deviceType = "auto")
@@ -46,7 +60,7 @@ namespace Sahtecilik.Services
                 {
                     if (is3MRunning)
                     {
-                        deviceName = "3M Cogent / Gemalto (PV40/PV60)";
+                        deviceName = "3M Cogent / Gemalto (PV40/PV60/AT9000)";
                     }
                     else
                     {
@@ -61,7 +75,7 @@ namespace Sahtecilik.Services
                                     UseShellExecute = true
                                 };
                                 Process.Start(psi);
-                                deviceName = "3M Cogent / Gemalto (PV40/PV60)";
+                                deviceName = "3M Cogent / Gemalto (PV40/PV60/AT9000)";
                                 started = true;
                                 break;
                             }
@@ -104,7 +118,7 @@ namespace Sahtecilik.Services
                              || Process.GetProcessesByName("RegulaReaderService").Length > 0;
                 bool isAnyRunning = is3M || isRegula;
 
-                string activeDevice = is3M && isRegula ? "3M & Regula" : (is3M ? "3M PV40/PV60" : (isRegula ? "Regula" : (deviceName != "" ? deviceName : "Optik Okuyucu")));
+                string activeDevice = is3M && isRegula ? "3M & Regula" : (is3M ? "3M PV40/PV60/AT9000" : (isRegula ? "Regula" : (deviceName != "" ? deviceName : "Optik Okuyucu")));
 
                 return new
                 {
@@ -133,7 +147,7 @@ namespace Sahtecilik.Services
                              || Process.GetProcessesByName("Regula Reader").Length > 0
                              || Process.GetProcessesByName("RegulaReaderService").Length > 0;
                 bool isRunning = is3M || isRegula;
-                string deviceName = is3M && isRegula ? "3M & Regula" : (is3M ? "3M PV40/PV60" : (isRegula ? "Regula" : "Optik Okuyucu"));
+                string deviceName = is3M && isRegula ? "3M & Regula" : (is3M ? "3M PV40/PV60/AT9000" : (isRegula ? "Regula" : "Optik Okuyucu"));
 
                 return new
                 {
@@ -201,6 +215,21 @@ namespace Sahtecilik.Services
         {
             try
             {
+                bool isRegulaRunning = Process.GetProcessesByName("DocReader").Length > 0
+                                    || Process.GetProcessesByName("Regula Reader").Length > 0
+                                    || Process.GetProcessesByName("RegulaReaderService").Length > 0;
+
+                // 1. Regula okuyucu aktifse veya seçildiyse Regula motorunu dene
+                if (isRegulaRunning)
+                {
+                    var regulaResult = TryScanRegula(dbContext);
+                    if (regulaResult != null)
+                    {
+                        return regulaResult;
+                    }
+                }
+
+                // 2. 3M / Gemalto donanım tarayıcısını dene
                 string baseDir = AppDomain.CurrentDomain.BaseDirectory;
                 string scannerExe = Path.Combine(baseDir, "App_Data", "ReaderScanner.exe");
                 if (!File.Exists(scannerExe))
@@ -233,17 +262,6 @@ namespace Sahtecilik.Services
                         CreateNoWindow = true,
                         StandardOutputEncoding = System.Text.Encoding.UTF8
                     };
-
-                    // 3M SDK Bin klasörünü PATH'e ekle
-                    foreach (var p in MmmPaths)
-                    {
-                        var dir = Path.GetDirectoryName(p);
-                        if (Directory.Exists(dir))
-                        {
-                            psi.EnvironmentVariables["PATH"] = dir + ";" + Environment.GetEnvironmentVariable("PATH");
-                            break;
-                        }
-                    }
 
                     using (var proc = Process.Start(psi))
                     {
@@ -330,6 +348,7 @@ namespace Sahtecilik.Services
                         return new
                         {
                             success = true,
+                            deviceName = "3M Cogent / Gemalto (AT9000/PV60)",
                             visBase64 = visBase64,
                             uvBase64 = uvBase64,
                             irBase64 = irBase64,
@@ -389,6 +408,191 @@ namespace Sahtecilik.Services
             {
                 return new { success = false, message = "Cihazdan görsel tarama hatası: " + ex.Message };
             }
+        }
+
+        /// <summary>
+        /// Regula Document Reader Web Service veya Aktif Çıktı Klasöründen (File Drop) görselleri ve MRZ'yi çeker.
+        /// </summary>
+        private static object TryScanRegula(AppDbContext dbContext)
+        {
+            try
+            {
+                // A) Regula Web API kontrolü (localhost:41101)
+                try
+                {
+                    using (var client = new HttpClient())
+                    {
+                        client.Timeout = TimeSpan.FromMilliseconds(1800);
+                        var response = client.GetAsync("http://127.0.0.1:41101/api/process").Result;
+                        if (response.IsSuccessStatusCode)
+                        {
+                            string jsonContent = response.Content.ReadAsStringAsync().Result;
+                            var json = JObject.Parse(jsonContent);
+
+                            string visBase64 = "";
+                            string uvBase64 = "";
+                            string irBase64 = "";
+                            string photoBase64 = "";
+                            string rawMrz = "";
+
+                            var containerList = json["ContainerList"]?["List"] as JArray;
+                            if (containerList != null)
+                            {
+                                foreach (var item in containerList)
+                                {
+                                    int resultType = (int?)item["result_type"] ?? 0;
+                                    // 1: White/VIS, 2: UV, 3: IR, 5: Photo
+                                    if (resultType == 1 || resultType == 201)
+                                        visBase64 = (string)item["image"] ?? visBase64;
+                                    else if (resultType == 2 || resultType == 202)
+                                        uvBase64 = (string)item["image"] ?? uvBase64;
+                                    else if (resultType == 3 || resultType == 203)
+                                        irBase64 = (string)item["image"] ?? irBase64;
+                                    else if (resultType == 5)
+                                        photoBase64 = (string)item["image"] ?? photoBase64;
+                                    else if (resultType == 36 || resultType == 3)
+                                    {
+                                        string text = (string)item["raw_data"] ?? (string)item["mrz"] ?? "";
+                                        if (!string.IsNullOrEmpty(text)) rawMrz = text;
+                                    }
+                                }
+                            }
+
+                            if (!string.IsNullOrEmpty(visBase64))
+                            {
+                                var parsed = !string.IsNullOrEmpty(rawMrz) 
+                                    ? DocumentMrzScannerService.ParseDirectMrz(rawMrz, dbContext) 
+                                    : new MrzExtractionResult { Success = true, DocumentType = "Pasaport", IssuingCountry = "Türkiye" };
+
+                                string watermarkBase64 = null;
+                                string microBase64 = null;
+                                try
+                                {
+                                    watermarkBase64 = ForensicFeatureExtractor.ExtractWatermarkBase64(visBase64, irBase64, null);
+                                    microBase64 = ForensicFeatureExtractor.ExtractMicroprintBase64(visBase64);
+                                }
+                                catch { }
+
+                                return new
+                                {
+                                    success = true,
+                                    deviceName = "Regula Document Reader (Web API)",
+                                    visBase64 = visBase64,
+                                    uvBase64 = uvBase64,
+                                    irBase64 = irBase64,
+                                    watermarkBase64 = watermarkBase64,
+                                    microBase64 = microBase64,
+                                    photoBase64 = photoBase64,
+                                    summary = parsed.Summary ?? "Regula Document Reader ile tarama tamamlandı.",
+                                    documentType = parsed.DocumentType,
+                                    country = parsed.IssuingCountry,
+                                    documentNumber = parsed.DocumentNumber,
+                                    fullName = parsed.FullName,
+                                    surname = parsed.Surname,
+                                    givenNames = parsed.GivenNames,
+                                    birthDate = parsed.BirthDate,
+                                    expiryDate = parsed.ExpiryDate,
+                                    personalNumber = parsed.PersonalNumber,
+                                    sex = parsed.Sex,
+                                    matchedRefId = parsed.MatchedReferenceDocumentId,
+                                    matchedRefName = parsed.MatchedReferenceDocumentName,
+                                    allChecksPassed = parsed.AllChecksPassed,
+                                    docNumberCheckValid = parsed.DocumentNumberCheckValid,
+                                    birthDateCheckValid = parsed.BirthDateCheckValid,
+                                    expiryDateCheckValid = parsed.ExpiryDateCheckValid,
+                                    compositeCheckValid = parsed.CompositeCheckValid,
+                                    findings = parsed.Findings,
+                                    rawText = parsed.RawMrzText
+                                };
+                            }
+                        }
+                    }
+                }
+                catch { }
+
+                // B) Regula dosya aktarım (File Drop / Scans Folder) kontrolü
+                foreach (var folder in RegulaScanFolders)
+                {
+                    if (Directory.Exists(folder))
+                    {
+                        var dir = new DirectoryInfo(folder);
+                        var recentFiles = dir.GetFiles("*.*", SearchOption.TopDirectoryOnly)
+                                             .Where(f => (DateTime.UtcNow - f.LastWriteTimeUtc).TotalMinutes < 3)
+                                             .OrderByDescending(f => f.LastWriteTimeUtc)
+                                             .ToList();
+
+                        if (recentFiles.Any())
+                        {
+                            string visBase64 = "";
+                            string uvBase64 = "";
+                            string irBase64 = "";
+                            string photoBase64 = "";
+
+                            foreach (var f in recentFiles)
+                            {
+                                string name = f.Name.ToLowerInvariant();
+                                if ((name.Contains("vis") || name.Contains("white") || name.Contains("color")) && string.IsNullOrEmpty(visBase64))
+                                    visBase64 = Convert.ToBase64String(File.ReadAllBytes(f.FullName));
+                                else if (name.Contains("uv") && string.IsNullOrEmpty(uvBase64))
+                                    uvBase64 = Convert.ToBase64String(File.ReadAllBytes(f.FullName));
+                                else if (name.Contains("ir") && string.IsNullOrEmpty(irBase64))
+                                    irBase64 = Convert.ToBase64String(File.ReadAllBytes(f.FullName));
+                                else if (name.Contains("photo") && string.IsNullOrEmpty(photoBase64))
+                                    photoBase64 = Convert.ToBase64String(File.ReadAllBytes(f.FullName));
+                            }
+
+                            if (!string.IsNullOrEmpty(visBase64))
+                            {
+                                string watermarkBase64 = null;
+                                string microBase64 = null;
+                                try
+                                {
+                                    watermarkBase64 = ForensicFeatureExtractor.ExtractWatermarkBase64(visBase64, irBase64, null);
+                                    microBase64 = ForensicFeatureExtractor.ExtractMicroprintBase64(visBase64);
+                                }
+                                catch { }
+
+                                var parsed = new MrzExtractionResult { Success = true, DocumentType = "Pasaport", IssuingCountry = "Türkiye" };
+
+                                return new
+                                {
+                                    success = true,
+                                    deviceName = "Regula Document Reader (Folder)",
+                                    visBase64 = visBase64,
+                                    uvBase64 = uvBase64,
+                                    irBase64 = irBase64,
+                                    watermarkBase64 = watermarkBase64,
+                                    microBase64 = microBase64,
+                                    photoBase64 = photoBase64,
+                                    summary = "Regula Document Reader dosya klasöründen aktarıldı.",
+                                    documentType = parsed.DocumentType,
+                                    country = parsed.IssuingCountry,
+                                    documentNumber = parsed.DocumentNumber,
+                                    fullName = parsed.FullName,
+                                    surname = parsed.Surname,
+                                    givenNames = parsed.GivenNames,
+                                    birthDate = parsed.BirthDate,
+                                    expiryDate = parsed.ExpiryDate,
+                                    personalNumber = parsed.PersonalNumber,
+                                    sex = parsed.Sex,
+                                    matchedRefId = parsed.MatchedReferenceDocumentId,
+                                    matchedRefName = parsed.MatchedReferenceDocumentName,
+                                    allChecksPassed = parsed.AllChecksPassed,
+                                    docNumberCheckValid = parsed.DocumentNumberCheckValid,
+                                    birthDateCheckValid = parsed.BirthDateCheckValid,
+                                    expiryDateCheckValid = parsed.ExpiryDateCheckValid,
+                                    compositeCheckValid = parsed.CompositeCheckValid,
+                                    findings = parsed.Findings,
+                                    rawText = parsed.RawMrzText
+                                };
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            return null;
         }
     }
 }
