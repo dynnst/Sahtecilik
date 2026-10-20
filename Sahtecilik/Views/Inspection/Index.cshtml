@@ -1,4 +1,4 @@
-@using Sahtecilik.Models
+﻿@using Sahtecilik.Models
 @{
     ViewBag.Title = "Adli Belge İnceleme ve Hızlı Teşhis Merkezi";
     var availableDocs = ViewBag.AvailableDocuments as IEnumerable<ReferenceDocument> ?? new List<ReferenceDocument>();
@@ -57,7 +57,7 @@
                     </div>
                     <div>
                         <div class="d-flex align-items-center gap-2 flex-wrap">
-                            <h6 class="mb-0 fw-bold text-dark">3M & Regula Donanımsal Optik Okuyucu</h6>
+                            <h6 class="mb-0 fw-bold text-dark">Donanımsal Optik Okuyucu Masası</h6>
                             <span id="optical-live-badge" class="badge rounded-pill bg-warning text-dark px-3 py-1 shadow-sm">
                                 <span class="spinner-grow spinner-grow-sm me-1" role="status" style="width: 0.6rem; height: 0.6rem;"></span>
                                 <span id="optical-status-text">Bağlantı Bekleniyor</span>
@@ -69,30 +69,30 @@
                     </div>
                 </div>
 
-                <!-- Kontrol Butonları -->
+                <!-- Kontrol Butonları & Görünür Cihaz Seçici -->
                 <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <!-- Görünür Cihaz Seçim Kutusu -->
+                    <div class="d-flex align-items-center gap-1 bg-light border rounded-pill px-2 py-1 shadow-sm">
+                        <span class="text-primary small fw-bold ps-1">
+                            <i class="bi bi-hdd-network-fill me-1"></i>Okuyucu:
+                        </span>
+                        <select id="sel-optical-device" class="form-select form-select-sm border-0 bg-transparent fw-bold text-dark" style="width: auto; cursor: pointer;" onchange="onOpticalDeviceChanged(this.value);">
+                            <option value="auto">⚡ Otomatik Algıla (3M / Regula / Desko)</option>
+                            <option value="3m">3M Cogent / Gemalto (AT9000/PV60)</option>
+                            <option value="regula">Regula Document Reader (70X4/70X7)</option>
+                            <option value="desko">Desko PENTA Scanner</option>
+                        </select>
+                    </div>
+
                     <!-- Doğrudan Cihazdan Görselleri Çek Butonu -->
-                    <button type="button" class="btn btn-warning btn-sm rounded-pill px-3 py-2 fw-bold text-dark shadow-sm" id="btn-fetch-scanner-images" onclick="triggerDirectDeviceScan();" title="3M / Regula optik okuyucudan VIS, UV ve IR fotoğraflarını çek">
+                    <button type="button" class="btn btn-warning btn-sm rounded-pill px-3 py-2 fw-bold text-dark shadow-sm" id="btn-fetch-scanner-images" onclick="triggerDirectDeviceScan();" title="Seçili okuyucudan VIS, UV ve IR fotoğraflarını çek">
                         <i class="bi bi-camera-fill me-1"></i> <span id="btn-fetch-text">Cihazdan Görselleri Çek</span>
                     </button>
 
-                    <!-- Cihaza Bağlan Butonu & Menüsü -->
-                    <div class="btn-group shadow-sm">
-                        <button type="button" class="btn btn-primary btn-sm rounded-start-pill px-3 py-2 fw-semibold" id="btn-connect-device" onclick="connectOpticalReader('auto')">
-                            <i class="bi bi-plug-fill me-1"></i> <span id="btn-connect-text">Cihaza Bağlan</span>
-                        </button>
-                        <button type="button" class="btn btn-primary btn-sm dropdown-toggle dropdown-toggle-split rounded-end-pill px-2" data-bs-toggle="dropdown" aria-expanded="false">
-                            <span class="visually-hidden">Seçenekler</span>
-                        </button>
-                        <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0">
-                            <li><h6 class="dropdown-header">Cihaz Seçimi</h6></li>
-                            <li><a class="dropdown-item py-2" href="javascript:void(0)" onclick="connectOpticalReader('3m')"><i class="bi bi-hdd-network text-primary me-2"></i>3M Cogent / Gemalto (PV40/PV60) Bağlan</a></li>
-                            <li><a class="dropdown-item py-2" href="javascript:void(0)" onclick="connectOpticalReader('regula')"><i class="bi bi-hdd-network text-success me-2"></i>Regula Document Reader Bağlan</a></li>
-                            <li><a class="dropdown-item py-2 fw-semibold" href="javascript:void(0)" onclick="connectOpticalReader('auto')"><i class="bi bi-lightning-charge-fill text-warning me-2"></i>Otomatik Tespit & Bağlan</a></li>
-                            <li><hr class="dropdown-divider"></li>
-                            <li><a class="dropdown-item py-2 text-muted" href="javascript:void(0)" onclick="checkOpticalReaderStatus(true)"><i class="bi bi-arrow-clockwise me-2"></i>Durumu Yenile</a></li>
-                        </ul>
-                    </div>
+                    <!-- Cihaza Bağlan Butonu -->
+                    <button type="button" class="btn btn-primary btn-sm rounded-pill px-3 py-2 fw-semibold shadow-sm" id="btn-connect-device" onclick="connectOpticalReader($('#sel-optical-device').val());">
+                        <i class="bi bi-plug-fill me-1"></i> <span id="btn-connect-text">Cihaza Bağlan</span>
+                    </button>
 
                     <!-- Test Simülasyon Menüsü -->
                     <div class="btn-group shadow-sm">
@@ -111,6 +111,15 @@
                     </div>
 
                     <!-- Manuel MRZ Aç/Kapat Butonu -->
+                    <button type="button" class="btn btn-light btn-sm rounded-pill border px-2 py-2" data-bs-toggle="collapse" data-bs-target="#manual-mrz-box" title="Manuel MRZ / Wedge Metni Yapıştır">
+                        <i class="bi bi-keyboard"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+            <!-- Manuel MRZ Aç/Kapat Butonu -->
                     <button type="button" class="btn btn-light btn-sm rounded-pill border px-2 py-2" data-bs-toggle="collapse" data-bs-target="#manual-mrz-box" title="Manuel MRZ / Wedge Metni Yapıştır">
                         <i class="bi bi-keyboard"></i>
                     </button>
@@ -785,7 +794,13 @@
         /* ==========================================================================
            3M & REGULA CİHAZINA BAĞLAN & CANLI DURUM YÖNETİMİ
            ========================================================================== */
+                function onOpticalDeviceChanged(val) {
+            try { localStorage.setItem('selected_optical_device', val); } catch (e) { }
+            connectOpticalReader(val);
+        }
+
         function connectOpticalReader(deviceType) {
+            deviceType = deviceType || #sel-optical-device.val() || 'auto';
             var btn = $('#btn-connect-device');
             var btnText = $('#btn-connect-text');
             var msg = $('#optical-reader-message');
@@ -889,6 +904,7 @@
             $.ajax({
                 url: '@Url.Action("ScanOpticalReaderWithImages", "Inspection")',
                 type: 'POST',
+                data: { deviceType: (#sel-optical-device.val() || 'auto') },
                 timeout: 30000
             }).done(function (res) {
                 if (res && res.success) {
@@ -1227,6 +1243,9 @@
             });
 
             // Optical reader initialization
+                        var savedDev = 'auto';
+            try { savedDev = localStorage.getItem('selected_optical_device') || 'auto'; } catch(e){}
+            if (#sel-optical-device.length) { #sel-optical-device.val(savedDev); }
             checkOpticalReaderStatus(false);
             initHardwareScannerListener();
 

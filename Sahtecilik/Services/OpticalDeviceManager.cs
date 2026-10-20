@@ -267,7 +267,7 @@ namespace Sahtecilik.Services
         /// DoÄŸrudan optik okuyucudan (3M AT9000/PV40/PV60, Regula 70X4/70X7 veya Desko PENTA) yÃ¼ksek Ã§Ã¶zÃ¼nÃ¼rlÃ¼klÃ¼ VIS, UV ve IR fotoÄŸraflarÄ±nÄ±
         /// ve MRZ kod satÄ±rlarÄ±nÄ± donanÄ±m SDK'sÄ± Ã¼zerinden doÄŸrudan yakalar.
         /// </summary>
-        public static object ScanWithImages(AppDbContext dbContext = null)
+        public static object ScanWithImages(AppDbContext dbContext = null, string deviceType = "auto")
         {
             try
             {
@@ -275,8 +275,9 @@ namespace Sahtecilik.Services
                                     || Process.GetProcessesByName("Regula Reader").Length > 0
                                     || Process.GetProcessesByName("RegulaReaderService").Length > 0;
 
-                // 1. Regula okuyucu aktifse Regula motorunu dene
-                if (isRegulaRunning)
+                string requested = (deviceType ?? "auto").ToLowerInvariant();
+                // 1. Regula okuyucu seildiyse veya Auto modunda Regula aktifse
+                if (requested == "regula" || (requested == "auto" && isRegulaRunning))
                 {
                     var regulaResult = TryScanRegula(dbContext);
                     if (regulaResult != null)
