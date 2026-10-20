@@ -522,19 +522,15 @@ namespace Sahtecilik.Services
             var match = dbContext.ReferenceDocuments
                 .FirstOrDefault(d => d.Country.Contains(countryNorm) && d.DocumentType.Contains(typeNorm));
 
-            // 2. Sadece ülke eşleşmesi ara
+            // 2. Sadece ülke eşleşmesi ara (aynı ülkeye ait referans)
             if (match == null)
             {
                 match = dbContext.ReferenceDocuments
                     .FirstOrDefault(d => d.Country.Contains(countryNorm));
             }
 
-            // 3. Sadece belge tipi eşleşmesi ara (örnek: Pasaport)
-            if (match == null && !string.IsNullOrEmpty(typeNorm))
-            {
-                match = dbContext.ReferenceDocuments
-                    .FirstOrDefault(d => d.DocumentType.Contains(typeNorm));
-            }
+            // DİKKAT: Ülke eşleşmiyorsa kesinlikle yabancı bir belgeyi referans olarak seçme!
+            // Karşılaştırma ve teşhis ancak aynı ülkenin orijinal referansı ile yapılabilir.
 
             if (match != null)
             {
@@ -544,6 +540,8 @@ namespace Sahtecilik.Services
             }
             else
             {
+                result.MatchedReferenceDocumentId = null;
+                result.MatchedReferenceDocumentName = null;
                 result.Findings.Add($"'{result.IssuingCountry}' ülkesi için sistemde kayıtlı referans bulunamadı.");
             }
         }

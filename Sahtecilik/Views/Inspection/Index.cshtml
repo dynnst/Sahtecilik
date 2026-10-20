@@ -21,7 +21,7 @@
                     <h4 class="mb-0 fw-bold text-dark">Adli Belge İnceleme & Teşhis Merkezi</h4>
                     <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 rounded-pill small">Unified Triage Hub</span>
                 </div>
-                <p class="text-muted small mb-0">Tek ekrandan yükleyin; ICAO 9303 MRZ, spektral katmanlar ve güvenlik unsurları arka planda otomatik analiz edilir.</p>
+                <p class="text-muted small mb-0">Tek ekrandan yükleyin veya optik okuyucudan çekin; ICAO 9303 MRZ, spektral katmanlar ve güvenlik unsurları referans numune ile karşılaştırılır.</p>
             </div>
         </div>
 
@@ -47,62 +47,212 @@
         </div>
     </div>
 
+    <!-- 0. 3M VE REGULA DONANIMSAL OPTİK OKUYUCU BAĞLANTI & KONTROL PANELİ -->
+    <div class="card border-0 shadow-sm rounded-4 mb-4 overflow-hidden" id="card-optical-hardware-toolbar">
+        <div class="card-body p-3 bg-white">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="bg-primary text-white rounded-circle p-2 d-flex align-items-center justify-content-center shadow-sm" style="width: 48px; height: 48px;">
+                        <i class="bi bi-upc-scan fs-4"></i>
+                    </div>
+                    <div>
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <h6 class="mb-0 fw-bold text-dark">3M & Regula Donanımsal Optik Okuyucu</h6>
+                            <span id="optical-live-badge" class="badge rounded-pill bg-warning text-dark px-3 py-1 shadow-sm">
+                                <span class="spinner-grow spinner-grow-sm me-1" role="status" style="width: 0.6rem; height: 0.6rem;"></span>
+                                <span id="optical-status-text">Bağlantı Bekleniyor</span>
+                            </span>
+                        </div>
+                        <div class="small text-muted mt-1" id="optical-reader-message">
+                            Pasaport veya kimliği okuyucuya koyduğunuzda VIS, UV ve IR fotoğrafları ve MRZ bilgileri tek tuşla forma aktarılır.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Kontrol Butonları -->
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <!-- Doğrudan Cihazdan Görselleri Çek Butonu -->
+                    <button type="button" class="btn btn-warning btn-sm rounded-pill px-3 py-2 fw-bold text-dark shadow-sm" id="btn-fetch-scanner-images" onclick="triggerDirectDeviceScan();" title="3M / Regula optik okuyucudan VIS, UV ve IR fotoğraflarını çek">
+                        <i class="bi bi-camera-fill me-1"></i> <span id="btn-fetch-text">Cihazdan Görselleri Çek</span>
+                    </button>
+
+                    <!-- Cihaza Bağlan Butonu & Menüsü -->
+                    <div class="btn-group shadow-sm">
+                        <button type="button" class="btn btn-primary btn-sm rounded-start-pill px-3 py-2 fw-semibold" id="btn-connect-device" onclick="connectOpticalReader('auto')">
+                            <i class="bi bi-plug-fill me-1"></i> <span id="btn-connect-text">Cihaza Bağlan</span>
+                        </button>
+                        <button type="button" class="btn btn-primary btn-sm dropdown-toggle dropdown-toggle-split rounded-end-pill px-2" data-bs-toggle="dropdown" aria-expanded="false">
+                            <span class="visually-hidden">Seçenekler</span>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0">
+                            <li><h6 class="dropdown-header">Cihaz Seçimi</h6></li>
+                            <li><a class="dropdown-item py-2" href="javascript:void(0)" onclick="connectOpticalReader('3m')"><i class="bi bi-hdd-network text-primary me-2"></i>3M Cogent / Gemalto (PV40/PV60) Bağlan</a></li>
+                            <li><a class="dropdown-item py-2" href="javascript:void(0)" onclick="connectOpticalReader('regula')"><i class="bi bi-hdd-network text-success me-2"></i>Regula Document Reader Bağlan</a></li>
+                            <li><a class="dropdown-item py-2 fw-semibold" href="javascript:void(0)" onclick="connectOpticalReader('auto')"><i class="bi bi-lightning-charge-fill text-warning me-2"></i>Otomatik Tespit & Bağlan</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item py-2 text-muted" href="javascript:void(0)" onclick="checkOpticalReaderStatus(true)"><i class="bi bi-arrow-clockwise me-2"></i>Durumu Yenile</a></li>
+                        </ul>
+                    </div>
+
+                    <!-- Test Simülasyon Menüsü -->
+                    <div class="btn-group shadow-sm">
+                        <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill dropdown-toggle px-3 py-2" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-play-circle me-1"></i> Test Simülasyonu
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0">
+                            <li><h6 class="dropdown-header">Optik Okuyucu Test Verileri</h6></li>
+                            <li><a class="dropdown-item py-2" href="javascript:void(0)" onclick="simulateOpticalScan('3m_wedge')"><i class="bi bi-card-text text-primary me-2"></i>3M PV40/60 Wedge Çıktısı (Pasaport)</a></li>
+                            <li><a class="dropdown-item py-2" href="javascript:void(0)" onclick="simulateOpticalScan('regula_wedge')"><i class="bi bi-card-text text-success me-2"></i>Regula Wedge Çıktısı (Pasaport)</a></li>
+                            <li><a class="dropdown-item py-2" href="javascript:void(0)" onclick="simulateOpticalScan('td1_id')"><i class="bi bi-person-badge text-info me-2"></i>Kimlik Kartı (TD1 3x30 Satır)</a></li>
+                            <li><a class="dropdown-item py-2" href="javascript:void(0)" onclick="simulateOpticalScan('td3_germany')"><i class="bi bi-globe text-primary me-2"></i>Almanya Pasaportu (TD3 2x44)</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item py-2 text-danger" href="javascript:void(0)" onclick="simulateOpticalScan('fake_mrz')"><i class="bi bi-shield-slash text-danger me-2"></i>Şüpheli / Hatalı Kontrol Hanesi (Sahte)</a></li>
+                        </ul>
+                    </div>
+
+                    <!-- Manuel MRZ Aç/Kapat Butonu -->
+                    <button type="button" class="btn btn-light btn-sm rounded-pill border px-2 py-2" data-bs-toggle="collapse" data-bs-target="#manual-mrz-box" title="Manuel MRZ / Wedge Metni Yapıştır">
+                        <i class="bi bi-keyboard"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Manuel MRZ / Wedge Giriş Alanı (Collapse) -->
+            <div class="collapse mt-3" id="manual-mrz-box">
+                <div class="bg-light p-3 rounded-3 border">
+                    <label class="form-label small fw-bold text-secondary mb-1">
+                        <i class="bi bi-clipboard me-1"></i> Manuel MRZ veya Okuyucu Metni Yapıştır:
+                    </label>
+                    <div class="input-group">
+                        <textarea id="manual-mrz-input" class="form-control font-monospace small" rows="2" placeholder="START&#10;Surname: DEMIR&#10;Doc. Number: U98765432&#10;END  veya  P<TURKOC<<MEHMET..."></textarea>
+                        <button type="button" class="btn btn-primary px-3" onclick="processManualMrzInput()">
+                            <i class="bi bi-check-lg me-1"></i> Çözümle & Eşle
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- 1. GİRİŞ & YÜKLEME ALANI -->
     <div class="card border-0 shadow-sm rounded-4 mb-4 overflow-hidden" id="card-upload-section">
         <div class="card-header bg-dark text-white p-3 d-flex justify-content-between align-items-center">
             <div class="d-flex align-items-center gap-2">
-                <i class="bi bi-cloud-arrow-up fs-5 text-info"></i>
-                <span class="fw-semibold">1. İncelenecek Belgeyi Yükleyin veya Seçin</span>
+                <i class="bi bi-camera-reels fs-5 text-info"></i>
+                <span class="fw-semibold">1. Optik Okuyucu Spektral Görüntüleri ve İnceleme Belgesi</span>
             </div>
-                        <div class="d-flex align-items-center gap-2">
-                <button type="button" class="btn btn-warning btn-sm fw-bold text-dark rounded-pill px-3 shadow-sm" onclick="triggerDirectDeviceScan();" title="3M / Regula optik okuyucudan VIS, UV ve IR fotoÄŸraflarÄ±nÄ± Ã§ek">
-                    <i class="bi bi-camera-fill me-1"></i> Cihazdan GÃ¶rselleri Ã‡ek
-                </button>
-                <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25">Otomatik Arka Plan Analizi</span>
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-25">Çoklu Spektral Analiz (VIS, UV, IR)</span>
             </div>
         </div>
         <div class="card-body p-4">
             <form id="form-unified-analysis" enctype="multipart/form-data">
                 @Html.AntiForgeryToken()
-                                <input type="hidden" name="inspectionId" id="inp-inspection-id" value="@initialInspectionId" />
-                <!-- Optik Okuyucudan doÄŸrudan aktarÄ±lan Base64 GÃ¶rseller -->
+                <input type="hidden" name="inspectionId" id="inp-inspection-id" value="@initialInspectionId" />
+                <!-- Optik Okuyucudan doğrudan aktarılan Base64 Görseller -->
                 <input type="hidden" name="visBase64" id="inp-base64-vis" />
                 <input type="hidden" name="uvBase64" id="inp-base64-uv" />
                 <input type="hidden" name="irBase64" id="inp-base64-ir" />
                 <input type="hidden" name="photoBase64" id="inp-base64-photo" />
 
-                <div class="row g-4">
-                    <!-- Sol: Görünür Işık (VIS) Zorunlu Yükleme -->
-                    <div class="col-lg-6">
-                        <label class="form-label fw-bold text-dark d-flex justify-content-between align-items-center">
-                            <span><i class="bi bi-camera me-1 text-primary"></i> Pasaport / Kimlik Görünür Işık (VIS) Görseli <span class="text-danger">*</span></span>
-                            <small class="text-muted fw-normal">JPEG, PNG, BMP, TIFF</small>
+                <!-- SPEKTRAL GÖRÜNTÜ ÖNİZLEME IZGARASI (VIS, UV, IR, BİYOMETRİK FOTO) -->
+                <div class="mb-4">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <label class="form-label fw-bold text-dark mb-0">
+                            <i class="bi bi-layers-fill me-1 text-primary"></i> Optik Spektral Görüntüler (Okuyucudan otomatik aktarılır veya dosya seçilebilir)
                         </label>
-                        <div class="dropzone-area p-4 rounded-4 border-2 border-dashed text-center position-relative bg-light" id="dropzone-vis">
-                            <input type="file" name="visImage" id="file-vis" class="file-input-hidden" accept="image/*" />
-                            <div class="dropzone-content" id="vis-placeholder">
-                                <i class="bi bi-image fs-1 text-secondary opacity-50 mb-2 d-block"></i>
-                                <h6 class="fw-bold mb-1">Görseli buraya sürükleyin veya dosya seçin</h6>
-                                <p class="text-muted small mb-0">Pasaport bilgi sayfası veya kimlik ön/arka yüzü</p>
+                        <small class="text-muted">Optik okuyucu camına koyduğunuzda 4 kanal da anında dolar</small>
+                    </div>
+
+                    <div class="row g-3">
+                        <!-- KANAL 1: VIS (Görünür Işık) -->
+                        <div class="col-md-3 col-sm-6">
+                            <div class="card h-100 border rounded-4 overflow-hidden shadow-sm bg-light text-center p-2">
+                                <div class="d-flex justify-content-between align-items-center mb-1 px-1">
+                                    <span class="badge bg-primary-subtle text-primary fw-bold" style="font-size: 0.75rem;"><i class="bi bi-sun me-1"></i> 1. VIS (Görünür) <span class="text-danger">*</span></span>
+                                    <span class="badge bg-secondary text-white d-none" id="vis-filename-badge">Yüklendi</span>
+                                </div>
+                                <div class="dropzone-area rounded-3 border-2 border-dashed p-2 bg-white d-flex flex-column align-items-center justify-content-center position-relative" id="dropzone-vis" style="min-height: 160px; cursor: pointer;">
+                                    <input type="file" name="visImage" id="file-vis" class="file-input-hidden" accept="image/*" />
+                                    <div class="dropzone-content" id="vis-placeholder">
+                                        <i class="bi bi-camera fs-2 text-primary opacity-50 mb-1 d-block"></i>
+                                        <div class="fw-semibold small">Görsel Seç / Sürükle</div>
+                                        <div class="text-muted" style="font-size: 0.7rem;">veya okuyucudan çek</div>
+                                    </div>
+                                    <div class="dropzone-preview d-none w-100 text-center" id="vis-preview-box">
+                                        <img id="img-vis-preview" class="img-fluid rounded-2 shadow-sm border" style="max-height: 150px; object-fit: contain;" />
+                                        <div class="mt-1">
+                                            <button type="button" class="btn btn-link btn-xs text-danger p-0 text-decoration-none small" id="btn-remove-vis">Değiştir</button>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
-                            <div class="dropzone-preview d-none text-center" id="vis-preview-box">
-                                <img id="img-vis-preview" class="img-fluid rounded-3 shadow-sm border" style="max-height: 220px; object-fit: contain;" />
-                                <div class="mt-2 d-flex justify-content-center gap-2">
-                                    <span class="badge bg-success-subtle text-success border border-success-subtle" id="vis-filename-badge">Görsel Yüklendi</span>
-                                    <button type="button" class="btn btn-link btn-sm text-danger p-0 text-decoration-none" id="btn-remove-vis">Değiştir</button>
+                        </div>
+
+                        <!-- KANAL 2: UV (Morötesi 365nm Floresans) -->
+                        <div class="col-md-3 col-sm-6">
+                            <div class="card h-100 border rounded-4 overflow-hidden shadow-sm bg-light text-center p-2">
+                                <div class="d-flex justify-content-between align-items-center mb-1 px-1">
+                                    <span class="badge bg-warning-subtle text-dark fw-bold" style="font-size: 0.75rem;"><i class="bi bi-shield-fill-check me-1 text-warning"></i> 2. UV (365nm)</span>
+                                    <span class="badge bg-warning text-dark d-none" id="badge-source-uv">Cihazdan Alındı</span>
+                                </div>
+                                <div class="rounded-3 border p-2 bg-white d-flex flex-column align-items-center justify-content-center" id="box-preview-uv" style="min-height: 160px;">
+                                    <img id="img-preview-uv" class="img-fluid rounded-2 shadow-sm border mb-2" style="max-height: 120px; object-fit: contain; display: none;" />
+                                    <div id="uv-placeholder" class="text-center py-3">
+                                        <i class="bi bi-sun-fill fs-2 text-warning opacity-50 mb-1 d-block"></i>
+                                        <div class="text-muted" style="font-size: 0.75rem;">UV Floresans Görseli</div>
+                                    </div>
+                                    <input type="file" name="uvImage" id="file-uv" class="form-control form-control-sm mt-auto" accept="image/*" title="Manuel UV dosyası seç" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- KANAL 3: IR (Kızılötesi 850nm Absorpsiyon) -->
+                        <div class="col-md-3 col-sm-6">
+                            <div class="card h-100 border rounded-4 overflow-hidden shadow-sm bg-light text-center p-2">
+                                <div class="d-flex justify-content-between align-items-center mb-1 px-1">
+                                    <span class="badge bg-danger-subtle text-danger fw-bold" style="font-size: 0.75rem;"><i class="bi bi-eye-slash-fill me-1 text-danger"></i> 3. IR (850nm)</span>
+                                    <span class="badge bg-danger text-white d-none" id="badge-source-ir">Cihazdan Alındı</span>
+                                </div>
+                                <div class="rounded-3 border p-2 bg-white d-flex flex-column align-items-center justify-content-center" id="box-preview-ir" style="min-height: 160px;">
+                                    <img id="img-preview-ir" class="img-fluid rounded-2 shadow-sm border mb-2" style="max-height: 120px; object-fit: contain; display: none;" />
+                                    <div id="ir-placeholder" class="text-center py-3">
+                                        <i class="bi bi-eye-slash fs-2 text-danger opacity-50 mb-1 d-block"></i>
+                                        <div class="text-muted" style="font-size: 0.75rem;">IR Absorpsiyon Görseli</div>
+                                    </div>
+                                    <input type="file" name="irImage" id="file-ir" class="form-control form-control-sm mt-auto" accept="image/*" title="Manuel IR dosyası seç" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- KANAL 4: BİYOMETRİK FOTOĞRAF KIRPIMI -->
+                        <div class="col-md-3 col-sm-6">
+                            <div class="card h-100 border rounded-4 overflow-hidden shadow-sm bg-light text-center p-2">
+                                <div class="d-flex justify-content-between align-items-center mb-1 px-1">
+                                    <span class="badge bg-info-subtle text-info fw-bold" style="font-size: 0.75rem;"><i class="bi bi-person-bounding-box me-1"></i> 4. Biyometrik Foto</span>
+                                    <span class="badge bg-info text-dark d-none" id="badge-source-photo">Kırpıldı</span>
+                                </div>
+                                <div class="rounded-3 border p-2 bg-white d-flex flex-column align-items-center justify-content-center" id="box-preview-photo" style="min-height: 160px;">
+                                    <img id="img-preview-photo" class="img-fluid rounded-2 shadow-sm border" style="max-height: 130px; max-width: 110px; object-fit: cover; display: none;" />
+                                    <div id="photo-placeholder" class="text-center py-3">
+                                        <i class="bi bi-person-badge fs-2 text-info opacity-50 mb-1 d-block"></i>
+                                        <div class="text-muted" style="font-size: 0.75rem;">Yolcu Vesikalık Fotoğrafı</div>
+                                    </div>
                                 </div>
                             </div>
                         </div>
                     </div>
+                </div>
 
-                    <!-- Sağ: Referans Belge ve Opsiyonel Katmanlar -->
-                    <div class="col-lg-6">
-                        <div class="mb-3">
-                            <label class="form-label fw-bold text-dark">
-                                <i class="bi bi-bookmark-check me-1 text-success"></i> Referans Numune Seçimi
+                <!-- REFERANS BELGE SEÇİMİ VE ANALİZ BAŞLATMA ALANI -->
+                <div class="p-3 bg-light rounded-4 border mb-0">
+                    <div class="row align-items-center g-3">
+                        <div class="col-lg-7">
+                            <label class="form-label fw-bold text-dark mb-1">
+                                <i class="bi bi-bookmark-check-fill me-1 text-success"></i> Karşılaştırılacak Orijinal Referans Numune <span class="text-danger">*</span>
                             </label>
-                            <select name="referenceDocumentId" id="sel-reference-doc" class="form-select form-select-lg shadow-sm border-0 bg-light">
-                                <option value="0">⚡ Otomatik Algıla & Eşle (MRZ ve Ülke Kodundan)</option>
+                            <select name="referenceDocumentId" id="sel-reference-doc" class="form-select form-select-lg shadow-sm border bg-white">
+                                <option value="0">⚠️ Referans Numune Seçiniz (veya Otomatik MRZ Eşlemesi Bekleniyor)</option>
                                 @foreach (var doc in availableDocs)
                                 {
                                     <option value="@doc.Id" @(activeRef != null && activeRef.Id == doc.Id ? "selected" : "")>
@@ -110,39 +260,15 @@
                                     </option>
                                 }
                             </select>
-                            <div class="form-text small text-muted">
-                                Sistem MRZ veya optik desen üzerinden doğru referansı bulur. İsterseniz yukarıdan elle sabitleyebilirsiniz.
+                            <div class="small text-muted mt-1">
+                                <i class="bi bi-shield-exclamation text-danger me-1"></i>
+                                <strong>Önemli Kural:</strong> Sistem bir referans numune olmadan kesinlikle teşhis veya yorumlama yapmaz. Listede numune yoksa aşağıdaki butondan taramayı referans olarak kaydedebilirsiniz.
                             </div>
                         </div>
 
-                        <!-- Opsiyonel Spektral Katmanlar Akordeonu -->
-                        <div class="accordion border-0 rounded-3 mb-3" id="acc-optional-layers">
-                            <div class="accordion-item border rounded-3 overflow-hidden">
-                                <h2 class="accordion-header">
-                                    <button class="accordion-button collapsed py-2 bg-light text-secondary fw-semibold small" type="button" data-bs-toggle="collapse" data-bs-target="#collapse-layers">
-                                        <i class="bi bi-layers me-2 text-primary"></i> Opsiyonel Spektral Katmanlar (Morötesi UV / Kızılötesi IR)
-                                    </button>
-                                </h2>
-                                <div id="collapse-layers" class="accordion-collapse collapse" data-bs-parent="#acc-optional-layers">
-                                    <div class="accordion-body bg-white p-3">
-                                        <div class="row g-2">
-                                            <div class="col-sm-6">
-                                                <label class="form-label small fw-semibold text-muted mb-1"><i class="bi bi-sun me-1 text-warning"></i> UV (Morötesi)</label>
-                                                <input type="file" name="uvImage" id="file-uv" class="form-control form-control-sm" accept="image/*" />
-                                            </div>
-                                            <div class="col-sm-6">
-                                                <label class="form-label small fw-semibold text-muted mb-1"><i class="bi bi-eye-slash me-1 text-danger"></i> IR (Kızılötesi)</label>
-                                                <input type="file" name="irImage" id="file-ir" class="form-control form-control-sm" accept="image/*" />
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Analiz Başlat Butonu -->
-                        <div class="d-grid mt-4">
-                            <button type="submit" class="btn btn-primary btn-lg rounded-4 shadow py-3 fw-bold d-flex align-items-center justify-content-center gap-2" id="btn-run-triage">
+                        <div class="col-lg-5">
+                            <label class="form-label small fw-bold text-muted mb-1 d-none d-lg-block">&nbsp;</label>
+                            <button type="submit" class="btn btn-primary btn-lg rounded-4 shadow py-3 fw-bold w-100 d-flex align-items-center justify-content-center gap-2" id="btn-run-triage">
                                 <i class="bi bi-lightning-charge-fill fs-4 text-warning"></i>
                                 <span>TÜM ADLİ SORGULARI VE TEŞHİSİ BAŞLAT</span>
                             </button>
@@ -150,6 +276,151 @@
                     </div>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- CANLI OKUNAN BELGE, MRZ VE REFERANS EYLEM KARTI -->
+    <div id="optical-result-card" class="card border-0 shadow-sm rounded-4 mb-4 d-none">
+        <div class="card-body p-4">
+            <div class="d-flex align-items-start justify-content-between gap-3 mb-3 flex-wrap">
+                <div class="d-flex align-items-center gap-3">
+                    <div id="optical-result-avatar" class="bg-success bg-opacity-10 text-success rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 48px; height: 48px;">
+                        <i class="bi bi-person-badge fs-4"></i>
+                    </div>
+                    <div>
+                        <div class="fw-bold fs-5 text-dark" id="optical-res-fullname">Belge Sahibi</div>
+                        <div class="small text-secondary" id="optical-res-doctype">Pasaport / Kimlik</div>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <span id="optical-security-badge" class="badge bg-success fs-6 py-2 px-3 rounded-pill shadow-sm">
+                        <i class="bi bi-shield-check me-1"></i> ICAO 9303 Kontrol Haneleri Geçerli
+                    </span>
+                    <button type="button" class="btn btn-outline-success btn-sm rounded-pill px-3 py-2 fw-bold shadow-sm" id="btn-save-as-reference" onclick="openSaveAsReferenceModal();" title="Bu taramayı yeni bir orijinal referans numune olarak sisteme kaydeder">
+                        <i class="bi bi-bookmark-plus-fill me-1 text-success"></i> Bu Taramayı Referans Belge Olarak Kaydet
+                    </button>
+                    <div class="small text-muted" id="optical-source-label">Kaynak: Optik Okuyucu</div>
+                </div>
+            </div>
+
+            <div class="row g-3 p-3 bg-light rounded-3 mb-3">
+                <div class="col-sm-6 col-md-3">
+                    <div class="small text-muted">Belge Numarası</div>
+                    <div class="fw-bold font-monospace text-primary fs-6" id="optical-res-docnum">-</div>
+                </div>
+                <div class="col-sm-6 col-md-3">
+                    <div class="small text-muted">Ülke / Uyruk</div>
+                    <div class="fw-bold" id="optical-res-country">-</div>
+                </div>
+                <div class="col-sm-6 col-md-3">
+                    <div class="small text-muted">Doğum Tarihi</div>
+                    <div class="fw-bold" id="optical-res-dob">-</div>
+                </div>
+                <div class="col-sm-6 col-md-3">
+                    <div class="small text-muted">Son Geçerlilik</div>
+                    <div class="fw-bold" id="optical-res-exp">-</div>
+                </div>
+            </div>
+
+            <!-- Referans Eşleşti Bildirimi -->
+            <div id="optical-ref-match-box" class="alert alert-success border-0 mb-0 py-2 px-3 d-flex align-items-center justify-content-between flex-wrap gap-2 d-none">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-magic fs-5 text-success"></i>
+                    <div>
+                        <strong>Orijinal Referans Numune Eşleştirildi:</strong>
+                        <span id="optical-matched-ref-name" class="ms-1 fw-bold">Almanya Pasaportu</span>
+                    </div>
+                </div>
+                <span class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-50 px-2 py-1">Otomatik Seçildi</span>
+            </div>
+
+            <!-- Referans Bulunamadı Uyarısı -->
+            <div id="optical-ref-unmatched-box" class="alert alert-warning border-0 mb-0 py-2 px-3 d-flex align-items-center justify-content-between flex-wrap gap-2 d-none">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-exclamation-triangle-fill fs-5 text-warning"></i>
+                    <div>
+                        <strong>Bu Ülke İçin Sistemde Kayıtlı Referans Belge Yok:</strong>
+                        <span class="ms-1 small">Karşılaştırma yapılabilmesi için lütfen yukarıdan bir referans numune seçiniz veya aşağıdaki buton ile bu taramayı yeni referans olarak kaydediniz.</span>
+                    </div>
+                </div>
+                <button type="button" class="btn btn-warning btn-sm rounded-pill fw-bold text-dark" onclick="openSaveAsReferenceModal();">
+                    <i class="bi bi-plus-circle me-1"></i> Şimdi Referans Olarak Kaydet
+                </button>
+            </div>
+
+            <!-- Sahtecilik Alarm Kutusu (Kontrol hanesi hatası varsa) -->
+            <div id="optical-forgery-alert" class="alert alert-danger border-0 mt-3 mb-0 d-none">
+                <div class="d-flex align-items-start gap-2">
+                    <i class="bi bi-exclamation-octagon-fill fs-4 text-danger mt-1"></i>
+                    <div>
+                        <div class="fw-bold fs-6">⚠️ SAHTECİLİK ŞÜPHESİ: ICAO 9303 Kontrol Hanesi Tutarsız!</div>
+                        <div class="small" id="optical-forgery-findings">Belge numarası veya doğum tarihi kontrol hanesi matematiksel olarak eşleşmiyor. Lütfen orijinal şablon ile hologram, mikrobaskı ve UV katmanlarını dikkatle karşılaştırınız.</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: BU TARAMAYI REFERANS BELGE OLARAK KAYDET -->
+    <div class="modal fade" id="modal-save-as-reference" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content rounded-4 border-0 shadow">
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title fw-bold">
+                        <i class="bi bi-bookmark-plus-fill me-2"></i>Optik Okuyucu Taramasını Referans Belge Olarak Kaydet
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <p class="text-muted small mb-3">
+                        Optik okuyucudan çekilen yüksek çözünürlüklü <strong>VIS, UV ve IR</strong> fotoğrafları sisteme yeni bir orijinal referans numune olarak kaydedilir. Bu işlem sonrasında gelen şüpheli belgeler bu referans ile karşılaştırılacaktır.
+                    </p>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small">Menşei Ülke <span class="text-danger">*</span></label>
+                            <input type="text" id="modal-ref-country" class="form-control" placeholder="Örn: Türkiye, Almanya, Fransa..." />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small">Belge Türü <span class="text-danger">*</span></label>
+                            <input type="text" id="modal-ref-doctype" class="form-control" placeholder="Örn: Umuma Mahsus Pasaport, Kimlik Kartı..." />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold small">Açıklama / Notlar</label>
+                            <textarea id="modal-ref-desc" class="form-control small" rows="2" placeholder="Belgenin seri / basım yılı veya referans notları..."></textarea>
+                        </div>
+                    </div>
+
+                    <!-- Kaydedilecek Görsellerin Küçük Önizlemesi -->
+                    <label class="form-label fw-semibold small mb-2"><i class="bi bi-images me-1 text-primary"></i> Kaydedilecek Spektral Katmanlar:</label>
+                    <div class="row g-2 text-center">
+                        <div class="col-4" id="modal-thumb-vis-wrap">
+                            <div class="p-2 border rounded-3 bg-light">
+                                <div class="small fw-semibold text-primary mb-1">VIS (Görünür)</div>
+                                <img id="modal-thumb-vis" class="img-fluid rounded border" style="max-height: 100px; object-fit: contain;" />
+                            </div>
+                        </div>
+                        <div class="col-4" id="modal-thumb-uv-wrap">
+                            <div class="p-2 border rounded-3 bg-light">
+                                <div class="small fw-semibold text-warning mb-1">UV (365nm)</div>
+                                <img id="modal-thumb-uv" class="img-fluid rounded border" style="max-height: 100px; object-fit: contain;" />
+                            </div>
+                        </div>
+                        <div class="col-4" id="modal-thumb-ir-wrap">
+                            <div class="p-2 border rounded-3 bg-light">
+                                <div class="small fw-semibold text-danger mb-1">IR (850nm)</div>
+                                <img id="modal-thumb-ir" class="img-fluid rounded border" style="max-height: 100px; object-fit: contain;" />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light border-0">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill px-3" data-bs-dismiss="modal">İptal</button>
+                    <button type="button" class="btn btn-success rounded-pill px-4 fw-bold shadow-sm" id="btn-confirm-save-ref">
+                        <i class="bi bi-check-circle-fill me-1"></i> Sisteme Referans Olarak Kaydet ve Seç
+                    </button>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -384,7 +655,7 @@
                 </div>
             </div>
 
-            <!-- BOYUT 5: Resmi Adli Rapor ve PDF -->
+            <!-- BOYUT 5: Görevli Personel Bilgilendirme Raporu -->
             <div class="col-md-6 col-lg-6">
                 <div class="card h-100 border-0 shadow-sm rounded-4 overflow-hidden hover-card border-top border-4 border-secondary">
                     <div class="card-body p-4 d-flex flex-column">
@@ -392,17 +663,17 @@
                             <div class="p-2 rounded-3 bg-secondary-subtle text-secondary">
                                 <i class="bi bi-file-earmark-pdf fs-4"></i>
                             </div>
-                            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Resmi Rapor</span>
+                            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Bilgilendirme Formu</span>
                         </div>
-                        <h5 class="fw-bold text-dark mb-2">5. Resmi Adli İnceleme Raporu</h5>
-                        <p class="text-muted small mb-3">Hukuki ve operasyonel geçerliliği olan, karekodlu, operatör sicil imzalı ve delil görsel ekli resmi adli ekspertiz raporu.</p>
+                        <h5 class="fw-bold text-dark mb-2">5. Görevli Personel Ön Değerlendirme Raporu</h5>
+                        <p class="text-muted small mb-3">Pasaport kontrol noktasındaki personelin karar vermesini kolaylaştıran, spektral bulguları ve referans kıyaslamalarını içeren iç bilgilendirme notu.</p>
 
                         <div class="p-3 bg-light rounded-3 small mb-3 flex-grow-1">
-                            <i class="bi bi-printer text-secondary me-1"></i> Tüm adli analiz çıktılarını tek tuşla resmi tutanağa dönüştürün ve PDF olarak dışa aktarın.
+                            <i class="bi bi-printer text-secondary me-1"></i> Tüm analiz çıktılarını kontrol noktası görevli personel karar destek formuna dönüştürün ve PDF olarak yazdırın.
                         </div>
 
                         <a href="#" id="link-goto-report" class="btn btn-outline-secondary rounded-pill fw-semibold w-100 d-flex align-items-center justify-content-center gap-2">
-                            <span>Resmi Raporu Görüntüle / PDF</span>
+                            <span>Görevli Personel Notunu Aç / Yazdır</span>
                             <i class="bi bi-arrow-right"></i>
                         </a>
                     </div>
@@ -473,7 +744,7 @@
         background-color: #eff6ff !important;
         color: #1e40af !important;
     }
-        .scan-glow {
+    .scan-glow {
         transition: background-color 0.4s ease, border-color 0.4s ease, box-shadow 0.4s ease;
         background-color: #dcfce7 !important;
         border-color: #22c55e !important;
@@ -488,9 +759,7 @@
 
 @section scripts {
     <script>
-        
-
-                /* ==========================================================================
+        /* ==========================================================================
            SESLİ ONAY SİNYALİ (WEB AUDIO API BEEP)
            ========================================================================== */
         function playScanBeep(isSuccess) {
@@ -590,7 +859,7 @@
                 statusText.html('<i class="bi bi-check-circle-fill me-1"></i> ' + (deviceName || '3M / Regula') + ' Bağlı');
                 btn.removeClass('btn-primary').addClass('btn-success');
                 $('#btn-connect-text').text((deviceName ? deviceName + ' Bağlı' : 'Cihaz Aktif'));
-                msg.html('<span class="text-success fw-semibold"><i class="bi bi-check2-circle me-1"></i> ' + (customMsg || (deviceName + ' hazır ve dinleniyor. İncelenecek pasaport veya kimliği okuyucuya koyabilirsiniz.')) + '</span>');
+                msg.html('<span class="text-success fw-semibold"><i class="bi bi-check2-circle me-1"></i> ' + (customMsg || (deviceName + ' hazır ve dinleniyor. Pasaport veya kimliği okuyucuya koyabilirsiniz.')) + '</span>');
             } else {
                 badge.removeClass('bg-success text-white').addClass('bg-warning text-dark');
                 statusText.html('<span class="spinner-grow spinner-grow-sm me-1" role="status" style="width: 0.6rem; height: 0.6rem;"></span> Bağlantı Bekleniyor');
@@ -605,6 +874,8 @@
         /* ==========================================================================
            DOĞRUDAN DONANIM TARAMASI VE GÖRSEL ÇEKİMİ (VIS, UV, IR)
            ========================================================================== */
+        window.lastScannedData = null;
+
         function triggerDirectDeviceScan() {
             var btnTop = $('#btn-fetch-scanner-images');
             var btnText = $('#btn-fetch-text');
@@ -622,6 +893,7 @@
             }).done(function (res) {
                 if (res && res.success) {
                     playScanBeep(true);
+                    window.lastScannedData = res;
 
                     // 1) VIS Görseli
                     if (res.visBase64) {
@@ -629,7 +901,7 @@
                         $('#img-vis-preview').attr('src', 'data:image/jpeg;base64,' + res.visBase64);
                         $('#vis-placeholder').addClass('d-none');
                         $('#vis-preview-box').removeClass('d-none').addClass('scan-glow');
-                        $('#vis-filename-badge').removeClass('bg-secondary bg-primary').addClass('bg-success text-white')
+                        $('#vis-filename-badge').removeClass('d-none bg-secondary bg-primary').addClass('bg-success text-white')
                             .html('<i class="bi bi-camera-fill me-1"></i> Cihazdan Alındı (VIS)');
                         $('#inp-inspection-id').val(0);
                     }
@@ -637,8 +909,9 @@
                     // 2) UV Görseli
                     if (res.uvBase64) {
                         $('#inp-base64-uv').val(res.uvBase64);
-                        $('#img-preview-uv').attr('src', 'data:image/jpeg;base64,' + res.uvBase64);
-                        $('#box-preview-uv').show().addClass('scan-glow');
+                        $('#img-preview-uv').attr('src', 'data:image/jpeg;base64,' + res.uvBase64).show();
+                        $('#uv-placeholder').hide();
+                        $('#box-preview-uv').addClass('scan-glow');
                         $('#badge-source-uv').removeClass('d-none bg-secondary bg-success bg-danger').addClass('bg-warning text-dark')
                             .html('<i class="bi bi-camera-fill me-1"></i> Cihazdan Alındı (UV)');
                     }
@@ -646,23 +919,20 @@
                     // 3) IR Görseli
                     if (res.irBase64) {
                         $('#inp-base64-ir').val(res.irBase64);
-                        $('#img-preview-ir').attr('src', 'data:image/jpeg;base64,' + res.irBase64);
-                        $('#box-preview-ir').show().addClass('scan-glow');
-                        $('#badge-source-ir').removeClass('d-none bg-secondary bg-success bg-warning').addClass('bg-danger')
+                        $('#img-preview-ir').attr('src', 'data:image/jpeg;base64,' + res.irBase64).show();
+                        $('#ir-placeholder').hide();
+                        $('#box-preview-ir').addClass('scan-glow');
+                        $('#badge-source-ir').removeClass('d-none bg-secondary bg-success bg-warning').addClass('bg-danger text-white')
                             .html('<i class="bi bi-camera-fill me-1"></i> Cihazdan Alındı (IR)');
-                    }
-
-                    // UV veya IR varsa akordeonu otomatik aç
-                    if (res.uvBase64 || res.irBase64) {
-                        var collapseEl = document.getElementById('collapse-layers');
-                        if (collapseEl && !collapseEl.classList.contains('show')) {
-                            new bootstrap.Collapse(collapseEl, { show: true });
-                        }
                     }
 
                     // 4) Varsa Fotoğraf Kırpımı
                     if (res.photoBase64) {
                         $('#inp-base64-photo').val(res.photoBase64);
+                        $('#img-preview-photo').attr('src', 'data:image/jpeg;base64,' + res.photoBase64).show();
+                        $('#photo-placeholder').hide();
+                        $('#box-preview-photo').addClass('scan-glow');
+                        $('#badge-source-photo').removeClass('d-none').addClass('bg-info text-dark');
                     }
 
                     // 5) Belge detaylarını ve referans eşleşmesini doldur
@@ -672,7 +942,7 @@
                         $('.scan-glow').removeClass('scan-glow');
                     }, 2500);
 
-                    msg.html('<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> Cihazdan VIS, UV ve IR görselleri başarıyla çekildi ve forma yerleştirildi! "TÜM ADLİ SORGULARI VE TEŞHİSİ BAŞLAT" butonuna basarak teşhisi başlatabilirsiniz.</span>');
+                    msg.html('<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> Cihazdan VIS, UV ve IR görselleri başarıyla çekildi ve forma yerleştirildi! Orijinal referansı seçip veya "Bu Taramayı Referans Belge Olarak Kaydet" dedikten sonra "TÜM ADLİ SORGULARI VE TEŞHİSİ BAŞLAT" butonuna basınız.</span>');
                 } else {
                     playScanBeep(false);
                     var errMsg = (res && res.message) ? res.message : 'Okuyucudan görüntü alınamadı. Cihazın bağlı ve belgenin okuyucu camında olduğundan emin olunuz.';
@@ -815,6 +1085,7 @@
 
         function populateOpticalInspectionFields(res, sourceName) {
             playScanBeep(res.allChecksPassed);
+            window.lastScannedData = res;
 
             // 1. Canlı Sonuç Kartını Göster ve Doldur
             var $card = $('#optical-result-card');
@@ -844,16 +1115,65 @@
                 }
             }
 
-            // 2. Referans Belgeyi Otomatik Eşleştir
+            // 2. Referans Belgeyi Otomatik Eşleştir veya Referans Yoksa Uyar
             if (res.matchedRefId && res.matchedRefId > 0) {
                 $('#sel-reference-doc').val(res.matchedRefId).trigger('change');
                 $('#optical-matched-ref-name').text(res.matchedRefName || 'Eşleşen Referans');
                 $('#optical-ref-match-box').removeClass('d-none');
+                $('#optical-ref-unmatched-box').addClass('d-none');
+            } else {
+                $('#optical-ref-match-box').addClass('d-none');
+                $('#optical-ref-unmatched-box').removeClass('d-none');
             }
 
             setTimeout(function () {
                 $card.removeClass('scan-glow');
             }, 2500);
+        }
+
+        /* Modal: Bu Taramayı Referans Olarak Kaydet */
+        function openSaveAsReferenceModal() {
+            var vis = $('#inp-base64-vis').val();
+            var uv = $('#inp-base64-uv').val();
+            var ir = $('#inp-base64-ir').val();
+
+            if (!vis && !uv && !ir) {
+                alert('Kaydedilecek bir tarama görüntüsü bulunamadı. Lütfen önce "Cihazdan Görselleri Çek" butonuna basınız.');
+                return;
+            }
+
+            var d = window.lastScannedData || {};
+            var country = d.country || ($('#optical-res-country').text() !== '-' ? $('#optical-res-country').text() : 'Türkiye');
+            var docType = d.documentType || ($('#optical-res-doctype').text() !== 'Pasaport / Kimlik' ? $('#optical-res-doctype').text() : 'Umuma Mahsus Pasaport');
+
+            $('#modal-ref-country').val(country);
+            $('#modal-ref-doctype').val(docType);
+            var nowStr = new Date().toLocaleDateString('tr-TR');
+            $('#modal-ref-desc').val('Optik okuyucu (3M/Regula) taramasından doğrudan eklenen orijinal referans numune (' + nowStr + ')');
+
+            if (vis) {
+                $('#modal-thumb-vis').attr('src', 'data:image/jpeg;base64,' + vis);
+                $('#modal-thumb-vis-wrap').show();
+            } else {
+                $('#modal-thumb-vis-wrap').hide();
+            }
+
+            if (uv) {
+                $('#modal-thumb-uv').attr('src', 'data:image/jpeg;base64,' + uv);
+                $('#modal-thumb-uv-wrap').show();
+            } else {
+                $('#modal-thumb-uv-wrap').hide();
+            }
+
+            if (ir) {
+                $('#modal-thumb-ir').attr('src', 'data:image/jpeg;base64,' + ir);
+                $('#modal-thumb-ir-wrap').show();
+            } else {
+                $('#modal-thumb-ir-wrap').hide();
+            }
+
+            var modal = new bootstrap.Modal(document.getElementById('modal-save-as-reference'));
+            modal.show();
         }
 
         function processManualMrzInput() {
@@ -906,7 +1226,7 @@
                 $(this).removeClass('dragover');
             });
 
-                        // Optical reader initialization
+            // Optical reader initialization
             checkOpticalReaderStatus(false);
             initHardwareScannerListener();
 
@@ -916,7 +1236,7 @@
                     var reader = new FileReader();
                     reader.onload = function (e) {
                         $('#img-vis-preview').attr('src', e.target.result);
-                        $('#vis-filename-badge').removeClass('bg-success text-white').addClass('bg-secondary text-white')
+                        $('#vis-filename-badge').removeClass('d-none bg-success text-white').addClass('bg-secondary text-white')
                             .html('<i class="bi bi-file-earmark-arrow-up me-1"></i> Manuel: ' + file.name);
                         $('#inp-base64-vis').val('');
                         $('#vis-placeholder').addClass('d-none');
@@ -936,14 +1256,14 @@
                 $('#vis-preview-box').addClass('d-none');
             });
 
-            // UV ve IR manuel dosya seÃ§imi dinleyicileri
+            // UV ve IR manuel dosya seçimi dinleyicileri
             $('#file-uv').on('change', function () {
                 if (this.files && this.files[0]) {
                     var file = this.files[0];
                     var reader = new FileReader();
                     reader.onload = function (e) {
-                        $('#img-preview-uv').attr('src', e.target.result);
-                        $('#box-preview-uv').show();
+                        $('#img-preview-uv').attr('src', e.target.result).show();
+                        $('#uv-placeholder').hide();
                         $('#badge-source-uv').removeClass('d-none bg-warning bg-success').addClass('bg-secondary text-white')
                             .html('<i class="bi bi-file-earmark-arrow-up me-1"></i> Manuel UV: ' + file.name);
                         $('#inp-base64-uv').val('');
@@ -957,8 +1277,8 @@
                     var file = this.files[0];
                     var reader = new FileReader();
                     reader.onload = function (e) {
-                        $('#img-preview-ir').attr('src', e.target.result);
-                        $('#box-preview-ir').show();
+                        $('#img-preview-ir').attr('src', e.target.result).show();
+                        $('#ir-placeholder').hide();
                         $('#badge-source-ir').removeClass('d-none bg-danger bg-success').addClass('bg-secondary text-white')
                             .html('<i class="bi bi-file-earmark-arrow-up me-1"></i> Manuel IR: ' + file.name);
                         $('#inp-base64-ir').val('');
@@ -972,8 +1292,18 @@
                 $('#form-unified-analysis')[0].reset();
                 $('#inp-inspection-id').val(0);
                 $('#img-vis-preview').attr('src', '');
+                $('#img-preview-uv').attr('src', '').hide();
+                $('#img-preview-ir').attr('src', '').hide();
+                $('#img-preview-photo').attr('src', '').hide();
+                $('#uv-placeholder').show();
+                $('#ir-placeholder').show();
+                $('#photo-placeholder').show();
+                $('#badge-source-uv').addClass('d-none');
+                $('#badge-source-ir').addClass('d-none');
+                $('#badge-source-photo').addClass('d-none');
                 $('#vis-placeholder').removeClass('d-none');
                 $('#vis-preview-box').addClass('d-none');
+                $('#optical-result-card').addClass('d-none');
                 $('#results-dashboard').addClass('d-none');
                 $('#card-pipeline-progress').addClass('d-none');
             });
@@ -997,12 +1327,21 @@
             function triggerAnalysis() {
                 var fileObj = $fileVis[0].files[0];
                 var hasBase64Vis = !!$('#inp-base64-vis').val();
-                var hasBase64Vis = !!$('#inp-base64-vis').val();
                 var inspId = parseInt($('#inp-inspection-id').val(), 10);
 
                 if (!fileObj && !hasBase64Vis && (!inspId || inspId <= 0)) {
-                    alert('Lütfen incelenecek bir görsel yükleyin veya listeden mevcut bir dosya seçin.');
+                    alert('Lütfen incelenecek bir görsel yükleyin veya optik okuyucudan tarama yapın.');
                     return;
+                }
+
+                var selectedRefId = parseInt($('#sel-reference-doc').val(), 10);
+                var hasMatchedScanRef = (window.lastScannedData && window.lastScannedData.matchedRefId && window.lastScannedData.matchedRefId > 0);
+
+                if ((!selectedRefId || selectedRefId <= 0) && !hasMatchedScanRef) {
+                    var proceed = confirm('DİKKAT: Karşılaştırma yapılacak bir referans numune seçilmedi!\n\nSistem bir orijinal referans belge olmadan kesinlikle sahtecilik kararı veremez ve teşhis yapamaz.\n\nEğer elinizdeki belge orijinal bir referans ise "İptal" diyerek "Bu Taramayı Referans Olarak Kaydet" butonuna basınız. Otomatik MRZ eşlemesini denemek için "Tamam"a basabilirsiniz.');
+                    if (!proceed) {
+                        return;
+                    }
                 }
 
                 // Show progress pipeline
@@ -1026,7 +1365,12 @@
 
                         if (!res || !res.success) {
                             $('#card-pipeline-progress').addClass('d-none');
-                            alert('Hata: ' + (res && res.message ? res.message : 'Analiz tamamlanamadı.'));
+                            if (res && res.noReference) {
+                                alert('DİKKAT: ' + res.message);
+                                $('#sel-reference-doc').focus();
+                            } else {
+                                alert('Hata: ' + (res && res.message ? res.message : 'Analiz tamamlanamadı.'));
+                            }
                             return;
                         }
 
@@ -1179,6 +1523,66 @@
                     },
                     error: function () {
                         alert('Karar kaydedilirken hata oluştu.');
+                    }
+                });
+            });
+
+            // Modal içindeki Referans Olarak Kaydet butonu dinleyicisi
+            $('#btn-confirm-save-ref').on('click', function () {
+                var $btn = $(this);
+                var country = ($('#modal-ref-country').val() || '').trim();
+                var docType = ($('#modal-ref-doctype').val() || '').trim();
+                var desc = ($('#modal-ref-desc').val() || '').trim();
+
+                var vis = $('#inp-base64-vis').val();
+                var uv = $('#inp-base64-uv').val();
+                var ir = $('#inp-base64-ir').val();
+                var photo = $('#inp-base64-photo').val();
+
+                if (!country || !docType) {
+                    alert('Lütfen ülke ve belge türü alanlarını eksiksiz doldurunuz.');
+                    return;
+                }
+
+                $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span> Kaydediliyor...');
+
+                $.ajax({
+                    url: '@Url.Action("SaveScanAsReferenceDocument", "Inspection")',
+                    type: 'POST',
+                    data: {
+                        visBase64: vis,
+                        uvBase64: uv,
+                        irBase64: ir,
+                        photoBase64: photo,
+                        country: country,
+                        documentType: docType,
+                        description: desc,
+                        __RequestVerificationToken: $('input[name="__RequestVerificationToken"]').val()
+                    },
+                    success: function (res) {
+                        $btn.prop('disabled', false).html('<i class="bi bi-check-circle-fill me-1"></i> Sisteme Referans Olarak Kaydet ve Seç');
+                        if (res && res.success) {
+                            var modalEl = document.getElementById('modal-save-as-reference');
+                            var modalInst = bootstrap.Modal.getInstance(modalEl);
+                            if (modalInst) modalInst.hide();
+
+                            // Dropdown'a yeni referansı ekle ve seç
+                            var newOpt = new Option(res.referenceDocumentTitle, res.referenceDocumentId, true, true);
+                            $('#sel-reference-doc').append(newOpt).trigger('change');
+
+                            // UI bildirimlerini güncelle
+                            $('#optical-matched-ref-name').text(res.referenceDocumentTitle);
+                            $('#optical-ref-match-box').removeClass('d-none');
+                            $('#optical-ref-unmatched-box').addClass('d-none');
+
+                            alert(res.message || 'Belge başarıyla referans olarak kaydedildi ve karşılaştırma için seçildi!');
+                        } else {
+                            alert('Hata: ' + (res && res.message ? res.message : 'Referans kaydedilemedi.'));
+                        }
+                    },
+                    error: function (xhr, status, err) {
+                        $btn.prop('disabled', false).html('<i class="bi bi-check-circle-fill me-1"></i> Sisteme Referans Olarak Kaydet ve Seç');
+                        alert('Sunucu hatası: ' + err);
                     }
                 });
             });

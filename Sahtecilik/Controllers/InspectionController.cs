@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -148,17 +148,17 @@ namespace Sahtecilik.Controllers
                             catch { }
                         }
 
-                        // Hâlâ bulunamadıysa ilk referans belgeyi varsayılan al
+                        // Referans eşleşmediyse kesinlikle rastgele bir referans belge atanmaz!
                         if (refId <= 0)
                         {
-                            var firstDoc = _referenceDocumentService.GetAll()?.FirstOrDefault();
-                            if (firstDoc != null) refId = firstDoc.Id;
+                            refId = 0;
+                            // Eşleşme yoksa refId 0 kalır
                         }
                     }
 
                     if (refId <= 0)
                     {
-                        return Json(new { success = false, message = "Sistemde karşılaştırma yapılacak kayıtlı referans belge bulunamadı. Lütfen önce referans belge ekleyin." });
+                        return Json(new { success = false, noReference = true, message = "Bu belge için sisteme kayıtlı bir referans numune bulunamadı veya seçilmedi. Karşılaştırma ve sahtecilik teşhisi ancak ilgili ülkeye ait orijinal referans numune ile yapılabilir. Lütfen bir referans numune seçiniz veya 'Bu Taramayı Referans Olarak Kaydet' butonu ile sisteme ekleyiniz." });
                     }
 
                     inspection = new InspectionCase
@@ -193,7 +193,7 @@ namespace Sahtecilik.Controllers
                 var refDoc = _referenceDocumentService.GetByIdWithRegions(inspection.ReferenceDocumentId);
                 if (refDoc == null)
                 {
-                    return Json(new { success = false, message = $"İncelemeye ait referans belge (ID: {inspection.ReferenceDocumentId}) bulunamadı." });
+                    return Json(new { success = false, noReference = true, message = $"İncelemeye ait referans belge (ID: {inspection.ReferenceDocumentId}) bulunamadı. Lütfen geçerli bir referans belge seçiniz." });
                 }
 
                 string physSubVis = MapVirtualToPhysical(inspection.SubmittedImagePath);
@@ -2040,9 +2040,85 @@ namespace Sahtecilik.Controllers
 
         [HttpPost]
         [Authorize]
-                public JsonResult ScanOpticalReaderWithImages()
+        public JsonResult ScanOpticalReaderWithImages()
         {
             return Json(OpticalDeviceManager.ScanWithImages(_dbContext));
+        }
+
+        [HttpPost]
+        [Authorize]
+        public JsonResult SaveScanAsReferenceDocument(string visBase64, string uvBase64, string irBase64, string photoBase64, string country, string documentType, string description)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(visBase64) && string.IsNullOrWhiteSpace(uvBase64) && string.IsNullOrWhiteSpace(irBase64))
+                {
+                    return Json(new { success = false, message = "Kaydedilecek herhangi bir optik goruntu (VIS, UV veya IR) bulunamadi. Lutfen once cihazdan tarama yapiniz." });
+                }
+
+                string countryName = string.IsNullOrWhiteSpace(country) ? "Belirtilmemis Ulke" : country.Trim();
+                string docTypeName = string.IsNullOrWhiteSpace(documentType) ? "Pasaport" : documentType.Trim();
+                string desc = string.IsNullOrWhiteSpace(description)
+                    ? string.Format("Optik okuyucu (3M/Regula) taramasindan dogrudan aktarilan referans numune ({0:dd.MM.yyyy HH:mm})", DateTime.Now)
+                    : description.Trim();
+
+                string visPath = SaveReferenceBase64Image(visBase64, "vis");
+                string uvPath = SaveReferenceBase64Image(uvBase64, "uv");
+                string irPath = SaveReferenceBase64Image(irBase64, "ir");
+
+                var doc = new Sahtecilik.Models.ReferenceDocument
+                {
+                    Country = countryName,
+                    DocumentType = docTypeName,
+                    Description = desc,
+                    VisibleImagePath = visPath,
+                    UvImagePath = uvPath,
+                    IrImagePath = irPath,
+                    CreatedBy = CurrentUserFullName,
+                    CreatedAt = DateTime.Now
+                };
+
+                _referenceDocumentService.Create(doc);
+
+                return Json(new
+                {
+                    success = true,
+                    referenceDocumentId = doc.Id,
+                    referenceDocumentTitle = doc.DocumentType + " - " + doc.Country,
+                    country = doc.Country,
+                    documentType = doc.DocumentType,
+                    message = "'" + doc.DocumentType + " - " + doc.Country + "' referans belgesi basariyla sisteme kaydedildi ve karsilastirma icin aktif olarak secildi."
+                });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = "Referans belge kaydedilirken bir hata olustu: " + ex.Message });
+            }
+        }
+
+        private string SaveReferenceBase64Image(string base64Data, string prefix)
+        {
+            if (string.IsNullOrWhiteSpace(base64Data)) return null;
+            try
+            {
+                string cleanBase64 = base64Data;
+                int commaIdx = cleanBase64.IndexOf(',');
+                if (commaIdx >= 0)
+                {
+                    cleanBase64 = cleanBase64.Substring(commaIdx + 1);
+                }
+                byte[] bytes = Convert.FromBase64String(cleanBase64);
+                string uploadDir = UploadStorage.GetUploadDirectory("References");
+                string fileName = string.Format("ref_{0}_{1:N}.jpg", prefix, Guid.NewGuid());
+                string fullPath = System.IO.Path.Combine(uploadDir, fileName);
+                System.IO.File.WriteAllBytes(fullPath, bytes);
+                return "~/Uploads/References/" + fileName;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.WriteLine("Reference Base64 save error: " + ex.Message);
+                return null;
+            }
         }
 
         private string SaveBase64Image(string base64Data, string prefix)
