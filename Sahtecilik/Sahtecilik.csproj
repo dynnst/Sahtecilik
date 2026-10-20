@@ -227,6 +227,7 @@
     <Compile Include="Services\ReferenceDocumentService.cs" />
     <Compile Include="Services\ForensicProfessionalAssessmentService.cs" />
     <Compile Include="Services\ProtectedReferenceImageService.cs" />
+    <Compile Include="Services\ForensicFeatureExtractor.cs" />
     <Compile Include="Services\UploadStorage.cs" />
     <Compile Include="Services\ViewerSyncModels.cs" />
     <Compile Include="ViewModels\DocumentRegionViewModel.cs" />

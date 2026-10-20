@@ -206,6 +206,8 @@
                     @Html.HiddenFor(m => m.VisibleImageBase64, new { id = "inp-base64-vis" })
                     @Html.HiddenFor(m => m.UvImageBase64, new { id = "inp-base64-uv" })
                     @Html.HiddenFor(m => m.IrImageBase64, new { id = "inp-base64-ir" })
+                    @Html.HiddenFor(m => m.WatermarkImageBase64, new { id = "inp-base64-watermark" })
+                    @Html.HiddenFor(m => m.MicroPrintImageBase64, new { id = "inp-base64-micro" })
                     @Html.HiddenFor(m => m.PhotoCropBase64, new { id = "inp-base64-photo" })
 
                     <div class="mb-3">
@@ -269,20 +271,40 @@
                         <input type="text" name="IrImageUrl" class="form-control" placeholder="veya URL'den otomatik çek (Link yapıştırın)" />
                     </div>
                     <div class="mb-3">
-                        @Html.LabelFor(m => m.WatermarkImage, new { @class = "form-label fw-semibold" })
-                        <span class="badge bg-secondary ms-1">FİLİGRAN</span>
+                        <div class="d-flex align-items-center justify-content-between mb-1">
+                            <div>
+                                @Html.LabelFor(m => m.WatermarkImage, new { @class = "form-label fw-semibold mb-0" })
+                                <span class="badge bg-secondary ms-1">FİLİGRAN</span>
+                            </div>
+                            <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-2 py-0" style="font-size:0.78rem;" onclick="openForensicMagnifier('watermark')" title="Yüksek çözünürlüklü taramadan büyüteç ile filigran alanı seç">
+                                <i class="bi bi-aspect-ratio me-1"></i> Büyüteç ile Seç
+                            </button>
+                        </div>
                         <input type="file" name="WatermarkImage" id="inp-watermark" class="form-control mb-1" accept="image/*" />
                         <div class="mt-2" id="box-preview-watermark" style="display:none;">
-                            <img id="img-preview-watermark" style="max-height:90px; max-width:160px; object-fit:contain; border-radius:6px; border:1px solid #ced4da; padding:2px; background:#fff;" />
+                            <div class="d-flex align-items-center gap-2 mb-1">
+                                <img id="img-preview-watermark" style="max-height:120px; max-width:200px; object-fit:contain; border-radius:6px; border:2px solid #ced4da; padding:2px; background:#fff;" />
+                                <span id="badge-source-watermark" class="badge bg-secondary d-none"><i class="bi bi-water me-1"></i> Optik Okuyucudan Alındı (Filigran Analizi)</span>
+                            </div>
                         </div>
                         <input type="text" name="WatermarkImageUrl" class="form-control" placeholder="veya URL'den otomatik çek (Link yapıştırın)" />
                     </div>
                     <div class="mb-3">
-                        @Html.LabelFor(m => m.MicroPrintImage, new { @class = "form-label fw-semibold" })
-                        <span class="badge bg-dark ms-1">MİKROBASKI</span>
+                        <div class="d-flex align-items-center justify-content-between mb-1">
+                            <div>
+                                @Html.LabelFor(m => m.MicroPrintImage, new { @class = "form-label fw-semibold mb-0" })
+                                <span class="badge bg-dark ms-1">MİKROBASKI</span>
+                            </div>
+                            <button type="button" class="btn btn-outline-dark btn-sm rounded-pill px-2 py-0" style="font-size:0.78rem;" onclick="openForensicMagnifier('micro')" title="Yüksek çözünürlüklü taramadan büyüteç ile mikrobaskı çizgisi seç">
+                                <i class="bi bi-zoom-in me-1"></i> Büyüteç ile Seç
+                            </button>
+                        </div>
                         <input type="file" name="MicroPrintImage" id="inp-micro" class="form-control mb-1" accept="image/*" />
                         <div class="mt-2" id="box-preview-micro" style="display:none;">
-                            <img id="img-preview-micro" style="max-height:90px; max-width:160px; object-fit:contain; border-radius:6px; border:1px solid #ced4da; padding:2px; background:#fff;" />
+                            <div class="d-flex align-items-center gap-2 mb-1">
+                                <img id="img-preview-micro" style="max-height:120px; max-width:200px; object-fit:contain; border-radius:6px; border:2px solid #ced4da; padding:2px; background:#fff;" />
+                                <span id="badge-source-micro" class="badge bg-dark d-none"><i class="bi bi-search me-1"></i> Optik Okuyucudan Alındı (Mikrobaskı Büyütme)</span>
+                            </div>
                         </div>
                         <input type="text" name="MicroPrintImageUrl" class="form-control" placeholder="veya URL'den otomatik çek (Link yapıştırın)" />
                     </div>
@@ -297,6 +319,112 @@
     <div class="d-flex gap-2">
         <button type="submit" class="btn btn-success"><i class="bi bi-check-circle"></i> Kaydet</button>
         @Html.ActionLink("İptal", "Index", null, new { @class = "btn btn-outline-secondary" })
+    </div>
+    <!-- =====================================================================
+         ADLİ DİJİTAL BÜYÜTEÇ VE GÜVENLİK UNSURU SEÇİCİ MODAL (MİKROSKOP)
+         ===================================================================== -->
+    <div class="modal fade" id="modal-forensic-magnifier" tabindex="-1" aria-labelledby="modalForensicTitle" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-centered">
+            <div class="modal-content shadow-lg border-0 rounded-4">
+                <div class="modal-header bg-dark text-white py-3">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="bi bi-search text-warning fs-5"></i>
+                        <div>
+                            <h5 class="modal-title fw-bold mb-0" id="modalForensicTitle">Adli Belge Büyüteci & Güvenlik Unsuru Seçici (Dijital Mikroskop)</h5>
+                            <small class="text-light opacity-75">Taranan yüksek çözünürlüklü belgeden mikroskobik detay veya filigran alanı seçin</small>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+                </div>
+                <div class="modal-body p-3 bg-light">
+                    <!-- Katman Seçici Sekmeler & Büyütme Butonları -->
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 p-2 bg-white rounded-3 border mb-3">
+                        <div class="btn-group" role="group">
+                            <button type="button" class="btn btn-sm btn-outline-primary active" id="btn-mag-layer-vis" onclick="switchMagnifierLayer('vis')">
+                                <i class="bi bi-sun me-1"></i> Görünür Işık (VIS)
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-danger" id="btn-mag-layer-ir" onclick="switchMagnifierLayer('ir')">
+                                <i class="bi bi-eye-slash me-1"></i> Kızılötesi (IR)
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-warning text-dark" id="btn-mag-layer-uv" onclick="switchMagnifierLayer('uv')">
+                                <i class="bi bi-lightbulb me-1"></i> Morötesi (UV)
+                            </button>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="small fw-semibold text-muted">Büyütme Oranı:</span>
+                            <div class="btn-group btn-group-sm" role="group">
+                                <input type="radio" class="btn-check" name="magZoomLevel" id="magZoom2x" value="2" autocomplete="off" onchange="setMagnifierZoom(2)">
+                                <label class="btn btn-outline-secondary" for="magZoom2x">2x</label>
+
+                                <input type="radio" class="btn-check" name="magZoomLevel" id="magZoom4x" value="4" autocomplete="off" checked onchange="setMagnifierZoom(4)">
+                                <label class="btn btn-outline-secondary" for="magZoom4x">4x (Önerilen)</label>
+
+                                <input type="radio" class="btn-check" name="magZoomLevel" id="magZoom8x" value="8" autocomplete="off" onchange="setMagnifierZoom(8)">
+                                <label class="btn btn-outline-secondary" for="magZoom8x">8x (Mikroskobik)</label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row g-3">
+                        <!-- Sol Kolon: Ana Belge Taraması ve Seçici Alan -->
+                        <div class="col-lg-8">
+                            <div class="card border-0 shadow-sm h-100">
+                                <div class="card-header bg-white py-2 d-flex align-items-center justify-content-between">
+                                    <span class="small fw-bold text-secondary">
+                                        <i class="bi bi-bounding-box-circles me-1 text-primary"></i> Belge Üzerinde Alan Seçin (Tıklayıp Sürükleyin)
+                                    </span>
+                                    <span class="badge bg-light text-dark border" id="mag-selection-coords">Seçim: Yok</span>
+                                </div>
+                                <div class="card-body p-2 text-center" style="background:#1e293b; overflow:auto; max-height:540px; border-radius: 0 0 8px 8px;">
+                                    <canvas id="forensic-main-canvas" style="max-width:100%; height:auto; cursor:crosshair; box-shadow:0 4px 16px rgba(0,0,0,0.4);"></canvas>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Sağ Kolon: Büyüteç Lensi & Çıktı Önizleme -->
+                        <div class="col-lg-4">
+                            <div class="card border-0 shadow-sm mb-3">
+                                <div class="card-header bg-white py-2 d-flex align-items-center justify-content-between">
+                                    <span class="small fw-bold text-dark">
+                                        <i class="bi bi-bullseye me-1 text-danger"></i> Canlı Büyüteç Lensi (<span id="mag-zoom-label">4x</span>)
+                                    </span>
+                                    <span class="badge bg-primary rounded-pill" id="mag-target-badge">Hedef: Mikrobaskı</span>
+                                </div>
+                                <div class="card-body p-2 text-center bg-dark" style="border-radius: 0 0 8px 8px;">
+                                    <canvas id="forensic-zoom-canvas" width="320" height="220" style="width:100%; height:220px; object-fit:contain; border:2px solid #475569; border-radius:6px; background:#0f172a;"></canvas>
+                                    <div class="small text-light opacity-75 mt-1" id="mag-zoom-hint">Farenizi sol belgede gezdirin veya alan seçin</div>
+                                </div>
+                            </div>
+
+                            <!-- Seçim Eylem Butonları -->
+                            <div class="card border-0 shadow-sm">
+                                <div class="card-body p-3">
+                                    <div class="d-grid gap-2">
+                                        <button type="button" class="btn btn-dark fw-semibold py-2 shadow-sm" id="btn-crop-as-micro" onclick="applyForensicSelection('micro')">
+                                            <i class="bi bi-search me-1 text-warning"></i> Bu Alanı Mikrobaskı Olarak Ata (4x)
+                                        </button>
+                                        <button type="button" class="btn btn-outline-secondary fw-semibold py-2" id="btn-crop-as-watermark" onclick="applyForensicSelection('watermark')">
+                                            <i class="bi bi-water me-1 text-primary"></i> Bu Alanı Filigran Olarak Ata
+                                        </button>
+                                    </div>
+                                    <div class="alert alert-secondary small mt-3 mb-0 py-2">
+                                        <i class="bi bi-info-circle-fill me-1 text-primary"></i>
+                                        <strong>İpucu:</strong>
+                                        <ul class="mb-0 ps-3 mt-1 text-muted" style="font-size:0.78rem;">
+                                            <li><strong>Mikrobaskı:</strong> Fotoğraf çerçevesi kenarları veya MRZ üstündeki mikro metin bandını seçiniz.</li>
+                                            <li><strong>Filigran:</strong> IR veya VIS katmanında kağıt hamuru içindeki tepe/desen alanını seçiniz.</li>
+                                        </ul>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer py-2 bg-white">
+                    <button type="button" class="btn btn-outline-secondary btn-sm px-3" data-bs-dismiss="modal">Kapat</button>
+                </div>
+            </div>
+        </div>
     </div>
 }
 @section Scripts {
@@ -831,12 +959,30 @@
                             .html('<i class="bi bi-camera-fill me-1"></i> Cihazdan Alındı (IR)');
                     }
 
-                    // 4) Varsa Fotoğraf Kırpımı
+                    // 4) Filigran Görseli (Optik okuyucudan otomatik kağıt yoğunluk / substrat analizi)
+                    if (res.watermarkBase64) {
+                        $('#inp-base64-watermark').val(res.watermarkBase64);
+                        $('#img-preview-watermark').attr('src', 'data:image/jpeg;base64,' + res.watermarkBase64);
+                        $('#box-preview-watermark').show().addClass('scan-glow');
+                        $('#badge-source-watermark').removeClass('d-none bg-secondary bg-warning bg-danger').addClass('bg-secondary')
+                            .html('<i class="bi bi-water me-1"></i> Cihazdan Alındı (Filigran Analizi)');
+                    }
+
+                    // 5) Mikrobaskı Görseli (Optik okuyucudan 4x süper çözünürlük mikrobaskı bandı)
+                    if (res.microBase64) {
+                        $('#inp-base64-micro').val(res.microBase64);
+                        $('#img-preview-micro').attr('src', 'data:image/jpeg;base64,' + res.microBase64);
+                        $('#box-preview-micro').show().addClass('scan-glow');
+                        $('#badge-source-micro').removeClass('d-none bg-secondary bg-success bg-danger').addClass('bg-dark')
+                            .html('<i class="bi bi-search me-1"></i> Cihazdan Alındı (Mikrobaskı 4x)');
+                    }
+
+                    // 6) Varsa Fotoğraf Kırpımı
                     if (res.photoBase64) {
                         $('#inp-base64-photo').val(res.photoBase64);
                     }
 
-                    // 5) Belge alanlarını doldur
+                    // 7) Belge alanlarını doldur
                     populateReferenceFields(res, res.deviceName || "3M / Regula Optik Okuyucu");
 
                     // Glow efektini yavaşça kaldır
@@ -844,7 +990,7 @@
                         $('.scan-glow').removeClass('scan-glow');
                     }, 2500);
 
-                    msg.html('<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> Cihazdan VIS, UV ve IR görselleri başarıyla çekildi ve forma yerleştirildi! Dilerseniz "Dosya Seç" ile değiştirebilirsiniz.</span>');
+                    msg.html('<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> Cihazdan VIS, UV, IR, Filigran ve Mikrobaskı görselleri başarıyla çekildi ve forma yerleştirildi! Dilerseniz "Büyüteç ile Seç" veya "Dosya Seç" ile değiştirebilirsiniz.</span>');
                 } else {
                     playScanBeep(false);
                     var errMsg = (res && res.message) ? res.message : 'Okuyucudan görüntü alınamadı. Cihazın bağlı ve belgenin okuyucu camında olduğundan emin olunuz.';
@@ -1000,5 +1146,306 @@
                 }
             });
         });
+        /* ==========================================================================
+           ADLİ DİJİTAL BÜYÜTEÇ VE GÜVENLİK UNSURU SEÇİCİ (MİKROSKOP)
+           ========================================================================== */
+        var magState = {
+            target: 'micro',
+            activeLayer: 'vis',
+            zoomLevel: 4,
+            isDragging: false,
+            startX: 0,
+            startY: 0,
+            rectX: 0,
+            rectY: 0,
+            rectW: 0,
+            rectH: 0,
+            hasSelection: false,
+            imgElement: null,
+            imgNaturalW: 0,
+            imgNaturalH: 0,
+            lastMouseX: 0,
+            lastMouseY: 0
+        };
+
+        function openForensicMagnifier(targetType) {
+            magState.target = targetType || 'micro';
+            $('#mag-target-badge').text(magState.target === 'watermark' ? 'Hedef: Filigran' : 'Hedef: Mikrobaskı')
+                .removeClass('bg-primary bg-secondary bg-dark')
+                .addClass(magState.target === 'watermark' ? 'bg-secondary' : 'bg-dark');
+
+            if (magState.target === 'watermark' && $('#inp-base64-ir').val()) {
+                switchMagnifierLayer('ir');
+            } else {
+                switchMagnifierLayer('vis');
+            }
+
+            var modalEl = document.getElementById('modal-forensic-magnifier');
+            var modalInst = bootstrap.Modal.getOrCreateInstance(modalEl);
+            modalInst.show();
+
+            setTimeout(function () {
+                initForensicCanvas();
+            }, 300);
+        }
+
+        function switchMagnifierLayer(layer) {
+            magState.activeLayer = layer;
+            $('#btn-mag-layer-vis, #btn-mag-layer-ir, #btn-mag-layer-uv').removeClass('active');
+            $('#btn-mag-layer-' + layer).addClass('active');
+            initForensicCanvas();
+        }
+
+        function setMagnifierZoom(zoom) {
+            magState.zoomLevel = parseInt(zoom, 10) || 4;
+            $('#mag-zoom-label').text(magState.zoomLevel + 'x');
+            renderZoomCanvas(magState.lastMouseX || 0, magState.lastMouseY || 0);
+        }
+
+        function initForensicCanvas() {
+            var layer = magState.activeLayer;
+            var src = '';
+            var b64Val = $('#inp-base64-' + layer).val();
+            if (b64Val) {
+                src = 'data:image/jpeg;base64,' + b64Val;
+            } else {
+                var previewImg = $('#img-preview-' + layer);
+                if (previewImg.length && previewImg.attr('src')) {
+                    src = previewImg.attr('src');
+                }
+            }
+
+            if (!src) {
+                if (layer !== 'vis') {
+                    switchMagnifierLayer('vis');
+                    return;
+                }
+                alert('Büyüteci kullanabilmek için önce cihazdan tarama yapınız veya bir görsel yükleyiniz.');
+                return;
+            }
+
+            var img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = function () {
+                magState.imgElement = img;
+                magState.imgNaturalW = img.naturalWidth || img.width;
+                magState.imgNaturalH = img.naturalHeight || img.height;
+
+                var canvas = document.getElementById('forensic-main-canvas');
+                if (!canvas) return;
+
+                canvas.width = magState.imgNaturalW;
+                canvas.height = magState.imgNaturalH;
+
+                drawMainCanvas();
+                setupCanvasEvents(canvas);
+
+                if (!magState.hasSelection) {
+                    if (magState.target === 'micro') {
+                        magState.rectX = Math.round(magState.imgNaturalW * 0.18);
+                        magState.rectY = Math.round(magState.imgNaturalH * 0.72);
+                        magState.rectW = Math.round(magState.imgNaturalW * 0.64);
+                        magState.rectH = Math.round(magState.imgNaturalH * 0.10);
+                        magState.hasSelection = true;
+                    } else {
+                        magState.rectX = Math.round(magState.imgNaturalW * 0.25);
+                        magState.rectY = Math.round(magState.imgNaturalH * 0.20);
+                        magState.rectW = Math.round(magState.imgNaturalW * 0.50);
+                        magState.rectH = Math.round(magState.imgNaturalH * 0.45);
+                        magState.hasSelection = true;
+                    }
+                    drawMainCanvas();
+                    updateSelectionLabel();
+                    renderZoomFromSelection();
+                }
+            };
+            img.src = src;
+        }
+
+        function drawMainCanvas() {
+            var canvas = document.getElementById('forensic-main-canvas');
+            if (!canvas || !magState.imgElement) return;
+            var ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(magState.imgElement, 0, 0, canvas.width, canvas.height);
+
+            if (magState.hasSelection && magState.rectW > 5 && magState.rectH > 5) {
+                ctx.save();
+                ctx.strokeStyle = magState.target === 'watermark' ? '#0d6efd' : '#f59e0b';
+                ctx.lineWidth = 4;
+                ctx.setLineDash([8, 4]);
+                ctx.strokeRect(magState.rectX, magState.rectY, magState.rectW, magState.rectH);
+                ctx.fillStyle = magState.target === 'watermark' ? 'rgba(13, 110, 253, 0.18)' : 'rgba(245, 158, 11, 0.18)';
+                ctx.fillRect(magState.rectX, magState.rectY, magState.rectW, magState.rectH);
+                ctx.restore();
+            }
+        }
+
+        function setupCanvasEvents(canvas) {
+            canvas.onmousedown = function (e) {
+                var pos = getCanvasPos(canvas, e);
+                magState.isDragging = true;
+                magState.startX = pos.x;
+                magState.startY = pos.y;
+                magState.rectX = pos.x;
+                magState.rectY = pos.y;
+                magState.rectW = 0;
+                magState.rectH = 0;
+                magState.hasSelection = true;
+            };
+
+            canvas.onmousemove = function (e) {
+                var pos = getCanvasPos(canvas, e);
+                magState.lastMouseX = pos.x;
+                magState.lastMouseY = pos.y;
+
+                if (magState.isDragging) {
+                    var x = Math.min(magState.startX, pos.x);
+                    var y = Math.min(magState.startY, pos.y);
+                    var w = Math.abs(pos.x - magState.startX);
+                    var h = Math.abs(pos.y - magState.startY);
+                    magState.rectX = Math.round(x);
+                    magState.rectY = Math.round(y);
+                    magState.rectW = Math.round(w);
+                    magState.rectH = Math.round(h);
+                    drawMainCanvas();
+                    updateSelectionLabel();
+                    renderZoomFromSelection();
+                } else if (!magState.hasSelection) {
+                    renderZoomCanvas(pos.x, pos.y);
+                }
+            };
+
+            window.onmouseup = function () {
+                if (magState.isDragging) {
+                    magState.isDragging = false;
+                    if (magState.rectW < 10 || magState.rectH < 10) {
+                        magState.hasSelection = false;
+                        drawMainCanvas();
+                    } else {
+                        renderZoomFromSelection();
+                    }
+                    updateSelectionLabel();
+                }
+            };
+        }
+
+        function getCanvasPos(canvas, e) {
+            var rect = canvas.getBoundingClientRect();
+            var scaleX = canvas.width / rect.width;
+            var scaleY = canvas.height / rect.height;
+            return {
+                x: Math.round((e.clientX - rect.left) * scaleX),
+                y: Math.round((e.clientY - rect.top) * scaleY)
+            };
+        }
+
+        function updateSelectionLabel() {
+            var el = $('#mag-selection-coords');
+            if (magState.hasSelection && magState.rectW > 0) {
+                el.text('Seçim: ' + magState.rectW + ' x ' + magState.rectH + ' px (' + magState.rectX + ',' + magState.rectY + ')');
+            } else {
+                el.text('Seçim: Yok');
+            }
+        }
+
+        function renderZoomCanvas(cx, cy) {
+            var zoomCanvas = document.getElementById('forensic-zoom-canvas');
+            if (!zoomCanvas || !magState.imgElement) return;
+            var zctx = zoomCanvas.getContext('2d');
+            zctx.clearRect(0, 0, zoomCanvas.width, zoomCanvas.height);
+            var zoom = magState.zoomLevel;
+            var srcW = zoomCanvas.width / zoom;
+            var srcH = zoomCanvas.height / zoom;
+            var sx = Math.max(0, Math.min(cx - srcW / 2, magState.imgNaturalW - srcW));
+            var sy = Math.max(0, Math.min(cy - srcH / 2, magState.imgNaturalH - srcH));
+            zctx.imageSmoothingEnabled = false;
+            zctx.drawImage(magState.imgElement, sx, sy, srcW, srcH, 0, 0, zoomCanvas.width, zoomCanvas.height);
+            zctx.strokeStyle = 'rgba(239, 68, 68, 0.7)';
+            zctx.lineWidth = 1;
+            zctx.beginPath();
+            zctx.moveTo(zoomCanvas.width / 2, 0);
+            zctx.lineTo(zoomCanvas.width / 2, zoomCanvas.height);
+            zctx.moveTo(0, zoomCanvas.height / 2);
+            zctx.lineTo(zoomCanvas.width, zoomCanvas.height / 2);
+            zctx.stroke();
+        }
+
+        function renderZoomFromSelection() {
+            var zoomCanvas = document.getElementById('forensic-zoom-canvas');
+            if (!zoomCanvas || !magState.imgElement || !magState.hasSelection) return;
+            var zctx = zoomCanvas.getContext('2d');
+            zctx.clearRect(0, 0, zoomCanvas.width, zoomCanvas.height);
+            zctx.imageSmoothingEnabled = true;
+            zctx.imageSmoothingQuality = 'high';
+            zctx.drawImage(magState.imgElement,
+                magState.rectX, magState.rectY, magState.rectW, magState.rectH,
+                0, 0, zoomCanvas.width, zoomCanvas.height);
+        }
+
+        function applyForensicSelection(type) {
+            if (!magState.imgElement || !magState.hasSelection || magState.rectW < 10 || magState.rectH < 10) {
+                alert('Lütfen önce belge üzerinde bir alan seçiniz (tıklayıp sürükleyiniz).');
+                return;
+            }
+            var visB64 = $('#inp-base64-vis').val() || '';
+            var irB64 = $('#inp-base64-ir').val() || '';
+            $.ajax({
+                url: '@Url.Action("ExtractForensicFeature", "ReferenceDocument")',
+                type: 'POST',
+                data: {
+                    visBase64: visB64,
+                    irBase64: irB64,
+                    featureType: type,
+                    x: magState.rectX,
+                    y: magState.rectY,
+                    width: magState.rectW,
+                    height: magState.rectH
+                }
+            }).done(function (res) {
+                if (res && res.success && res.imageBase64) {
+                    setFeatureResult(type, res.imageBase64);
+                } else {
+                    extractCanvasCrop(type);
+                }
+            }).fail(function () {
+                extractCanvasCrop(type);
+            });
+        }
+
+        function extractCanvasCrop(type) {
+            var tempCanvas = document.createElement('canvas');
+            var zoom = (type === 'micro') ? 4 : 2;
+            tempCanvas.width = Math.min(2400, magState.rectW * zoom);
+            tempCanvas.height = Math.round(magState.rectH * (tempCanvas.width / magState.rectW));
+            var tctx = tempCanvas.getContext('2d');
+            tctx.imageSmoothingEnabled = true;
+            tctx.imageSmoothingQuality = 'high';
+            tctx.drawImage(magState.imgElement,
+                magState.rectX, magState.rectY, magState.rectW, magState.rectH,
+                0, 0, tempCanvas.width, tempCanvas.height);
+            var b64 = tempCanvas.toDataURL('image/jpeg', 0.92);
+            var clean = b64.replace(/^data:image\/jpeg;base64,/, '');
+            setFeatureResult(type, clean);
+        }
+
+        function setFeatureResult(type, base64Data) {
+            var isWatermark = (type === 'watermark');
+            var k = isWatermark ? 'watermark' : 'micro';
+            $('#inp-base64-' + k).val(base64Data);
+            $('#img-preview-' + k).attr('src', 'data:image/jpeg;base64,' + base64Data);
+            $('#box-preview-' + k).show().addClass('scan-glow');
+            var badge = $('#badge-source-' + k);
+            badge.removeClass('d-none bg-secondary bg-dark bg-success')
+                .addClass(isWatermark ? 'bg-secondary' : 'bg-dark')
+                .html('<i class="bi bi-bullseye me-1"></i> Büyüteç ile Seçildi (' + (isWatermark ? 'Filigran' : 'Mikrobaskı 4x') + ')');
+            var modalEl = document.getElementById('modal-forensic-magnifier');
+            var modalInst = bootstrap.Modal.getInstance(modalEl);
+            if (modalInst) modalInst.hide();
+            playScanBeep(true);
+            setTimeout(function () {
+                $('#box-preview-' + k).removeClass('scan-glow');
+            }, 2000);
+        }
     </script>
 }

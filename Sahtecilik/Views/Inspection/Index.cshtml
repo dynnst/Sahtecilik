@@ -1557,6 +1557,8 @@
                         country: country,
                         documentType: docType,
                         description: desc,
+                        watermarkBase64: (window.lastScannedData && window.lastScannedData.watermarkBase64) || null,
+                        microBase64: (window.lastScannedData && window.lastScannedData.microBase64) || null,
                         __RequestVerificationToken: $('input[name="__RequestVerificationToken"]').val()
                     },
                     success: function (res) {

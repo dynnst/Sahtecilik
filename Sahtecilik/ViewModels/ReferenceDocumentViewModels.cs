@@ -47,6 +47,8 @@ namespace Sahtecilik.ViewModels
         public string VisibleImageBase64 { get; set; }
         public string UvImageBase64 { get; set; }
         public string IrImageBase64 { get; set; }
+        public string WatermarkImageBase64 { get; set; }
+        public string MicroPrintImageBase64 { get; set; }
         public string PhotoCropBase64 { get; set; }
 
         [Display(Name = "PDF Sayfası")]

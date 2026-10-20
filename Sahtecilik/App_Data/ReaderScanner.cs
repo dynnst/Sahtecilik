@@ -92,6 +92,7 @@ namespace Sahtecilik.ReaderScanner
                 string uvBase64 = GetImageBase64(MMM.Readers.FullPage.DataType.CD_IMAGEUV);
                 string irBase64 = GetImageBase64(MMM.Readers.FullPage.DataType.CD_IMAGEIR);
                 string photoBase64 = GetImageBase64(MMM.Readers.FullPage.DataType.CD_IMAGEPHOTO);
+                string coaxVisBase64 = GetImageBase64(MMM.Readers.FullPage.DataType.CD_IMAGECOAXVIS);
 
                 string docType = "";
                 string line1 = "";
@@ -124,7 +125,8 @@ namespace Sahtecilik.ReaderScanner
                 sb.AppendFormat("\"visBase64\":{0},", EscapeJson(visBase64));
                 sb.AppendFormat("\"uvBase64\":{0},", EscapeJson(uvBase64));
                 sb.AppendFormat("\"irBase64\":{0},", EscapeJson(irBase64));
-                sb.AppendFormat("\"photoBase64\":{0}", EscapeJson(photoBase64));
+                sb.AppendFormat("\"photoBase64\":{0},", EscapeJson(photoBase64));
+                sb.AppendFormat("\"coaxVisBase64\":{0}", EscapeJson(coaxVisBase64));
                 sb.Append("}");
 
                 Console.WriteLine(sb.ToString());

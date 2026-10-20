@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -473,6 +473,10 @@ namespace Sahtecilik.Controllers
                 }
 
                 doc.WatermarkImagePath = SaveUploadedFile(vm.WatermarkImage, "watermark", selectedPage);
+                if (doc.WatermarkImagePath == null && !string.IsNullOrWhiteSpace(vm.WatermarkImageBase64))
+                {
+                    doc.WatermarkImagePath = SaveBase64Image(vm.WatermarkImageBase64, "watermark");
+                }
                 if (doc.WatermarkImagePath == null && !string.IsNullOrWhiteSpace(vm.WatermarkImageUrl))
                 {
                     doc.WatermarkImagePath = SaveFileFromUrl(vm.WatermarkImageUrl, "watermark", out err, selectedPage);
@@ -480,6 +484,10 @@ namespace Sahtecilik.Controllers
                 }
 
                 doc.MicroPrintImagePath = SaveUploadedFile(vm.MicroPrintImage, "microprint", selectedPage);
+                if (doc.MicroPrintImagePath == null && !string.IsNullOrWhiteSpace(vm.MicroPrintImageBase64))
+                {
+                    doc.MicroPrintImagePath = SaveBase64Image(vm.MicroPrintImageBase64, "microprint");
+                }
                 if (doc.MicroPrintImagePath == null && !string.IsNullOrWhiteSpace(vm.MicroPrintImageUrl))
                 {
                     doc.MicroPrintImagePath = SaveFileFromUrl(vm.MicroPrintImageUrl, "microprint", out err, selectedPage);
@@ -587,11 +595,15 @@ namespace Sahtecilik.Controllers
 
             if (vm.WatermarkImage != null && vm.WatermarkImage.ContentLength > 0)
                 doc.WatermarkImagePath = SaveUploadedFile(vm.WatermarkImage, "watermark");
+            else if (!string.IsNullOrWhiteSpace(vm.WatermarkImageBase64))
+                doc.WatermarkImagePath = SaveBase64Image(vm.WatermarkImageBase64, "watermark");
             else if (!string.IsNullOrWhiteSpace(vm.WatermarkImageUrl))
                 doc.WatermarkImagePath = SaveFileFromUrl(vm.WatermarkImageUrl, "watermark");
 
             if (vm.MicroPrintImage != null && vm.MicroPrintImage.ContentLength > 0)
                 doc.MicroPrintImagePath = SaveUploadedFile(vm.MicroPrintImage, "microprint");
+            else if (!string.IsNullOrWhiteSpace(vm.MicroPrintImageBase64))
+                doc.MicroPrintImagePath = SaveBase64Image(vm.MicroPrintImageBase64, "microprint");
             else if (!string.IsNullOrWhiteSpace(vm.MicroPrintImageUrl))
                 doc.MicroPrintImagePath = SaveFileFromUrl(vm.MicroPrintImageUrl, "microprint");
 
@@ -1985,6 +1997,29 @@ namespace Sahtecilik.Controllers
             catch (Exception ex)
             {
                 return Json(new { success = false, message = "Otomatik analiz hatası: " + ex.Message });
+            }
+        }
+
+        [HttpPost]
+        [Authorize]
+        public JsonResult ExtractForensicFeature(string visBase64, string irBase64, string featureType, int? x, int? y, int? width, int? height)
+        {
+            try
+            {
+                if (string.Equals(featureType, "watermark", StringComparison.OrdinalIgnoreCase))
+                {
+                    string res = ForensicFeatureExtractor.ExtractWatermarkBase64(visBase64, irBase64);
+                    return Json(new { success = !string.IsNullOrWhiteSpace(res), imageBase64 = res });
+                }
+                else
+                {
+                    string res = ForensicFeatureExtractor.ExtractMicroprintBase64(visBase64, x, y, width, height);
+                    return Json(new { success = !string.IsNullOrWhiteSpace(res), imageBase64 = res });
+                }
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = ex.Message });
             }
         }
 

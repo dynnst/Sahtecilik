@@ -2047,7 +2047,7 @@ namespace Sahtecilik.Controllers
 
         [HttpPost]
         [Authorize]
-        public JsonResult SaveScanAsReferenceDocument(string visBase64, string uvBase64, string irBase64, string photoBase64, string country, string documentType, string description)
+        public JsonResult SaveScanAsReferenceDocument(string visBase64, string uvBase64, string irBase64, string photoBase64, string country, string documentType, string description, string watermarkBase64 = null, string microBase64 = null)
         {
             try
             {
@@ -2066,6 +2066,18 @@ namespace Sahtecilik.Controllers
                 string uvPath = SaveReferenceBase64Image(uvBase64, "uv");
                 string irPath = SaveReferenceBase64Image(irBase64, "ir");
 
+                if (string.IsNullOrWhiteSpace(watermarkBase64))
+                {
+                    watermarkBase64 = ForensicFeatureExtractor.ExtractWatermarkBase64(visBase64, irBase64);
+                }
+                if (string.IsNullOrWhiteSpace(microBase64))
+                {
+                    microBase64 = ForensicFeatureExtractor.ExtractMicroprintBase64(visBase64);
+                }
+
+                string watermarkPath = SaveReferenceBase64Image(watermarkBase64, "watermark");
+                string microPath = SaveReferenceBase64Image(microBase64, "microprint");
+
                 var doc = new Sahtecilik.Models.ReferenceDocument
                 {
                     Country = countryName,
@@ -2074,6 +2086,8 @@ namespace Sahtecilik.Controllers
                     VisibleImagePath = visPath,
                     UvImagePath = uvPath,
                     IrImagePath = irPath,
+                    WatermarkImagePath = watermarkPath,
+                    MicroPrintImagePath = microPath,
                     CreatedBy = CurrentUserFullName,
                     CreatedAt = DateTime.Now
                 };

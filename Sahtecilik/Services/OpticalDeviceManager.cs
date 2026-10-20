@@ -276,6 +276,7 @@ namespace Sahtecilik.Services
                         string uvBase64 = (string)jsonObj["uvBase64"] ?? "";
                         string irBase64 = (string)jsonObj["irBase64"] ?? "";
                         string photoBase64 = (string)jsonObj["photoBase64"] ?? "";
+                        string coaxVisBase64 = (string)jsonObj["coaxVisBase64"] ?? "";
                         string line1 = (string)jsonObj["line1"] ?? "";
                         string line2 = (string)jsonObj["line2"] ?? "";
                         string line3 = (string)jsonObj["line3"] ?? "";
@@ -316,13 +317,26 @@ namespace Sahtecilik.Services
                             };
                         }
 
+                        // Optik okuyucudan alınan yüksek çözünürlüklü taramadan Adli Filigran ve Mikrobaskı katmanlarını ayıkla
+                        string watermarkBase64 = null;
+                        string microBase64 = null;
+                        try
+                        {
+                            watermarkBase64 = ForensicFeatureExtractor.ExtractWatermarkBase64(visBase64, irBase64, coaxVisBase64);
+                            microBase64 = ForensicFeatureExtractor.ExtractMicroprintBase64(visBase64);
+                        }
+                        catch { }
+
                         return new
                         {
                             success = true,
                             visBase64 = visBase64,
                             uvBase64 = uvBase64,
                             irBase64 = irBase64,
+                            watermarkBase64 = watermarkBase64,
+                            microBase64 = microBase64,
                             photoBase64 = photoBase64,
+                            coaxVisBase64 = coaxVisBase64,
                             summary = parsed.Summary ?? "Optik okuyucudan VIS, UV ve IR görselleri başarıyla aktarıldı",
                             documentType = parsed.DocumentType,
                             country = parsed.IssuingCountry,
