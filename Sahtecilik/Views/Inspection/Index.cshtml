@@ -1,4 +1,4 @@
-﻿@using Sahtecilik.Models
+@using Sahtecilik.Models
 @{
     ViewBag.Title = "Adli Belge İnceleme ve Hızlı Teşhis Merkezi";
     var availableDocs = ViewBag.AvailableDocuments as IEnumerable<ReferenceDocument> ?? new List<ReferenceDocument>();
@@ -248,21 +248,94 @@
                 <div class="p-3 bg-light rounded-4 border mb-0">
                     <div class="row align-items-center g-3">
                         <div class="col-lg-7">
-                            <label class="form-label fw-bold text-dark mb-1">
-                                <i class="bi bi-bookmark-check-fill me-1 text-success"></i> Karşılaştırılacak Orijinal Referans Numune <span class="text-danger">*</span>
-                            </label>
-                            <select name="referenceDocumentId" id="sel-reference-doc" class="form-select form-select-lg shadow-sm border bg-white">
+                            <div class="d-flex align-items-center justify-content-between mb-1">
+                                <label class="form-label fw-bold text-dark mb-0">
+                                    <i class="bi bi-bookmark-check-fill me-1 text-success"></i> Karşılaştırılacak Orijinal Referans Numune <span class="text-danger">*</span>
+                                </label>
+                                <span class="badge bg-light text-muted border">@availableDocs.Count() Kayıtlı Numune</span>
+                            </div>
+
+                            <!-- Gizli Backing Select (Geriye Dönük %100 Kod, AJAX ve Form Uyumluluğu) -->
+                            <select name="referenceDocumentId" id="sel-reference-doc" class="d-none">
                                 <option value="0">⚠️ Referans Numune Seçiniz (veya Otomatik MRZ Eşlemesi Bekleniyor)</option>
                                 @foreach (var doc in availableDocs)
                                 {
-                                    <option value="@doc.Id" @(activeRef != null && activeRef.Id == doc.Id ? "selected" : "")>
+                                    var hasUv = !string.IsNullOrEmpty(doc.UvImagePath);
+                                    var hasIr = !string.IsNullOrEmpty(doc.IrImagePath);
+                                    var hasWm = !string.IsNullOrEmpty(doc.WatermarkImagePath);
+                                    var hasMicro = !string.IsNullOrEmpty(doc.MicroPrintImagePath);
+                                    <option value="@doc.Id" 
+                                            @(activeRef != null && activeRef.Id == doc.Id ? "selected" : "")
+                                            data-country="@doc.Country"
+                                            data-type="@doc.DocumentType"
+                                            data-vis-url="@Url.Action("Image", "ReferenceDocument", new { id = doc.Id, layer = "vis" })"
+                                            data-has-uv="@(hasUv ? "true" : "false")"
+                                            data-has-ir="@(hasIr ? "true" : "false")"
+                                            data-has-wm="@(hasWm ? "true" : "false")"
+                                            data-has-micro="@(hasMicro ? "true" : "false")">
                                         @doc.DocumentType – @doc.Country
                                     </option>
                                 }
                             </select>
+
+                            <!-- Kompakt Referans Seçim Kartı (Hiç Aşağı Sarkmaz, Sabit Yükseklikli) -->
+                            <div class="card border rounded-3 p-2 bg-white shadow-sm ref-compact-card @(activeRef != null ? "has-selection" : "")" id="ref-compact-card-index">
+                                <!-- Boş Durum (Referans Seçilmediğinde) -->
+                                <div class="ref-empty-view d-flex align-items-center justify-content-between gap-3 p-1 @(activeRef != null ? "d-none" : "")">
+                                    <div class="d-flex align-items-center gap-3">
+                                        <div class="rounded-3 bg-light border d-flex align-items-center justify-content-center text-muted" style="width: 52px; height: 42px;">
+                                            <i class="bi bi-shield-slash fs-4 text-secondary"></i>
+                                        </div>
+                                        <div>
+                                            <div class="fw-bold text-dark small">Referans Numune Seçilmedi</div>
+                                            <div class="text-muted" style="font-size: 0.75rem;">
+                                                <span class="badge bg-warning text-dark me-1">Zorunlu</span>
+                                                Katalogdan altın standart numune seçin veya optik cihazdan okutun.
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <button type="button" class="btn btn-outline-primary btn-sm fw-bold px-3 py-2 d-flex align-items-center gap-2 btn-open-ref-picker shadow-sm" data-bs-toggle="modal" data-bs-target="#modal-ref-doc-picker" data-picker-target="#sel-reference-doc">
+                                        <i class="bi bi-search"></i>
+                                        <span>Katalogdan Seç</span>
+                                    </button>
+                                </div>
+
+                                <!-- Seçili Durum (Referans Belirlendiğinde) -->
+                                <div class="ref-selected-view @(activeRef != null ? "d-flex" : "d-none") align-items-center justify-content-between gap-3 p-1">
+                                    <div class="d-flex align-items-center gap-3 overflow-hidden">
+                                        <div class="rounded-2 border overflow-hidden bg-dark position-relative flex-shrink-0" style="width: 58px; height: 42px;">
+                                            <img src="@(activeRef != null ? Url.Action("Image", "ReferenceDocument", new { id = activeRef.Id, layer = "vis" }) : "")" alt="Referans Önizleme" class="ref-thumb-img w-100 h-100" style="object-fit: cover;" />
+                                            <span class="position-absolute bottom-0 end-0 badge bg-dark bg-opacity-75 p-0 px-1" style="font-size: 0.6rem;">VIS</span>
+                                        </div>
+                                        <div class="overflow-hidden">
+                                            <div class="d-flex align-items-center gap-2">
+                                                <span class="badge bg-primary text-white ref-country-badge"><i class="bi bi-flag-fill me-1"></i>@(activeRef != null ? activeRef.Country : "Ülke")</span>
+                                                <span class="fw-bold text-dark text-truncate small ref-title-text">@(activeRef != null ? activeRef.DocumentType : "Belge")</span>
+                                                <span class="badge bg-light text-secondary border ref-id-badge">#@(activeRef != null ? activeRef.Id : 0)</span>
+                                            </div>
+                                            <div class="d-flex align-items-center gap-1 mt-1 ref-layers-badge-container">
+                                                <span class="badge bg-info bg-opacity-10 text-primary border border-info border-opacity-25 py-0 px-1" style="font-size: 0.65rem;">VIS</span>
+                                                <span class="badge bg-warning bg-opacity-10 text-dark border border-warning border-opacity-50 py-0 px-1 ref-badge-uv @(activeRef != null && !string.IsNullOrEmpty(activeRef.UvImagePath) ? "" : "d-none")" style="font-size: 0.65rem;">UV</span>
+                                                <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 py-0 px-1 ref-badge-ir @(activeRef != null && !string.IsNullOrEmpty(activeRef.IrImagePath) ? "" : "d-none")" style="font-size: 0.65rem;">IR</span>
+                                                <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 py-0 px-1 ref-badge-wm @(activeRef != null && !string.IsNullOrEmpty(activeRef.WatermarkImagePath) ? "" : "d-none")" style="font-size: 0.65rem;">WM</span>
+                                                <span class="badge bg-dark bg-opacity-10 text-dark border border-dark border-opacity-25 py-0 px-1 ref-badge-micro @(activeRef != null && !string.IsNullOrEmpty(activeRef.MicroPrintImagePath) ? "" : "d-none")" style="font-size: 0.65rem;">Mikro</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                                        <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold btn-open-ref-picker" data-bs-toggle="modal" data-bs-target="#modal-ref-doc-picker" data-picker-target="#sel-reference-doc" title="Farklı bir referans seç">
+                                            <i class="bi bi-arrow-repeat me-1"></i>Değiştir
+                                        </button>
+                                        <button type="button" class="btn btn-outline-danger btn-sm ref-clear-btn" title="Seçimi Kaldır" data-picker-target="#sel-reference-doc">
+                                            <i class="bi bi-x-lg"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
                             <div class="small text-muted mt-1">
                                 <i class="bi bi-shield-exclamation text-danger me-1"></i>
-                                <strong>Önemli Kural:</strong> Sistem bir referans numune olmadan kesinlikle teşhis veya yorumlama yapmaz. Listede numune yoksa aşağıdaki butondan taramayı referans olarak kaydedebilirsiniz.
+                                <strong>Önemli Kural:</strong> Sistem bir referans numune olmadan kesinlikle teşhis veya yorumlama yapmaz. Listede numune yoksa optik taramayı referans olarak kaydedebilirsiniz.
                             </div>
                         </div>
 
@@ -423,6 +496,9 @@
             </div>
         </div>
     </div>
+
+    <!-- MODAL: REFERANS BELGE ARAMA VE SEÇİM KATALOĞU (YENİDEN KULLANILABİLİR KOMPONENT) -->
+    @Html.Partial("_ReferenceDocumentPickerModal", (IEnumerable<Sahtecilik.Models.ReferenceDocument>)availableDocs)
 
     <!-- 2. CANLI İLERLEME HESAPLAMA MOTORU (Pipeline Progress) -->
     <div class="card border-0 shadow-sm rounded-4 mb-4 d-none" id="card-pipeline-progress">
@@ -1580,6 +1656,7 @@
 
                             // Dropdown'a yeni referansı ekle ve seç
                             var newOpt = new Option(res.referenceDocumentTitle, res.referenceDocumentId, true, true);
+                            $(newOpt).data('type', docType).data('country', country).data('vis-url', '/ReferenceDocument/Image?id=' + res.referenceDocumentId + '&layer=vis');
                             $('#sel-reference-doc').append(newOpt).trigger('change');
 
                             // UI bildirimlerini güncelle

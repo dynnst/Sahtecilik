@@ -1,4 +1,4 @@
-﻿@model Sahtecilik.ViewModels.InspectionCreateViewModel
+@model Sahtecilik.ViewModels.InspectionCreateViewModel
 @{
     ViewBag.Title = "Yeni İnceleme Başlat";
 }
@@ -235,12 +235,26 @@
                                 }
                                 else
                                 {
-                                    <select name="ReferenceDocumentId" id="sel-ref-doc" class="form-select form-select-lg shadow-sm border border-success border-opacity-50 bg-light fw-semibold" required>
+                                    var activeRefDoc = Model.AvailableDocuments.FirstOrDefault(d => d.Id == Model.ReferenceDocumentId);
+
+                                    <!-- Gizli Backing Select (Form ve Doğrulama Uyumluluğu) -->
+                                    <select name="ReferenceDocumentId" id="sel-ref-doc" class="d-none" required>
                                         <option value="">-- Karşılaştırılacak Referans Belgeyi Seçiniz --</option>
                                         @foreach (var doc in Model.AvailableDocuments)
                                         {
+                                            var hasUv = !string.IsNullOrEmpty(doc.UvImagePath);
+                                            var hasIr = !string.IsNullOrEmpty(doc.IrImagePath);
+                                            var hasWm = !string.IsNullOrEmpty(doc.WatermarkImagePath);
+                                            var hasMicro = !string.IsNullOrEmpty(doc.MicroPrintImagePath);
                                             <option value="@doc.Id"
                                                     @(Model.ReferenceDocumentId == doc.Id ? "selected" : "")
+                                                    data-country="@doc.Country"
+                                                    data-type="@doc.DocumentType"
+                                                    data-vis-url="@Url.Action("Image", "ReferenceDocument", new { id = doc.Id, layer = "vis" })"
+                                                    data-has-uv="@(hasUv ? "true" : "false")"
+                                                    data-has-ir="@(hasIr ? "true" : "false")"
+                                                    data-has-wm="@(hasWm ? "true" : "false")"
+                                                    data-has-micro="@(hasMicro ? "true" : "false")"
                                                     data-ref-vis="ref:@doc.Id:vis"
                                                     data-ref-uv="ref:@doc.Id:uv"
                                                     data-ref-ir="ref:@doc.Id:ir"
@@ -248,6 +262,61 @@
                                                     data-ref-micro="ref:@doc.Id:micro">@doc.DocumentType – @doc.Country</option>
                                         }
                                     </select>
+
+                                    <!-- Kompakt Referans Seçim Kartı (Sayfayı Aşağı Sarkıtmayan Sabit Widget) -->
+                                    <div class="card border rounded-3 p-2 bg-white shadow-sm ref-compact-card @(activeRefDoc != null ? "has-selection" : "")" id="ref-compact-card-create">
+                                        <!-- Boş Durum (Referans Henüz Seçilmediğinde) -->
+                                        <div class="ref-empty-view d-flex align-items-center justify-content-between gap-3 p-1 @(activeRefDoc != null ? "d-none" : "")">
+                                            <div class="d-flex align-items-center gap-3">
+                                                <div class="rounded-3 bg-light border d-flex align-items-center justify-content-center text-muted" style="width: 52px; height: 42px;">
+                                                    <i class="bi bi-shield-slash fs-4 text-secondary"></i>
+                                                </div>
+                                                <div>
+                                                    <div class="fw-bold text-dark small">Karşılaştırılacak Referans Belge Seçilmedi</div>
+                                                    <div class="text-muted" style="font-size: 0.75rem;">
+                                                        <span class="badge bg-warning text-dark me-1">Zorunlu</span>
+                                                        Adli karşılaştırma için katalogdan bir orijinal referans numune seçiniz.
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <button type="button" class="btn btn-outline-primary btn-sm fw-bold px-3 py-2 d-flex align-items-center gap-2 btn-open-ref-picker shadow-sm" data-bs-toggle="modal" data-bs-target="#modal-ref-doc-picker" data-picker-target="#sel-ref-doc">
+                                                <i class="bi bi-search"></i>
+                                                <span>Katalogdan Seç</span>
+                                            </button>
+                                        </div>
+
+                                        <!-- Seçili Durum (Referans Belirlendiğinde) -->
+                                        <div class="ref-selected-view @(activeRefDoc != null ? "d-flex" : "d-none") align-items-center justify-content-between gap-3 p-1">
+                                            <div class="d-flex align-items-center gap-3 overflow-hidden">
+                                                <div class="rounded-2 border overflow-hidden bg-dark position-relative flex-shrink-0" style="width: 58px; height: 42px;">
+                                                    <img src="@(activeRefDoc != null ? Url.Action("Image", "ReferenceDocument", new { id = activeRefDoc.Id, layer = "vis" }) : "")" alt="Referans Önizleme" class="ref-thumb-img w-100 h-100" style="object-fit: cover;" />
+                                                    <span class="position-absolute bottom-0 end-0 badge bg-dark bg-opacity-75 p-0 px-1" style="font-size: 0.6rem;">VIS</span>
+                                                </div>
+                                                <div class="overflow-hidden">
+                                                    <div class="d-flex align-items-center gap-2">
+                                                        <span class="badge bg-primary text-white ref-country-badge"><i class="bi bi-flag-fill me-1"></i>@(activeRefDoc != null ? activeRefDoc.Country : "Ülke")</span>
+                                                        <span class="fw-bold text-dark text-truncate small ref-title-text">@(activeRefDoc != null ? activeRefDoc.DocumentType : "Belge")</span>
+                                                        <span class="badge bg-light text-secondary border ref-id-badge">#@(activeRefDoc != null ? activeRefDoc.Id : 0)</span>
+                                                    </div>
+                                                    <div class="d-flex align-items-center gap-1 mt-1 ref-layers-badge-container">
+                                                        <span class="badge bg-info bg-opacity-10 text-primary border border-info border-opacity-25 py-0 px-1" style="font-size: 0.65rem;">VIS</span>
+                                                        <span class="badge bg-warning bg-opacity-10 text-dark border border-warning border-opacity-50 py-0 px-1 ref-badge-uv @(activeRefDoc != null && !string.IsNullOrEmpty(activeRefDoc.UvImagePath) ? "" : "d-none")" style="font-size: 0.65rem;">UV</span>
+                                                        <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 py-0 px-1 ref-badge-ir @(activeRefDoc != null && !string.IsNullOrEmpty(activeRefDoc.IrImagePath) ? "" : "d-none")" style="font-size: 0.65rem;">IR</span>
+                                                        <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 py-0 px-1 ref-badge-wm @(activeRefDoc != null && !string.IsNullOrEmpty(activeRefDoc.WatermarkImagePath) ? "" : "d-none")" style="font-size: 0.65rem;">WM</span>
+                                                        <span class="badge bg-dark bg-opacity-10 text-dark border border-dark border-opacity-25 py-0 px-1 ref-badge-micro @(activeRefDoc != null && !string.IsNullOrEmpty(activeRefDoc.MicroPrintImagePath) ? "" : "d-none")" style="font-size: 0.65rem;">Mikro</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                                                <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold btn-open-ref-picker" data-bs-toggle="modal" data-bs-target="#modal-ref-doc-picker" data-picker-target="#sel-ref-doc" title="Farklı bir referans seç">
+                                                    <i class="bi bi-arrow-repeat me-1"></i>Değiştir
+                                                </button>
+                                                <button type="button" class="btn btn-outline-danger btn-sm ref-clear-btn" title="Seçimi Kaldır" data-picker-target="#sel-ref-doc">
+                                                    <i class="bi bi-x-lg"></i>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
                                     <div class="invalid-feedback">Lütfen bir referans belge seçin.</div>
                                 }
 
@@ -506,6 +575,9 @@
         </div>
     </div>
 </div>
+
+<!-- MODAL: REFERANS BELGE ARAMA VE SEÇİM KATALOĞU (YENİDEN KULLANILABİLİR KOMPONENT) -->
+@Html.Partial("_ReferenceDocumentPickerModal", Model.AvailableDocuments)
 
 @section scripts {
     <style>
