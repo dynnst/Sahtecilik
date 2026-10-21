@@ -514,6 +514,32 @@ namespace Sahtecilik.Controllers
             }
 
             _service.Create(doc);
+
+            // Eğer paketten gelen adli güvenlik unsurları (DocumentRegions) varsa geri yükle
+            if (!string.IsNullOrWhiteSpace(vm.PackageRegionsJson))
+            {
+                try
+                {
+                    var regionsArray = Newtonsoft.Json.Linq.JArray.Parse(vm.PackageRegionsJson);
+                    foreach (var rObj in regionsArray)
+                    {
+                        var reg = new DocumentRegion
+                        {
+                            ReferenceDocumentId = doc.Id,
+                            RegionType = (RegionType)(int)rObj["regionType"],
+                            CustomRegionName = (string)rObj["customRegionName"],
+                            X = (int)rObj["x"],
+                            Y = (int)rObj["y"],
+                            Width = (int)rObj["width"],
+                            Height = (int)rObj["height"]
+                        };
+                        _dbContext.DocumentRegions.Add(reg);
+                    }
+                    _dbContext.SaveChanges();
+                }
+                catch { }
+            }
+
             return RedirectToAction("Details", new { id = doc.Id });
         }
 
@@ -1691,6 +1717,22 @@ namespace Sahtecilik.Controllers
                         else finalExt = ".jpg";
                     }
 
+                    if (contentType.Contains("text/html") || extFromPath == ".html" || extFromPath == ".htm")
+                    {
+                        try
+                        {
+                            string htmlStr = System.IO.File.ReadAllText(tempPath);
+                            var candidateUrls = ExtractImageUrlsFromHtml(htmlStr, uri);
+                            if (candidateUrls.Count > 0)
+                            {
+                                string firstImgUrl = System.Linq.Enumerable.First(candidateUrls);
+                                if (System.IO.File.Exists(tempPath)) System.IO.File.Delete(tempPath);
+                                return SaveFileFromUrl(firstImgUrl, prefix, out error, pdfPageNumber);
+                            }
+                        }
+                        catch { }
+                    }
+
                     if (!IsAllowedImageExtension(finalExt))
                     {
                         if (System.IO.File.Exists(tempPath)) System.IO.File.Delete(tempPath);
@@ -1717,16 +1759,23 @@ namespace Sahtecilik.Controllers
                 return null;
             }
         }
-        [HttpPost]
+                [HttpPost]
         [Authorize(Roles = "Admin,Teacher")]
         public JsonResult PreviewPdfPagesFromUrl(string pdfUrl)
         {
-            if (string.IsNullOrWhiteSpace(pdfUrl))
+            return PreviewMediaFromUrl(pdfUrl);
+        }
+
+        [HttpPost]
+        [Authorize(Roles = "Admin,Teacher")]
+        public JsonResult PreviewMediaFromUrl(string mediaUrl)
+        {
+            if (string.IsNullOrWhiteSpace(mediaUrl))
             {
                 return JsonLarge(new
                 {
                     success = false,
-                    message = "PDF URL boş."
+                    message = "URL adresi boş olamaz."
                 });
             }
 
@@ -1741,8 +1790,7 @@ namespace Sahtecilik.Controllers
                     SecurityProtocolType.Tls11 |
                     SecurityProtocolType.Tls12;
 
-                var normalizedUrl = pdfUrl.Trim();
-
+                var normalizedUrl = mediaUrl.Trim();
                 if (!normalizedUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
                     !normalizedUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
                 {
@@ -1759,45 +1807,152 @@ namespace Sahtecilik.Controllers
                     });
                 }
 
-                tempPath = Path.Combine(uploadDir, $"preview_{Guid.NewGuid()}_temp.pdf");
-
                 var request = (HttpWebRequest)WebRequest.Create(uri);
                 request.AllowAutoRedirect = true;
-                request.Timeout = 60000;
-                request.UserAgent = "Mozilla/5.0";
+                request.Timeout = 45000;
+                request.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+                request.Accept = "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,image/apng,application/pdf,*/*;q=0.8";
 
-                string contentType;
+                string contentType = string.Empty;
+                byte[] responseBytes;
 
                 using (var response = (HttpWebResponse)request.GetResponse())
-                using (var rs = response.GetResponseStream())
-                using (var fs = System.IO.File.Create(tempPath))
                 {
                     contentType = (response.ContentType ?? string.Empty).ToLowerInvariant();
-
-                    if (rs == null)
-                        throw new Exception("URL yanıt akışı boş.");
-
-                    rs.CopyTo(fs);
+                    using (var rs = response.GetResponseStream())
+                    using (var ms = new MemoryStream())
+                    {
+                        if (rs == null) throw new Exception("URL yanıt akışı boş.");
+                        rs.CopyTo(ms);
+                        responseBytes = ms.ToArray();
+                    }
                 }
 
                 var extFromPath = Path.GetExtension(uri.AbsolutePath ?? string.Empty)?.ToLowerInvariant();
                 var isPdf = extFromPath == ".pdf" || contentType.Contains("application/pdf");
+                var isDirectImage = contentType.StartsWith("image/") ||
+                                    extFromPath == ".jpg" || extFromPath == ".jpeg" ||
+                                    extFromPath == ".png" || extFromPath == ".webp" ||
+                                    extFromPath == ".bmp" || extFromPath == ".gif" ||
+                                    extFromPath == ".tif" || extFromPath == ".tiff";
 
-                if (!isPdf)
+                // 1) PDF Dosyası ise sayfaları render et
+                if (isPdf)
+                {
+                    tempPath = Path.Combine(uploadDir, $"preview_{Guid.NewGuid()}_temp.pdf");
+                    System.IO.File.WriteAllBytes(tempPath, responseBytes);
+
+                    var pages = RenderPdfPagesToBase64(tempPath, 100);
+
+                    return JsonLarge(new
+                    {
+                        success = true,
+                        mediaType = "pdf",
+                        count = pages.Count,
+                        pages = pages,
+                        message = $"{pages.Count} adet PDF sayfası hazırlandı."
+                    });
+                }
+
+                // 2) Doğrudan resim bağlantısı ise
+                if (isDirectImage)
+                {
+                    string mimeType = contentType.StartsWith("image/") ? contentType.Split(';')[0].Trim() : "image/jpeg";
+                    string b64 = Convert.ToBase64String(responseBytes);
+                    string dataUrl = $"data:{mimeType};base64,{b64}";
+                    string fileName = Path.GetFileName(uri.LocalPath);
+                    if (string.IsNullOrWhiteSpace(fileName)) fileName = "Orijinal_Görsel.jpg";
+
+                    var pages = new System.Collections.Generic.List<object>
+                    {
+                        new
+                        {
+                            pageNumber = 1,
+                            title = fileName,
+                            imageBase64 = dataUrl,
+                            url = normalizedUrl
+                        }
+                    };
+
+                    return JsonLarge(new
+                    {
+                        success = true,
+                        mediaType = "image",
+                        count = 1,
+                        pages = pages,
+                        message = "Görsel başarıyla getirildi."
+                    });
+                }
+
+                // 3) HTML Web Sayfası ise sayfadaki <img> etiketlerini ve görselleri tara
+                string htmlContent;
+                try
+                {
+                    htmlContent = System.Text.Encoding.UTF8.GetString(responseBytes);
+                }
+                catch
+                {
+                    htmlContent = System.Text.Encoding.Default.GetString(responseBytes);
+                }
+
+                var candidateUrls = ExtractImageUrlsFromHtml(htmlContent, uri);
+
+                if (candidateUrls.Count == 0)
                 {
                     return JsonLarge(new
                     {
                         success = false,
-                        message = "Bu URL PDF dosyası döndürmüyor."
+                        message = "Belirtilen web sayfasında uygun görsel bulunamadı."
                     });
                 }
 
-                var pages = RenderPdfPagesToBase64(tempPath, 80);
+                var extractedPages = new System.Collections.Generic.List<object>();
+                int imgIndex = 1;
+
+                foreach (var imgUrl in System.Linq.Enumerable.Take(candidateUrls, 15))
+                {
+                    try
+                    {
+                        string b64Image = DownloadCandidateImageAsBase64(imgUrl);
+                        if (!string.IsNullOrWhiteSpace(b64Image))
+                        {
+                            string imgTitle = Path.GetFileName(new Uri(imgUrl).LocalPath);
+                            if (string.IsNullOrWhiteSpace(imgTitle) || imgTitle.Length > 30)
+                            {
+                                imgTitle = $"Web Görseli #{imgIndex}";
+                            }
+
+                            extractedPages.Add(new
+                            {
+                                pageNumber = imgIndex,
+                                title = imgTitle,
+                                imageBase64 = b64Image,
+                                url = imgUrl
+                            });
+                            imgIndex++;
+                        }
+                    }
+                    catch
+                    {
+                    }
+                }
+
+                if (extractedPages.Count == 0)
+                {
+                    return JsonLarge(new
+                    {
+                        success = false,
+                        message = "Web sayfasındaki görseller korumalı veya indirilemedi."
+                    });
+                }
 
                 return JsonLarge(new
                 {
                     success = true,
-                    pages = pages
+                    mediaType = "html",
+                    count = extractedPages.Count,
+                    pages = extractedPages,
+                    message = $"Web sayfasından {extractedPages.Count} adet görsel başarıyla çıkarıldı."
                 });
             }
             catch (Exception ex)
@@ -1805,7 +1960,7 @@ namespace Sahtecilik.Controllers
                 return JsonLarge(new
                 {
                     success = false,
-                    message = "PDF sayfaları alınamadı: " + ex.Message
+                    message = "Görsel / Sayfa URL'si çözümlenemedi: " + ex.Message
                 });
             }
             finally
@@ -1816,6 +1971,110 @@ namespace Sahtecilik.Controllers
                 }
             }
         }
+
+        private static System.Collections.Generic.HashSet<string> ExtractImageUrlsFromHtml(string html, Uri baseUri)
+        {
+            var results = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (string.IsNullOrWhiteSpace(html)) return results;
+
+            var imgMatches = System.Text.RegularExpressions.Regex.Matches(
+                html,
+                @"<img[^>]+(?:src|data-src|data-original)=[""']([^""'\s>]+)[""']",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+            foreach (System.Text.RegularExpressions.Match m in imgMatches)
+            {
+                AddValidCandidateUrl(m.Groups[1].Value, baseUri, results);
+            }
+
+            var ogMatches = System.Text.RegularExpressions.Regex.Matches(
+                html,
+                @"<meta[^>]+(?:property|name)=[""']og:image[""'][^>]+content=[""']([^""'\s>]+)[""']",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+            foreach (System.Text.RegularExpressions.Match m in ogMatches)
+            {
+                AddValidCandidateUrl(m.Groups[1].Value, baseUri, results);
+            }
+
+            var ogRevMatches = System.Text.RegularExpressions.Regex.Matches(
+                html,
+                @"<meta[^>]+content=[""']([^""'\s>]+)[""'][^>]+(?:property|name)=[""']og:image[""']",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+            foreach (System.Text.RegularExpressions.Match m in ogRevMatches)
+            {
+                AddValidCandidateUrl(m.Groups[1].Value, baseUri, results);
+            }
+
+            var linkMatches = System.Text.RegularExpressions.Regex.Matches(
+                html,
+                @"<link[^>]+rel=[""']image_src[""'][^>]+href=[""']([^""'\s>]+)[""']",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+            foreach (System.Text.RegularExpressions.Match m in linkMatches)
+            {
+                AddValidCandidateUrl(m.Groups[1].Value, baseUri, results);
+            }
+
+            return results;
+        }
+
+        private static void AddValidCandidateUrl(string rawUrl, Uri baseUri, System.Collections.Generic.HashSet<string> results)
+        {
+            if (string.IsNullOrWhiteSpace(rawUrl)) return;
+            string clean = rawUrl.Trim();
+
+            if (clean.StartsWith("data:image/svg", StringComparison.OrdinalIgnoreCase)) return;
+            if (clean.IndexOf("1x1", StringComparison.OrdinalIgnoreCase) >= 0) return;
+            if (clean.IndexOf("pixel", StringComparison.OrdinalIgnoreCase) >= 0) return;
+            if (clean.IndexOf("analytics", StringComparison.OrdinalIgnoreCase) >= 0) return;
+
+            if (clean.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
+            {
+                if (clean.Length > 1000) results.Add(clean);
+                return;
+            }
+
+            Uri resolvedUri;
+            if (Uri.TryCreate(baseUri, clean, out resolvedUri))
+            {
+                if (resolvedUri.Scheme == Uri.UriSchemeHttp || resolvedUri.Scheme == Uri.UriSchemeHttps)
+                {
+                    results.Add(resolvedUri.AbsoluteUri);
+                }
+            }
+        }
+
+        private static string DownloadCandidateImageAsBase64(string imageUrl)
+        {
+            if (imageUrl.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
+            {
+                return imageUrl;
+            }
+
+            var req = (HttpWebRequest)WebRequest.Create(imageUrl);
+            req.Timeout = 6000;
+            req.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
+            req.AllowAutoRedirect = true;
+
+            using (var resp = (HttpWebResponse)req.GetResponse())
+            {
+                string ct = (resp.ContentType ?? "").ToLowerInvariant();
+                using (var s = resp.GetResponseStream())
+                using (var ms = new MemoryStream())
+                {
+                    if (s == null) return null;
+                    s.CopyTo(ms);
+                    byte[] data = ms.ToArray();
+                    if (data.Length < 600) return null;
+
+                    string mime = ct.StartsWith("image/") ? ct.Split(';')[0] : "image/jpeg";
+                    return $"data:{mime};base64,{Convert.ToBase64String(data)}";
+                }
+            }
+        }
+
 
         private JsonResult JsonLarge(object data)
         {
@@ -2054,6 +2313,89 @@ namespace Sahtecilik.Controllers
                 return null;
             }
         }
+
+                #region CEZAM Reference Package Transfer (Export / Import .refpkg / .zip)
+
+        [HttpGet]
+        [Authorize(Roles = "Admin,Teacher,Student")]
+        public ActionResult ExportPackage(int id)
+        {
+            var result = ReferencePackageTransferService.ExportPackage(id, _dbContext);
+            if (result.bytes == null || result.bytes.Length == 0)
+            {
+                return HttpNotFound("Referans belge paketi oluşturulamadı veya belge bulunamadı.");
+            }
+
+            return File(result.bytes, "application/octet-stream", result.fileName);
+        }
+
+        [HttpGet]
+        [Authorize(Roles = "Admin,Teacher")]
+        public ActionResult ExportAllPackages()
+        {
+            var result = ReferencePackageTransferService.ExportAllPackages(_dbContext);
+            if (result.bytes == null || result.bytes.Length == 0)
+            {
+                TempData["ErrorMessage"] = "Dışa aktarılacak referans belge bulunamadı.";
+                return RedirectToAction("Index");
+            }
+
+            return File(result.bytes, "application/zip", result.fileName);
+        }
+
+        [HttpPost]
+        [Authorize(Roles = "Admin,Teacher")]
+        [ValidateAntiForgeryToken]
+        public ActionResult ImportPackage(HttpPostedFileBase packageFile)
+        {
+            if (packageFile == null || packageFile.ContentLength == 0)
+            {
+                TempData["ErrorMessage"] = "Lütfen geçerli bir .refpkg veya .zip paketi seçiniz.";
+                return RedirectToAction("Index");
+            }
+
+            try
+            {
+                string currentUser = CurrentUserFullName;
+                var importedDoc = ReferencePackageTransferService.ImportPackage(packageFile.InputStream, currentUser, _dbContext);
+                TempData["SuccessMessage"] = $"Paket başarıyla içe aktarıldı: {importedDoc.Country} – {importedDoc.DocumentType}";
+                return RedirectToAction("Details", new { id = importedDoc.Id });
+            }
+            catch (Exception ex)
+            {
+                TempData["ErrorMessage"] = "Paket içe aktarılırken hata oluştu: " + ex.Message;
+                return RedirectToAction("Index");
+            }
+        }
+
+        [HttpPost]
+        [Authorize(Roles = "Admin,Teacher")]
+        public JsonResult ExtractPackageForCreate()
+        {
+            try
+            {
+                if (Request.Files.Count == 0 || Request.Files[0] == null || Request.Files[0].ContentLength == 0)
+                {
+                    return Json(new { success = false, message = "Lütfen bir .refpkg dosyası seçiniz." });
+                }
+
+                var file = Request.Files[0];
+                var preview = ReferencePackageTransferService.ExtractPackageForPreview(file.InputStream);
+
+                return JsonLarge(new
+                {
+                    success = true,
+                    data = preview
+                });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = "Paket çözümlenirken hata oluştu: " + ex.Message });
+            }
+        }
+
+        #endregion
+
 
         #endregion
     }

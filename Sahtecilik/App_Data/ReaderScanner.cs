@@ -59,7 +59,7 @@ namespace Sahtecilik.ReaderScanner
             {
                 MMM.Readers.FullPage.Reader.EnableLogging(false, 0, 0, "ReaderScanner.log");
 
-                var initRes = MMM.Readers.FullPage.Reader.Initialise(null, null, null, null, true, false);
+                var initRes = MMM.Readers.FullPage.Reader.Initialise(null, null, null, null, false, false);
                 if (initRes != MMM.Readers.ErrorCode.NO_ERROR_OCCURRED)
                 {
                     Console.WriteLine("{{\"success\":false,\"message\":\"Okuyucu başlatılamadı. Hata: {0}\"}}", initRes);

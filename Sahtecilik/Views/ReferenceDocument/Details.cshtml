@@ -25,6 +25,9 @@
         {
             @Html.ActionLink("Düzenle", "Edit", new { id = Model.Document.Id }, new { @class = "btn btn-outline-secondary" })
         }
+        <a href="@Url.Action("ExportPackage", new { id = Model.Document.Id })" class="btn btn-outline-success fw-semibold shadow-sm" title="Bu referans belgeyi 5 spektral katmanı ve adli güvenlik unsurlarıyla birlikte .refpkg formatında indir">
+            <i class="bi bi-box-arrow-down me-1"></i> Paket İndir (.refpkg)
+        </a>
         @Html.ActionLink("Listeye Dön", "Index", null, new { @class = "btn btn-outline-primary" })
     </div>
 </div>

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -16,6 +16,8 @@ namespace Sahtecilik.Services
     /// </summary>
     public static class OpticalDeviceManager
     {
+        private static readonly object _scanLock = new object();
+
         private static readonly string[] MmmPaths = new string[]
         {
             @"C:\Program Files (x86)\Thales\Gemalto Document Reader SDK\3.7.1.18\Bin\OutputWedgeSysTray.exe",
@@ -269,8 +271,10 @@ namespace Sahtecilik.Services
         /// </summary>
         public static object ScanWithImages(AppDbContext dbContext = null, string deviceType = "auto")
         {
-            try
+            lock (_scanLock)
             {
+                try
+                {
                 bool isRegulaRunning = Process.GetProcessesByName("DocReader").Length > 0
                                     || Process.GetProcessesByName("Regula Reader").Length > 0
                                     || Process.GetProcessesByName("RegulaReaderService").Length > 0;
@@ -482,6 +486,7 @@ namespace Sahtecilik.Services
             catch (Exception ex)
             {
                 return new { success = false, message = "Cihazdan gÃ¶rsel tarama hatasÄ±: " + ex.Message };
+            }
             }
         }
 

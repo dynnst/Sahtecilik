@@ -21,6 +21,23 @@
         </span>
         @if (isAdmin || isTeacher)
         {
+            <div class="btn-group shadow-sm">
+                <button type="button" class="btn btn-outline-success dropdown-toggle fw-semibold" data-bs-toggle="dropdown" aria-expanded="false">
+                    <i class="bi bi-box-arrow-down me-1"></i> Paket Transferi
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0">
+                    <li>
+                        <a class="dropdown-item py-2" href="javascript:void(0)" data-bs-toggle="modal" data-bs-target="#modal-import-package">
+                            <i class="bi bi-box-arrow-in-up me-2 text-primary"></i>Paket İçe Aktar (.refpkg / .zip)
+                        </a>
+                    </li>
+                    <li>
+                        <a class="dropdown-item py-2" href="@Url.Action("ExportAllPackages")">
+                            <i class="bi bi-file-earmark-zip me-2 text-success"></i>Tüm Referansları İndir (.zip)
+                        </a>
+                    </li>
+                </ul>
+            </div>
             @Html.ActionLink("Offline Paketler", "OfflinePackages", null, new { @class = "btn btn-outline-warning fw-semibold shadow-sm" })
             <a href="@Url.Action("Create")" class="btn btn-primary fw-semibold shadow-sm">
                 <i class="bi bi-plus-lg me-1"></i> Yeni Referans Ekle
@@ -168,6 +185,11 @@ else
                                 </button>
                                 <ul class="dropdown-menu dropdown-menu-end shadow-sm">
                                     <li>
+                                        <a class="dropdown-item" href="@Url.Action("ExportPackage", new { id = doc.Id })">
+                                            <i class="bi bi-box-arrow-down me-2 text-success"></i>Paket İndir (.refpkg)
+                                        </a>
+                                    </li>
+                                    <li>
                                         <a class="dropdown-item" href="@Url.Action("Edit", new { id = doc.Id })">
                                             <i class="bi bi-pencil me-2 text-secondary"></i>Düzenle
                                         </a>
@@ -199,6 +221,40 @@ else
         <p class="text-muted small mb-0">Filtreleri sıfırlayarak tüm referans belgeleri görüntüleyebilirsiniz.</p>
     </div>
 }
+
+<!-- Paket İçe Aktarma Modal'ı -->
+<div class="modal fade" id="modal-import-package" tabindex="-1" aria-labelledby="modalImportPkgTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shadow-lg border-0 rounded-4">
+            @using (Html.BeginForm("ImportPackage", "ReferenceDocument", FormMethod.Post, new { enctype = "multipart/form-data" }))
+            {
+                @Html.AntiForgeryToken()
+                <div class="modal-header bg-success text-white py-3">
+                    <h5 class="modal-title fw-bold" id="modalImportPkgTitle">
+                        <i class="bi bi-box-arrow-in-up me-2"></i>Referans Belge Paketi İçe Aktar
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <p class="text-muted small mb-3">
+                        CEZAM veya adli inceleme istasyonundan dışa aktarılmış <code>.refpkg</code> veya toplu <code>.zip</code> paketini seçiniz.
+                        Paket içerisindeki belge bilgileri, 5 adli katman (VIS, UV, IR, Filigran, Mikro) ve tanımlı güvenlik bölgeleri otomatik olarak sisteme kaydedilecektir.
+                    </p>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Paket Dosyası (.refpkg veya .zip):</label>
+                        <input type="file" name="packageFile" class="form-control" accept=".refpkg,.zip" required />
+                    </div>
+                </div>
+                <div class="modal-footer py-2 bg-light">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">İptal</button>
+                    <button type="submit" class="btn btn-success btn-sm px-3 fw-bold">
+                        <i class="bi bi-upload me-1"></i> İçe Aktar ve Kaydet
+                    </button>
+                </div>
+            }
+        </div>
+    </div>
+</div>
 
 @section scripts {
     <script>
