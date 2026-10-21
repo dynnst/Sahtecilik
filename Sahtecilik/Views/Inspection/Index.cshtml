@@ -269,6 +269,8 @@
                                             data-country="@doc.Country"
                                             data-type="@doc.DocumentType"
                                             data-vis-url="@Url.Action("Image", "ReferenceDocument", new { id = doc.Id, layer = "vis" })"
+                                            data-uv-url="@(hasUv ? Url.Action("Image", "ReferenceDocument", new { id = doc.Id, layer = "uv" }) : "")"
+                                            data-ir-url="@(hasIr ? Url.Action("Image", "ReferenceDocument", new { id = doc.Id, layer = "ir" }) : "")"
                                             data-has-uv="@(hasUv ? "true" : "false")"
                                             data-has-ir="@(hasIr ? "true" : "false")"
                                             data-has-wm="@(hasWm ? "true" : "false")"
@@ -329,6 +331,46 @@
                                         <button type="button" class="btn btn-outline-danger btn-sm ref-clear-btn" title="Seçimi Kaldır" data-picker-target="#sel-reference-doc">
                                             <i class="bi bi-x-lg"></i>
                                         </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Seçili Referans Numunenin 3 Spektral Önizleme Şeridi (VIS, UV, IR) -->
+                            <div id="index-ref-preview-strip" class="mt-2 p-2 bg-white rounded-3 border @(activeRef != null ? "" : "d-none")">
+                                <div class="d-flex align-items-center justify-content-between mb-1 px-1">
+                                    <span class="small fw-bold text-success text-uppercase" style="font-size: 0.72rem;">
+                                        <i class="bi bi-shield-check me-1"></i> Referans Numune Spektral Standartları
+                                    </span>
+                                    <span class="small text-muted fw-semibold" id="index-ref-preview-country-label" style="font-size: 0.72rem;">
+                                        @(activeRef != null ? activeRef.Country + " – " + activeRef.DocumentType : "")
+                                    </span>
+                                </div>
+                                <div class="row g-2 text-center">
+                                    <div class="col-4">
+                                        <div class="p-1 border rounded bg-light">
+                                            <div class="small fw-bold text-primary mb-1" style="font-size: 0.68rem;">1. VIS (Görünür)</div>
+                                            <div style="height: 64px;" class="d-flex align-items-center justify-content-center overflow-hidden bg-dark rounded">
+                                                <img id="index-ref-thumb-vis" src="@(activeRef != null ? Url.Action("Image", "ReferenceDocument", new { id = activeRef.Id, layer = "vis" }) : "")" alt="Referans VIS" class="w-100 h-100 protected-reference-image" style="object-fit: contain;" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-4">
+                                        <div class="p-1 border rounded bg-light">
+                                            <div class="small fw-bold text-warning mb-1" style="font-size: 0.68rem;">2. UV (365nm)</div>
+                                            <div style="height: 64px;" class="d-flex align-items-center justify-content-center overflow-hidden bg-dark rounded">
+                                                <img id="index-ref-thumb-uv" src="@(activeRef != null && !string.IsNullOrEmpty(activeRef.UvImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = activeRef.Id, layer = "uv" }) : "")" alt="Referans UV" class="w-100 h-100 protected-reference-image @(activeRef != null && !string.IsNullOrEmpty(activeRef.UvImagePath) ? "" : "d-none")" style="object-fit: contain;" />
+                                                <span id="index-ref-thumb-uv-empty" class="small text-muted @(activeRef != null && !string.IsNullOrEmpty(activeRef.UvImagePath) ? "d-none" : "")" style="font-size: 0.68rem;">UV Katmanı Yok</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-4">
+                                        <div class="p-1 border rounded bg-light">
+                                            <div class="small fw-bold text-danger mb-1" style="font-size: 0.68rem;">3. IR (850nm)</div>
+                                            <div style="height: 64px;" class="d-flex align-items-center justify-content-center overflow-hidden bg-dark rounded">
+                                                <img id="index-ref-thumb-ir" src="@(activeRef != null && !string.IsNullOrEmpty(activeRef.IrImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = activeRef.Id, layer = "ir" }) : "")" alt="Referans IR" class="w-100 h-100 protected-reference-image @(activeRef != null && !string.IsNullOrEmpty(activeRef.IrImagePath) ? "" : "d-none")" style="object-fit: contain;" />
+                                                <span id="index-ref-thumb-ir-empty" class="small text-muted @(activeRef != null && !string.IsNullOrEmpty(activeRef.IrImagePath) ? "d-none" : "")" style="font-size: 0.68rem;">IR Katmanı Yok</span>
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
                             </div>

@@ -251,6 +251,8 @@
                                                     data-country="@doc.Country"
                                                     data-type="@doc.DocumentType"
                                                     data-vis-url="@Url.Action("Image", "ReferenceDocument", new { id = doc.Id, layer = "vis" })"
+                                                    data-uv-url="@(hasUv ? Url.Action("Image", "ReferenceDocument", new { id = doc.Id, layer = "uv" }) : "")"
+                                                    data-ir-url="@(hasIr ? Url.Action("Image", "ReferenceDocument", new { id = doc.Id, layer = "ir" }) : "")"
                                                     data-has-uv="@(hasUv ? "true" : "false")"
                                                     data-has-ir="@(hasIr ? "true" : "false")"
                                                     data-has-wm="@(hasWm ? "true" : "false")"
@@ -1363,9 +1365,12 @@
                 });
             }
 
+            window.refreshReferencePreviews = refreshReferencePreviews;
+
             const refSelect = document.getElementById('sel-ref-doc');
             if (refSelect) {
                 refSelect.addEventListener('change', refreshReferencePreviews);
+                $(refSelect).on('change', refreshReferencePreviews);
                 refreshReferencePreviews();
             }
 
