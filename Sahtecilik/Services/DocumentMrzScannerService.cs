@@ -207,9 +207,9 @@ namespace Sahtecilik.Services
             result.RawMrzText = rawMrzText.Trim();
 
             // =========================================================================
-            // 1. FORMAT: 3M & REGULA KEY-VALUE WEDGE FORMATI
+            // 1. FORMAT: 3M & REGULA KEY-VALUE WEDGE FORMATI (İngilizce ve Türkçe Alanlar)
             // =========================================================================
-            bool hasWedgeKeys = Regex.IsMatch(rawMrzText, @"(?:Surname|Last\s*Name|Family\s*Name|Forenames?|Given\s*Names?|First\s*Names?|Doc\.?\s*(?:Number|No)|Document\s*(?:Number|No)?|Passport\s*(?:Number|No)?|Date\s*of\s*Birth|Birth\s*Date|DOB|Nationality|Personal\s*No|START|REGULA)", RegexOptions.IgnoreCase);
+            bool hasWedgeKeys = Regex.IsMatch(rawMrzText, @"(?:Surname|Last\s*Name|Family\s*Name|Soyadı?|Soyisim|Forenames?|Given\s*Names?|First\s*Names?|Names?|Adı?|İsim|Doc\.?\s*(?:Number|No)|Document\s*(?:Number|No)?|Passport\s*(?:Number|No)?|DocNo|Belge\s*(?:No|Numarası)?|Pasaport\s*(?:No|Numarası)?|Seri\s*(?:No)?|Date\s*of\s*Birth|Birth\s*Date|DOB|Doğum\s*Tarihi|Expiry\s*Date|Expiration\s*Date|Exp\s*Date|Son\s*Geçerlilik|Geçerlilik\s*Tarihi|Nationality|Personal\s*No|TC\s*(?:Kimlik\s*No)?|Kimlik\s*No|START|REGULA)", RegexOptions.IgnoreCase);
 
             if (hasWedgeKeys)
             {
@@ -225,6 +225,29 @@ namespace Sahtecilik.Services
                     .Select(CleanMrzLine)
                     .Where(l => l.Length >= 24)
                     .ToList();
+
+                // Eğer tek satır olarak geldiyse (kesintisiz tarama veya barkod) otomatik böl
+                if (lines.Count == 1)
+                {
+                    string single = lines[0];
+                    if (single.Length >= 84 && single.Length <= 92 && (single.StartsWith("P<") || single.StartsWith("P")))
+                    {
+                        lines = new List<string> { single.Substring(0, 44), single.Substring(44) };
+                    }
+                    else if (single.Length >= 88 && single.Length <= 94 && (single.StartsWith("I<") || single.StartsWith("I") || single.StartsWith("A<") || single.StartsWith("C<")))
+                    {
+                        lines = new List<string> { single.Substring(0, 30), single.Substring(30, 30), single.Substring(60) };
+                    }
+                    else if (single.Length >= 70 && single.Length <= 76 && (single.StartsWith("V<") || single.StartsWith("I<")))
+                    {
+                        lines = new List<string> { single.Substring(0, 36), single.Substring(36) };
+                    }
+                    else if (single.Length >= 40 && single.Length <= 46 && Regex.IsMatch(single, @"^[A-Z0-9<]{9}\d[A-Z<]{3}\d{6}\d[MF<]\d{6}"))
+                    {
+                        // Sadece TD3 Pasaport Hat 2 yakalanmışsa doğrudan ayrıştır
+                        ParseTd3Line2Only(result, single);
+                    }
+                }
 
                 if (lines.Count >= 2)
                 {
@@ -242,6 +265,12 @@ namespace Sahtecilik.Services
             if (result.Success && dbContext != null)
             {
                 MatchReferenceDocument(result, dbContext);
+            }
+
+            if (!result.Success && string.IsNullOrWhiteSpace(result.Summary))
+            {
+                string preview = rawMrzText.Length > 50 ? rawMrzText.Substring(0, 50) + "..." : rawMrzText;
+                result.Summary = "Okuyucu verisi geçerli bir ICAO 9303 MRZ veya Wedge formatı ile eşleştirilemedi. (Alınan veri: " + preview.Replace("\r", " ").Replace("\n", " ") + ")";
             }
 
             return result;
@@ -265,16 +294,16 @@ namespace Sahtecilik.Services
                 var l = line.Trim();
                 if (string.IsNullOrEmpty(l)) continue;
 
-                var mSurname = Regex.Match(l, @"^(?:Surname|Last\s*Name|Family\s*Name)\s*:\s*(.+)$", RegexOptions.IgnoreCase);
+                var mSurname = Regex.Match(l, @"^(?:Surname|Last\s*Name|Family\s*Name|Soyadı?|Soyisim)\s*[:=]\s*(.+)$", RegexOptions.IgnoreCase);
                 if (mSurname.Success) surname = mSurname.Groups[1].Value.Trim();
 
-                var mGiven = Regex.Match(l, @"^(?:Forenames?|Given\s*Names?|First\s*Names?|Name)\s*:\s*(.+)$", RegexOptions.IgnoreCase);
+                var mGiven = Regex.Match(l, @"^(?:Forenames?|Given\s*Names?|First\s*Names?|Names?|Adı?|İsim)\s*[:=]\s*(.+)$", RegexOptions.IgnoreCase);
                 if (mGiven.Success) givenNames = mGiven.Groups[1].Value.Trim();
 
-                var mDocNo = Regex.Match(l, @"^(?:Doc\.?\s*(?:Number|No)?|Document\s*(?:Number|No)?|Passport\s*(?:Number|No)?|DocNo)\s*:\s*(.+)$", RegexOptions.IgnoreCase);
+                var mDocNo = Regex.Match(l, @"^(?:Doc\.?\s*(?:Number|No)?|Document\s*(?:Number|No)?|Passport\s*(?:Number|No)?|DocNo|Belge\s*(?:No|Numarası)?|Pasaport\s*(?:No|Numarası)?|Seri\s*(?:No)?)\s*[:=]\s*(.+)$", RegexOptions.IgnoreCase);
                 if (mDocNo.Success) docNo = mDocNo.Groups[1].Value.Trim();
 
-                var mDocType = Regex.Match(l, @"^(?:Document|Doc\.?\s*Type|Document\s*Type)\s*:\s*(.+)$", RegexOptions.IgnoreCase);
+                var mDocType = Regex.Match(l, @"^(?:Document|Doc\.?\s*Type|Document\s*Type|Belge\s*Türü?)\s*[:=]\s*(.+)$", RegexOptions.IgnoreCase);
                 if (mDocType.Success)
                 {
                     var dt = mDocType.Groups[1].Value.Trim().ToUpperInvariant();
@@ -283,21 +312,29 @@ namespace Sahtecilik.Services
                         docType = "Kimlik Kartı";
                         if (string.IsNullOrEmpty(country)) country = "Türkiye";
                     }
+                    else if (dt.Contains("PASSPORT") || dt.Contains("PASAPORT"))
+                    {
+                        docType = "Pasaport";
+                    }
+                    else if (dt.Contains("DRIV") || dt.Contains("EHLIYET") || dt.Contains("SURUCU"))
+                    {
+                        docType = "Sürücü Belgesi";
+                    }
                 }
 
-                var mPersonal = Regex.Match(l, @"^(?:Personal\s*(?:Number|No)|National\s*ID|Identity\s*(?:Number|No)|TC\s*(?:Kimlik\s*No)?)\s*:\s*(.+)$", RegexOptions.IgnoreCase);
+                var mPersonal = Regex.Match(l, @"^(?:Personal\s*(?:Number|No)|National\s*ID|Identity\s*(?:Number|No)|TC\s*(?:Kimlik\s*No)?|Kimlik\s*No|T\.?C\.?\s*(?:No)?)\s*[:=]\s*(.+)$", RegexOptions.IgnoreCase);
                 if (mPersonal.Success) personalNo = mPersonal.Groups[1].Value.Trim();
 
-                var mDob = Regex.Match(l, @"^(?:Date\s*of\s*Birth|Birth\s*Date|DOB)\s*:\s*(.+)$", RegexOptions.IgnoreCase);
+                var mDob = Regex.Match(l, @"^(?:Date\s*of\s*Birth|Birth\s*Date|DOB|Doğum\s*Tarihi)\s*[:=]\s*(.+)$", RegexOptions.IgnoreCase);
                 if (mDob.Success) birthDate = ParseDateString(mDob.Groups[1].Value.Trim());
 
-                var mExp = Regex.Match(l, @"^(?:Expiry\s*Date|Expiration\s*Date|Exp\s*Date)\s*:\s*(.+)$", RegexOptions.IgnoreCase);
+                var mExp = Regex.Match(l, @"^(?:Expiry\s*Date|Expiration\s*Date|Exp\s*Date|Son\s*Geçerlilik|Geçerlilik\s*Tarihi)\s*[:=]\s*(.+)$", RegexOptions.IgnoreCase);
                 if (mExp.Success) expiryDate = ParseDateString(mExp.Groups[1].Value.Trim());
 
-                var mSex = Regex.Match(l, @"^(?:Sex|Gender)\s*:\s*(.+)$", RegexOptions.IgnoreCase);
+                var mSex = Regex.Match(l, @"^(?:Sex|Gender|Cinsiyet)\s*[:=]\s*(.+)$", RegexOptions.IgnoreCase);
                 if (mSex.Success) sex = ParseSex(mSex.Groups[1].Value.Trim());
 
-                var mNat = Regex.Match(l, @"^(?:Nationality|Issuing\s*State|Country|Citizenship)\s*:\s*(.+)$", RegexOptions.IgnoreCase);
+                var mNat = Regex.Match(l, @"^(?:Nationality|Issuing\s*State|Country|Citizenship|Uyruk|Vatandaşlık|Ülke)\s*[:=]\s*(.+)$", RegexOptions.IgnoreCase);
                 if (mNat.Success) country = ResolveCountry(mNat.Groups[1].Value.Trim());
             }
 
@@ -322,6 +359,47 @@ namespace Sahtecilik.Services
                 result.CompositeCheckValid = true;
                 result.Findings.Add("Optik okuyucu wedge çıktısı başarıyla ayrıştırıldı.");
             }
+        }
+
+        private static void ParseTd3Line2Only(MrzExtractionResult result, string line2)
+        {
+            try
+            {
+                result.DocumentType = "Pasaport / Seyahat Belgesi";
+                string docNum = line2.Substring(0, 9).Replace("<", "");
+                char docNumCheck = line2.Length > 9 ? line2[9] : '0';
+                result.DocumentNumber = docNum;
+                result.DocumentNumberCheckValid = ValidateCheckDigit(line2.Substring(0, 9), docNumCheck);
+
+                result.Nationality = ResolveCountry(line2.Length >= 13 ? line2.Substring(10, 3) : "");
+                result.IssuingCountry = result.Nationality;
+
+                if (line2.Length >= 20)
+                {
+                    string birth = line2.Substring(13, 6);
+                    char birthCheck = line2[19];
+                    result.BirthDate = FormatMrzDate(birth);
+                    result.BirthDateCheckValid = ValidateCheckDigit(birth, birthCheck);
+                }
+
+                if (line2.Length >= 21)
+                {
+                    result.Sex = ParseSex(line2.Substring(20, 1));
+                }
+
+                if (line2.Length >= 28)
+                {
+                    string expiry = line2.Substring(21, 6);
+                    char expiryCheck = line2[27];
+                    result.ExpiryDate = FormatMrzDate(expiry);
+                    result.ExpiryDateCheckValid = ValidateCheckDigit(expiry, expiryCheck);
+                }
+
+                result.Success = true;
+                result.FullName = "Belge Sahibi";
+                result.Summary = $"{result.IssuingCountry} {result.DocumentType} (No: {result.DocumentNumber})";
+            }
+            catch { }
         }
 
         private static void ParseMrzLines(MrzExtractionResult result, List<string> lines)

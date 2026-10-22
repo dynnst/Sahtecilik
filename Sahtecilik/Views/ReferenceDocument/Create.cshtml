@@ -1041,22 +1041,144 @@
             }, 2000);
         }
 
+        function handleOpticalScanResult(rawText, sourceName, isManual) {
+            if (!rawText || !rawText.trim()) return;
+
+            $.ajax({
+                url: '@Url.Action("ProcessOpticalScan", "ReferenceDocument")',
+                type: 'POST',
+                data: { rawData: rawText }
+            }).done(function (res) {
+                if (res && res.success) {
+                    populateReferenceFields(res, sourceName || "Optik Okuyucu");
+                    $('#optical-reader-message').html('<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> ' + (res.summary || 'Referans belge bilgileri başarıyla okundu.') + '</span>');
+                } else {
+                    playScanBeep(false);
+                    var errMsg = (res && res.message) ? res.message : 'MRZ formatı standart ICAO veya Wedge yapısıyla eşleşmedi.';
+                    $('#optical-reader-message').html('<span class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i> ' + errMsg + '</span>');
+                    if (isManual) {
+                        alert(errMsg);
+                    }
+                }
+            }).fail(function () {
+                playScanBeep(false);
+                var netErr = 'Sunucuyla iletişim kurulurken ağ hatası oluştu.';
+                $('#optical-reader-message').html('<span class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i> ' + netErr + '</span>');
+                if (isManual) {
+                    alert(netErr);
+                }
+            });
+        }
+
         function processManualMrzInput() {
             var raw = ($('#manual-mrz-input').val() || '').trim();
             if (!raw) {
                 alert('Lütfen MRZ veya okuyucu metnini giriniz.');
                 return;
             }
-            $.ajax({
-                url: '@Url.Action("ProcessOpticalScan", "ReferenceDocument")',
-                type: 'POST',
-                data: { rawData: raw }
-            }).done(function (res) {
-                if (res && res.success) {
-                    populateReferenceFields(res, "Manuel Giriş / Wedge Kodu");
-                } else {
-                    alert(res && res.message ? res.message : 'MRZ formatı ayrıştırılamadı.');
+            handleOpticalScanResult(raw, "Manuel Giriş / Wedge Kodu", true);
+        }
+
+        function initHardwareScannerListener() {
+            var scannerBuffer = "";
+            var lastKeystrokeTime = 0;
+            var scannerTimer = null;
+            var burstCount = 0;
+
+            $(document).on('keydown', function (e) {
+                if (e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta' || e.key === 'CapsLock') {
+                    return;
                 }
+
+                var now = Date.now();
+                var delta = now - lastKeystrokeTime;
+                lastKeystrokeTime = now;
+
+                var isFastBurst = (delta <= 50);
+                if (isFastBurst) {
+                    burstCount++;
+                } else {
+                    if (delta > 800) {
+                        scannerBuffer = "";
+                        burstCount = 0;
+                    }
+                }
+
+                var key = e.key;
+                if (key === 'Enter') {
+                    scannerBuffer += '\n';
+                } else if (key && key.length === 1) {
+                    scannerBuffer += key;
+                }
+
+                var hasScannerSignature = (
+                    scannerBuffer.indexOf('START') >= 0 ||
+                    scannerBuffer.indexOf('Surname:') >= 0 ||
+                    scannerBuffer.indexOf('Given Name:') >= 0 ||
+                    scannerBuffer.indexOf('Doc. Number:') >= 0 ||
+                    scannerBuffer.indexOf('Soyadı:') >= 0 ||
+                    scannerBuffer.indexOf('Adı:') >= 0 ||
+                    scannerBuffer.indexOf('Belge No:') >= 0 ||
+                    scannerBuffer.indexOf('REGULA') >= 0 ||
+                    scannerBuffer.indexOf('P<') >= 0 ||
+                    scannerBuffer.indexOf('I<') >= 0
+                );
+
+                if ((burstCount >= 2 || hasScannerSignature) && e.target) {
+                    var tag = (e.target.tagName || '').toUpperCase();
+                    if ((tag === 'INPUT' || tag === 'TEXTAREA') && e.target.id !== 'manual-mrz-input') {
+                        e.preventDefault();
+                    }
+                }
+
+                // 1) 3M Wedge END etiketi tespiti
+                if (/END[\r\n]*$/i.test(scannerBuffer) && scannerBuffer.length >= 25) {
+                    e.preventDefault();
+                    clearTimeout(scannerTimer);
+                    var outputWedge = scannerBuffer;
+                    scannerBuffer = "";
+                    burstCount = 0;
+                    handleOpticalScanResult(outputWedge, "3M PV40/PV60 Donanım", false);
+                    return false;
+                }
+
+                // 2) TD3 Pasaport tamamlandığında
+                var td3Lines = scannerBuffer.split(/[\r\n]+/).filter(function (l) { return l.trim().length >= 40; });
+                if (td3Lines.length >= 2 && (td3Lines[0].indexOf('P<') >= 0 || td3Lines[0].indexOf('P') === 0)) {
+                    if (td3Lines[1].length >= 44) {
+                        clearTimeout(scannerTimer);
+                        var td3Data = scannerBuffer;
+                        scannerBuffer = "";
+                        burstCount = 0;
+                        handleOpticalScanResult(td3Data, "3M / Regula Pasaport Okuyucu", false);
+                        return;
+                    }
+                }
+
+                // 3) TD1 Kimlik tamamlandığında
+                var td1Lines = scannerBuffer.split(/[\r\n]+/).filter(function (l) { return l.trim().length >= 28; });
+                if (td1Lines.length >= 3 && (td1Lines[0].indexOf('I<') >= 0 || td1Lines[0].indexOf('I') === 0)) {
+                    clearTimeout(scannerTimer);
+                    var td1Data = scannerBuffer;
+                    scannerBuffer = "";
+                    burstCount = 0;
+                    handleOpticalScanResult(td1Data, "3M / Regula Kimlik Okuyucu", false);
+                    return;
+                }
+
+                // Debounce zamanlayıcısı (550ms)
+                clearTimeout(scannerTimer);
+                scannerTimer = setTimeout(function () {
+                    if (scannerBuffer.trim().length >= 22) {
+                        var captured = scannerBuffer;
+                        scannerBuffer = "";
+                        burstCount = 0;
+                        handleOpticalScanResult(captured, "Donanımsal Okuyucu", false);
+                    } else {
+                        scannerBuffer = "";
+                        burstCount = 0;
+                    }
+                }, 550);
             });
         }
 
@@ -1071,7 +1193,7 @@
             }
             if (raw) {
                 $('#manual-mrz-input').val(raw);
-                processManualMrzInput();
+                handleOpticalScanResult(raw, "Test Simülasyonu", false);
             }
         };
 
@@ -1387,6 +1509,7 @@
             try { savedDev = localStorage.getItem('selected_optical_device') || 'auto'; } catch(e){}
             if ($('#sel-optical-device').length) { $('#sel-optical-device').val(savedDev); }
             checkOpticalReaderStatus(false);
+            initHardwareScannerListener();
         });
     </script>
 }

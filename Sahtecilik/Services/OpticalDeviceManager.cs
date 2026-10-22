@@ -235,6 +235,7 @@ namespace Sahtecilik.Services
                 return new
                 {
                     success = parsed.Success,
+                    message = parsed.Success ? (parsed.Summary ?? "Optik tarama başarıyla ayrıştırıldı.") : (parsed.Summary ?? "Belge formatı standart ICAO 9303 veya Wedge yapısıyla eşleşmedi."),
                     summary = parsed.Summary,
                     documentType = parsed.DocumentType,
                     country = parsed.IssuingCountry,
@@ -327,18 +328,21 @@ namespace Sahtecilik.Services
                     using (var proc = Process.Start(psi))
                     {
                         string output = proc.StandardOutput.ReadToEnd();
+                        string errOutput = proc.StandardError.ReadToEnd();
                         proc.WaitForExit(14000);
 
                         if (string.IsNullOrWhiteSpace(output))
                         {
-                            return new { success = false, message = "Optik okuyucudan veri yanÄ±tÄ± alÄ±namadÄ±." };
+                            string detail = !string.IsNullOrWhiteSpace(errOutput) ? " (" + errOutput.Trim() + ")" : "";
+                            return new { success = false, message = "Optik okuyucudan veri yanıtı alınamadı." + detail };
                         }
 
                         int jsonStart = output.IndexOf('{');
                         int jsonEnd = output.LastIndexOf('}');
                         if (jsonStart < 0 || jsonEnd <= jsonStart)
                         {
-                            return new { success = false, message = "Okuyucu Ã§Ä±ktÄ±sÄ± ayrÄ±ÅŸtÄ±rÄ±lamadÄ±: " + output };
+                            string detail = !string.IsNullOrWhiteSpace(errOutput) ? " [Hata: " + errOutput.Trim() + "]" : "";
+                            return new { success = false, message = "Okuyucu çıktısı ayrıştırılamadı: " + output + detail };
                         }
 
                         string jsonStr = output.Substring(jsonStart, jsonEnd - jsonStart + 1);

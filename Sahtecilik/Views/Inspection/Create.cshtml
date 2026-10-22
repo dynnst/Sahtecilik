@@ -703,7 +703,12 @@
         /* ==========================================================================
            DOÄRUDAN DONANIM TARAMASI VE GÃ–RSEL Ã‡EKÄ°MÄ° (VIS, UV, IR)
            ========================================================================== */
+        var isDeviceScanInProgress = false;
+
         function triggerDirectDeviceScan() {
+            if (isDeviceScanInProgress) return;
+            isDeviceScanInProgress = true;
+
             var btnTop = $('#btn-fetch-scanner-images');
             var btnText = $('#btn-fetch-text');
             var msg = $('#optical-reader-message');
@@ -834,6 +839,7 @@
                 msg.html('<span class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i> ' + err + '</span>');
                 alert(err);
             }).always(function () {
+                isDeviceScanInProgress = false;
                 btnTop.prop('disabled', false);
                 btnText.html(prevText);
             });
@@ -957,7 +963,7 @@
                 if (isFastBurst) {
                     burstCount++;
                 } else {
-                    if (delta > 300) {
+                    if (delta > 800) {
                         scannerBuffer = "";
                         burstCount = 0;
                     }
@@ -976,12 +982,15 @@
                     scannerBuffer.indexOf('Surname:') >= 0 ||
                     scannerBuffer.indexOf('Given Name:') >= 0 ||
                     scannerBuffer.indexOf('Doc. Number:') >= 0 ||
+                    scannerBuffer.indexOf('Soyadı:') >= 0 ||
+                    scannerBuffer.indexOf('Adı:') >= 0 ||
+                    scannerBuffer.indexOf('Belge No:') >= 0 ||
                     scannerBuffer.indexOf('REGULA') >= 0 ||
                     scannerBuffer.indexOf('P<') >= 0 ||
                     scannerBuffer.indexOf('I<') >= 0
                 );
 
-                if ((burstCount >= 3 || hasScannerSignature) && e.target) {
+                if ((burstCount >= 2 || hasScannerSignature) && e.target) {
                     var tag = (e.target.tagName || '').toUpperCase();
                     if ((tag === 'INPUT' || tag === 'TEXTAREA') && e.target.id !== 'manual-mrz-input') {
                         e.preventDefault();
@@ -995,7 +1004,7 @@
                     var outputWedge = scannerBuffer;
                     scannerBuffer = "";
                     burstCount = 0;
-                    handleOpticalScanResult(outputWedge, "3M PV40/PV60 Donanım");
+                    handleOpticalScanResult(outputWedge, "3M PV40/PV60 Donanım", false);
                     return false;
                 }
 
@@ -1007,7 +1016,7 @@
                         var td3Data = scannerBuffer;
                         scannerBuffer = "";
                         burstCount = 0;
-                        handleOpticalScanResult(td3Data, "3M / Regula Pasaport Okuyucu");
+                        handleOpticalScanResult(td3Data, "3M / Regula Pasaport Okuyucu", false);
                         return;
                     }
                 }
@@ -1019,23 +1028,23 @@
                     var td1Data = scannerBuffer;
                     scannerBuffer = "";
                     burstCount = 0;
-                    handleOpticalScanResult(td1Data, "3M / Regula Kimlik Okuyucu");
+                    handleOpticalScanResult(td1Data, "3M / Regula Kimlik Okuyucu", false);
                     return;
                 }
 
-                // Debounce zamanlayıcısı (veri akışı durduktan 130ms sonra)
+                // Debounce zamanlayıcısı (550ms: tüm satırların ve tuş serilerinin tamamlanmasını bekler)
                 clearTimeout(scannerTimer);
                 scannerTimer = setTimeout(function () {
                     if (scannerBuffer.trim().length >= 22) {
                         var captured = scannerBuffer;
                         scannerBuffer = "";
                         burstCount = 0;
-                        handleOpticalScanResult(captured, "Donanımsal Okuyucu");
+                        handleOpticalScanResult(captured, "Donanımsal Okuyucu", false);
                     } else {
                         scannerBuffer = "";
                         burstCount = 0;
                     }
-                }, 130);
+                }, 550);
             });
         }
 
@@ -1130,7 +1139,7 @@
         /* ==========================================================================
            OKUNAN OPTİK VERİYİ SUNUCUYA GÖNDERME VE SONUÇLARI İŞLEME
            ========================================================================== */
-        function handleOpticalScanResult(rawText, sourceName) {
+        function handleOpticalScanResult(rawText, sourceName, isManual) {
             if (!rawText || !rawText.trim()) return;
 
             var $card = $('#optical-result-card');
@@ -1145,13 +1154,22 @@
                 if (res && res.success) {
                     playScanBeep(res.allChecksPassed);
                     applyScanResultToForm(res, sourceName);
+                    $('#optical-reader-message').html('<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> ' + (res.summary || 'Belge başarıyla okundu ve kontrol haneleri doğrulandı.') + '</span>');
                 } else {
                     playScanBeep(false);
-                    alert(res && res.message ? res.message : 'Belge formatı ayrıştırılamadı.');
+                    var errMsg = (res && res.message) ? res.message : 'Belge formatı standart ICAO veya Wedge yapısıyla eşleşmedi.';
+                    $('#optical-reader-message').html('<span class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i> ' + errMsg + '</span>');
+                    if (isManual) {
+                        alert(errMsg);
+                    }
                 }
             }).fail(function () {
                 playScanBeep(false);
-                alert('Sunucuyla iletişim kurulurken hata oluştu.');
+                var netErr = 'Sunucuyla iletişim kurulurken ağ hatası oluştu.';
+                $('#optical-reader-message').html('<span class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i> ' + netErr + '</span>');
+                if (isManual) {
+                    alert(netErr);
+                }
             });
         }
 
@@ -1161,7 +1179,7 @@
                 alert('Lütfen MRZ veya okuyucu metnini giriniz.');
                 return;
             }
-            handleOpticalScanResult(raw, "Manuel Giriş / Wedge Kodu");
+            handleOpticalScanResult(raw, "Manuel Giriş / Wedge Kodu", true);
         }
 
         /* ==========================================================================
