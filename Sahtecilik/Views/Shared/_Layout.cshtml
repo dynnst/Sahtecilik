@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html>
 <head>
     <meta charset="utf-8" />
@@ -6,10 +6,14 @@
     <title>@ViewBag.Title - Pasaport İnceleme Sistemi</title>
     <!-- Bootstrap 5 -->
     <link rel="stylesheet" href="~/Content/bootstrap.min.css" />
-    <!-- Bootstrap Icons -->
+    <!-- Bootstrap Icons (Tamamen Çevrimdışı / Yerel Fontlar) -->
     <link rel="stylesheet" href="~/Content/bootstrap-icons.min.css" />
     <link rel="stylesheet" href="~/Content/site.css" />
     @RenderSection("styles", required: false)
+    <!-- Çekirdek JavaScript Kütüphaneleri (Tamamen Yerel / Çevrimdışı Hazır: jQuery ve Bootstrap 5 Bundle) -->
+    <!-- Head içinde yüklenerek Partial View ve Body scriptlerinde $ ve bootstrap anında hazır olur -->
+    @Scripts.Render("~/bundles/jquery")
+    <script src="~/Scripts/bootstrap.bundle.min.js"></script>
 </head>
 <body>
     <nav class="navbar navbar-expand-sm navbar-dark bg-dark">
@@ -116,9 +120,6 @@
         </footer>
     </div>
 
-    @Scripts.Render("~/bundles/jquery")
-    <!-- Bootstrap 5 Bundle (Popper dahil) -->
-    <script src="~/Scripts/bootstrap.bundle.min.js"></script>
     <script>
         document.addEventListener('contextmenu', function (event) {
             if (event.target && event.target.closest && event.target.closest('.protected-reference-image')) {

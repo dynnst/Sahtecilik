@@ -369,20 +369,21 @@
     (function () {
         var activeTargetSelect = null;
         var activeCompactCard = null;
+        var isSelectingInternal = false;
 
         // Hedef select elemanını güvenle bul (hiçbir zaman null kalmaz)
         function getResolvedTarget() {
             if (activeTargetSelect && activeTargetSelect.length) {
                 return activeTargetSelect;
             }
-            if ($('#sel-reference-doc').length) {
+            if (window.$ && $('#sel-reference-doc').length) {
                 return $('#sel-reference-doc');
             }
-            if ($('#sel-ref-doc').length) {
+            if (window.$ && $('#sel-ref-doc').length) {
                 return $('#sel-ref-doc');
             }
-            var fallback = $('select[name="referenceDocumentId"], select[name="ReferenceDocumentId"]').first();
-            return fallback.length ? fallback : null;
+            var fallback = window.$ ? $('select[name="referenceDocumentId"], select[name="ReferenceDocumentId"]').first() : null;
+            return (fallback && fallback.length) ? fallback : null;
         }
 
         // Hedef kompakt kartı güvenle bul
@@ -390,14 +391,14 @@
             if (activeCompactCard && activeCompactCard.length) {
                 return activeCompactCard;
             }
-            if ($('#ref-compact-card-index').length) {
+            if (window.$ && $('#ref-compact-card-index').length) {
                 return $('#ref-compact-card-index');
             }
-            if ($('#ref-compact-card-create').length) {
+            if (window.$ && $('#ref-compact-card-create').length) {
                 return $('#ref-compact-card-create');
             }
-            var fallback = $('.ref-compact-card').first();
-            return fallback.length ? fallback : null;
+            var fallback = window.$ ? $('.ref-compact-card').first() : null;
+            return (fallback && fallback.length) ? fallback : null;
         }
 
         // Değişiklik olayını hem yerel DOM'a hem de jQuery dinleyicilerine güvenle ilet
@@ -414,7 +415,9 @@
                     elem.dispatchEvent(oldEvt);
                 }
             }
-            $target.trigger('change');
+            if (window.$) {
+                $target.trigger('change');
+            }
 
             // Eğer sayfada refreshReferencePreviews fonksiyonu tanımlıysa doğrudan çalıştır
             if (typeof window.refreshReferencePreviews === 'function') {
@@ -427,19 +430,20 @@
             var modalElem = document.getElementById('modal-ref-doc-picker');
             if (!modalElem) return;
 
+            var isHidden = false;
+
             // 1. Bootstrap 5 Resmi API
             try {
                 if (window.bootstrap && typeof window.bootstrap.Modal !== 'undefined') {
+                    var inst = null;
                     if (typeof window.bootstrap.Modal.getOrCreateInstance === 'function') {
-                        var inst = window.bootstrap.Modal.getOrCreateInstance(modalElem);
-                        if (inst) {
-                            inst.hide();
-                        }
+                        inst = window.bootstrap.Modal.getOrCreateInstance(modalElem);
                     } else if (typeof window.bootstrap.Modal.getInstance === 'function') {
-                        var inst = window.bootstrap.Modal.getInstance(modalElem);
-                        if (inst) {
-                            inst.hide();
-                        }
+                        inst = window.bootstrap.Modal.getInstance(modalElem);
+                    }
+                    if (inst) {
+                        inst.hide();
+                        isHidden = true;
                     }
                 }
             } catch (e) {
@@ -447,32 +451,39 @@
             }
 
             // 2. jQuery Modal Hide (BS4 uyumluluğu)
-            try {
-                if (typeof $(modalElem).modal === 'function') {
-                    $(modalElem).modal('hide');
-                }
-            } catch (e) {}
+            if (!isHidden && window.$) {
+                try {
+                    if (typeof $(modalElem).modal === 'function') {
+                        $(modalElem).modal('hide');
+                        isHidden = true;
+                    }
+                } catch (e) {}
+            }
 
             // 3. Fallback: Modal kapat butonunu simüle et
-            var $dismissBtn = $(modalElem).find('[data-bs-dismiss="modal"], [data-dismiss="modal"], .btn-close');
-            if ($dismissBtn.length) {
-                $dismissBtn.first().trigger('click');
+            if (!isHidden && window.$) {
+                var $dismissBtn = $(modalElem).find('[data-bs-dismiss="modal"], [data-dismiss="modal"], .btn-close');
+                if ($dismissBtn.length) {
+                    $dismissBtn.first().trigger('click');
+                    isHidden = true;
+                }
             }
 
             // 4. Force DOM cleanup (Ekranda gri arka plan kalmasını engelle)
             setTimeout(function () {
-                var $m = $(modalElem);
-                if ($m.hasClass('show') || $m.is(':visible')) {
+                var $m = window.$ ? $(modalElem) : null;
+                if ($m && ($m.hasClass('show') || $m.is(':visible'))) {
                     $m.removeClass('show').css('display', 'none');
                     $m.removeAttr('aria-modal').attr('aria-hidden', 'true');
                     $('body').removeClass('modal-open').css({ 'overflow': '', 'padding-right': '' });
                     $('.modal-backdrop').remove();
                 }
-            }, 250);
+            }, 350);
         }
 
         // Kullanıcı Bildirim Toast'u Göster
         function showRefSelectedToast(title, country, docId) {
+            if (!window.$) return;
             var $toast = $('#ref-picker-toast');
             if (!$toast.length) return;
 
@@ -493,7 +504,7 @@
             }, 4500);
         }
 
-        // Sesli Uyarı & Onay (Web Audio API)
+        // Sesli Uyarı & Onay (Web Audio API - Çevrimdışı ve Bağımsız)
         function playRefSelectChime() {
             try {
                 var AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -529,10 +540,10 @@
         window.RefPickerManager = {
             // Aktif hedef select ve compact card öğesini ayarla
             setTarget: function (selectSelector, cardSelector) {
-                if (selectSelector) {
+                if (window.$ && selectSelector) {
                     activeTargetSelect = $(selectSelector);
                 }
-                if (cardSelector) {
+                if (window.$ && cardSelector) {
                     activeCompactCard = $(cardSelector);
                 }
             },
@@ -550,150 +561,167 @@
                         if ($target[0]) $target[0].value = '';
                     }
 
-                    var $allEmptyCards = $('.ref-compact-card');
-                    if ($card && $card.length) {
-                        $allEmptyCards = $allEmptyCards.add($card);
-                    }
-                    $allEmptyCards.each(function () {
-                        var $c = $(this);
-                        $c.removeClass('has-selection');
-                        $c.find('.ref-empty-view').removeClass('d-none').addClass('d-flex');
-                        $c.find('.ref-selected-view').removeClass('d-flex').addClass('d-none');
-                    });
+                    if (window.$) {
+                        var $allEmptyCards = $('.ref-compact-card');
+                        if ($card && $card.length) {
+                            $allEmptyCards = $allEmptyCards.add($card);
+                        }
+                        $allEmptyCards.each(function () {
+                            var $c = $(this);
+                            $c.removeClass('has-selection');
+                            $c.find('.ref-empty-view').removeClass('d-none').addClass('d-flex');
+                            $c.find('.ref-selected-view').removeClass('d-flex').addClass('d-none');
+                        });
 
-                    $('#ref-picker-cards-grid .ref-catalog-card').removeClass('active-selected');
-                    $('#optical-ref-match-box').addClass('d-none');
-                    $('#optical-ref-unmatched-box').removeClass('d-none');
-                    $('#index-ref-preview-strip').addClass('d-none');
+                        $('#ref-picker-cards-grid .ref-catalog-card').removeClass('active-selected');
+                        $('#optical-ref-match-box').addClass('d-none');
+                        $('#optical-ref-unmatched-box').removeClass('d-none');
+                        $('#index-ref-preview-strip').addClass('d-none');
+                    }
 
                     if (triggerEvents !== false) {
-                        fireChangeEvent($target);
+                        isSelectingInternal = true;
+                        try {
+                            fireChangeEvent($target);
+                        } finally {
+                            isSelectingInternal = false;
+                        }
                     }
                     return;
                 }
 
-                // 1. Hedef select elemanını güncelle
+                // 2. Katalogdan veya option elemanından referans verilerini çek
+                var $catalogItem = window.$ ? $('#ref-picker-cards-grid .ref-picker-item[data-id="' + idStr + '"]') : null;
+                var $opt = ($target && window.$) ? $target.find('option[value="' + idStr + '"]') : null;
+
+                var title = ($catalogItem && $catalogItem.length ? ($catalogItem.attr('data-title') || $catalogItem.data('title')) : '')
+                         || ($opt && $opt.length ? ($opt.attr('data-type') || $opt.data('type') || $opt.text()) : '')
+                         || ('Referans Belge #' + idStr);
+
+                var country = ($catalogItem && $catalogItem.length ? ($catalogItem.attr('data-country') || $catalogItem.data('country')) : '')
+                           || ($opt && $opt.length ? ($opt.attr('data-country') || $opt.data('country')) : '')
+                           || 'Referans';
+
+                var visUrl = ($catalogItem && $catalogItem.length ? ($catalogItem.attr('data-vis-url') || $catalogItem.data('vis-url')) : '')
+                          || ($opt && $opt.length ? ($opt.attr('data-vis-url') || $opt.data('vis-url')) : '')
+                          || ('/ReferenceDocument/Image?id=' + idStr + '&layer=vis');
+
+                var uvUrl = ($catalogItem && $catalogItem.length ? ($catalogItem.attr('data-uv-url') || $catalogItem.data('uv-url')) : '')
+                         || ($opt && $opt.length ? ($opt.attr('data-uv-url') || $opt.data('uv-url')) : '');
+
+                var irUrl = ($catalogItem && $catalogItem.length ? ($catalogItem.attr('data-ir-url') || $catalogItem.data('ir-url')) : '')
+                         || ($opt && $opt.length ? ($opt.attr('data-ir-url') || $opt.data('ir-url')) : '');
+
+                var hasUv = ($catalogItem && $catalogItem.length)
+                    ? ($catalogItem.attr('data-has-uv') === 'true' || $catalogItem.data('has-uv') === true)
+                    : ($opt && ($opt.attr('data-has-uv') === 'true' || $opt.data('has-uv') === true));
+
+                var hasIr = ($catalogItem && $catalogItem.length)
+                    ? ($catalogItem.attr('data-has-ir') === 'true' || $catalogItem.data('has-ir') === true)
+                    : ($opt && ($opt.attr('data-has-ir') === 'true' || $opt.data('has-ir') === true));
+
+                var hasWm = ($catalogItem && $catalogItem.length)
+                    ? ($catalogItem.attr('data-has-wm') === 'true' || $catalogItem.data('has-wm') === true)
+                    : ($opt && ($opt.attr('data-has-wm') === 'true' || $opt.data('has-wm') === true));
+
+                var hasMicro = ($catalogItem && $catalogItem.length)
+                    ? ($catalogItem.attr('data-has-micro') === 'true' || $catalogItem.data('has-micro') === true)
+                    : ($opt && ($opt.attr('data-has-micro') === 'true' || $opt.data('has-micro') === true));
+
+                // 1. Hedef select elemanını güncelle (Option yoksa dinamik ekle)
                 if ($target && $target.length) {
+                    if (window.$ && !$target.find('option[value="' + idStr + '"]').length) {
+                        $target.append(new Option(country + ' - ' + title, idStr, true, true));
+                    }
                     $target.val(idStr);
                     if ($target[0]) {
                         $target[0].value = idStr;
                     }
                 }
 
-                // 2. Katalogdan veya option elemanından referans verilerini çek
-                var $catalogItem = $('#ref-picker-cards-grid .ref-picker-item[data-id="' + idStr + '"]');
-                var $opt = $target ? $target.find('option[value="' + idStr + '"]') : null;
-
-                var title = ($catalogItem.length ? ($catalogItem.attr('data-title') || $catalogItem.data('title')) : '')
-                         || ($opt && $opt.length ? ($opt.attr('data-type') || $opt.data('type') || $opt.text()) : '')
-                         || ('Referans Belge #' + idStr);
-
-                var country = ($catalogItem.length ? ($catalogItem.attr('data-country') || $catalogItem.data('country')) : '')
-                           || ($opt && $opt.length ? ($opt.attr('data-country') || $opt.data('country')) : '')
-                           || 'Referans';
-
-                var visUrl = ($catalogItem.length ? ($catalogItem.attr('data-vis-url') || $catalogItem.data('vis-url')) : '')
-                          || ($opt && $opt.length ? ($opt.attr('data-vis-url') || $opt.data('vis-url')) : '')
-                          || ('/ReferenceDocument/Image?id=' + idStr + '&layer=vis');
-
-                var uvUrl = ($catalogItem.length ? ($catalogItem.attr('data-uv-url') || $catalogItem.data('uv-url')) : '')
-                         || ($opt && $opt.length ? ($opt.attr('data-uv-url') || $opt.data('uv-url')) : '');
-
-                var irUrl = ($catalogItem.length ? ($catalogItem.attr('data-ir-url') || $catalogItem.data('ir-url')) : '')
-                         || ($opt && $opt.length ? ($opt.attr('data-ir-url') || $opt.data('ir-url')) : '');
-
-                var hasUv = $catalogItem.length
-                    ? ($catalogItem.attr('data-has-uv') === 'true' || $catalogItem.data('has-uv') === true)
-                    : ($opt && ($opt.attr('data-has-uv') === 'true' || $opt.data('has-uv') === true));
-
-                var hasIr = $catalogItem.length
-                    ? ($catalogItem.attr('data-has-ir') === 'true' || $catalogItem.data('has-ir') === true)
-                    : ($opt && ($opt.attr('data-has-ir') === 'true' || $opt.data('has-ir') === true));
-
-                var hasWm = $catalogItem.length
-                    ? ($catalogItem.attr('data-has-wm') === 'true' || $catalogItem.data('has-wm') === true)
-                    : ($opt && ($opt.attr('data-has-wm') === 'true' || $opt.data('has-wm') === true));
-
-                var hasMicro = $catalogItem.length
-                    ? ($catalogItem.attr('data-has-micro') === 'true' || $catalogItem.data('has-micro') === true)
-                    : ($opt && ($opt.attr('data-has-micro') === 'true' || $opt.data('has-micro') === true));
-
                 // 3. Kompakt Kart(lar) UI Güncelle
-                var $cardsToUpdate = $('.ref-compact-card');
-                if ($card && $card.length) {
-                    $cardsToUpdate = $cardsToUpdate.add($card);
-                }
-
-                $cardsToUpdate.each(function () {
-                    var $c = $(this);
-                    $c.addClass('has-selection');
-
-                    // d-flex / d-none geçişini kesinleştir
-                    $c.find('.ref-empty-view').removeClass('d-flex').addClass('d-none');
-                    $c.find('.ref-selected-view').removeClass('d-none').addClass('d-flex');
-
-                    $c.find('.ref-thumb-img').attr('src', visUrl);
-                    $c.find('.ref-country-badge').html('<i class="bi bi-flag-fill me-1"></i>' + country);
-                    $c.find('.ref-title-text').text(title).attr('title', title);
-                    $c.find('.ref-id-badge').text('#' + idStr);
-
-                    // Katman rozetleri
-                    $c.find('.ref-badge-uv').toggleClass('d-none', !hasUv);
-                    $c.find('.ref-badge-ir').toggleClass('d-none', !hasIr);
-                    $c.find('.ref-badge-wm').toggleClass('d-none', !hasWm);
-                    $c.find('.ref-badge-micro').toggleClass('d-none', !hasMicro);
-
-                    // Parlama efekti
-                    $c.addClass('scan-glow');
-                    setTimeout(function () { $c.removeClass('scan-glow'); }, 1800);
-                });
-
-                // 4. Index.cshtml üzerindeki Spektral Önizleme Şeridini Güncelle (Eğer varsa)
-                var $strip = $('#index-ref-preview-strip');
-                if ($strip.length) {
-                    $('#index-ref-thumb-vis').attr('src', visUrl);
-                    $('#index-ref-preview-country-label').text(country + ' – ' + title);
-
-                    if (hasUv && uvUrl) {
-                        $('#index-ref-thumb-uv').attr('src', uvUrl).removeClass('d-none');
-                        $('#index-ref-thumb-uv-empty').addClass('d-none');
-                    } else if (hasUv) {
-                        $('#index-ref-thumb-uv').attr('src', '/ReferenceDocument/Image?id=' + idStr + '&layer=uv').removeClass('d-none');
-                        $('#index-ref-thumb-uv-empty').addClass('d-none');
-                    } else {
-                        $('#index-ref-thumb-uv').addClass('d-none');
-                        $('#index-ref-thumb-uv-empty').removeClass('d-none');
+                if (window.$) {
+                    var $cardsToUpdate = $('.ref-compact-card');
+                    if ($card && $card.length) {
+                        $cardsToUpdate = $cardsToUpdate.add($card);
                     }
 
-                    if (hasIr && irUrl) {
-                        $('#index-ref-thumb-ir').attr('src', irUrl).removeClass('d-none');
-                        $('#index-ref-thumb-ir-empty').addClass('d-none');
-                    } else if (hasIr) {
-                        $('#index-ref-thumb-ir').attr('src', '/ReferenceDocument/Image?id=' + idStr + '&layer=ir').removeClass('d-none');
-                        $('#index-ref-thumb-ir-empty').addClass('d-none');
-                    } else {
-                        $('#index-ref-thumb-ir').addClass('d-none');
-                        $('#index-ref-thumb-ir-empty').removeClass('d-none');
+                    $cardsToUpdate.each(function () {
+                        var $c = $(this);
+                        $c.addClass('has-selection');
+
+                        // d-flex / d-none geçişini kesinleştir
+                        $c.find('.ref-empty-view').removeClass('d-flex').addClass('d-none');
+                        $c.find('.ref-selected-view').removeClass('d-none').addClass('d-flex');
+
+                        $c.find('.ref-thumb-img').attr('src', visUrl);
+                        $c.find('.ref-country-badge').html('<i class="bi bi-flag-fill me-1"></i>' + country);
+                        $c.find('.ref-title-text').text(title).attr('title', title);
+                        $c.find('.ref-id-badge').text('#' + idStr);
+
+                        // Katman rozetleri
+                        $c.find('.ref-badge-uv').toggleClass('d-none', !hasUv);
+                        $c.find('.ref-badge-ir').toggleClass('d-none', !hasIr);
+                        $c.find('.ref-badge-wm').toggleClass('d-none', !hasWm);
+                        $c.find('.ref-badge-micro').toggleClass('d-none', !hasMicro);
+
+                        // Parlama efekti
+                        $c.addClass('scan-glow');
+                        setTimeout(function () { $c.removeClass('scan-glow'); }, 1800);
+                    });
+
+                    // 4. Index.cshtml üzerindeki Spektral Önizleme Şeridini Güncelle (Eğer varsa)
+                    var $strip = $('#index-ref-preview-strip');
+                    if ($strip.length) {
+                        $('#index-ref-thumb-vis').attr('src', visUrl);
+                        $('#index-ref-preview-country-label').text(country + ' – ' + title);
+
+                        if (hasUv && uvUrl) {
+                            $('#index-ref-thumb-uv').attr('src', uvUrl).removeClass('d-none');
+                            $('#index-ref-thumb-uv-empty').addClass('d-none');
+                        } else if (hasUv) {
+                            $('#index-ref-thumb-uv').attr('src', '/ReferenceDocument/Image?id=' + idStr + '&layer=uv').removeClass('d-none');
+                            $('#index-ref-thumb-uv-empty').addClass('d-none');
+                        } else {
+                            $('#index-ref-thumb-uv').addClass('d-none');
+                            $('#index-ref-thumb-uv-empty').removeClass('d-none');
+                        }
+
+                        if (hasIr && irUrl) {
+                            $('#index-ref-thumb-ir').attr('src', irUrl).removeClass('d-none');
+                            $('#index-ref-thumb-ir-empty').addClass('d-none');
+                        } else if (hasIr) {
+                            $('#index-ref-thumb-ir').attr('src', '/ReferenceDocument/Image?id=' + idStr + '&layer=ir').removeClass('d-none');
+                            $('#index-ref-thumb-ir-empty').addClass('d-none');
+                        } else {
+                            $('#index-ref-thumb-ir').addClass('d-none');
+                            $('#index-ref-thumb-ir-empty').removeClass('d-none');
+                        }
+
+                        $strip.removeClass('d-none');
                     }
 
-                    $strip.removeClass('d-none');
+                    // 5. Sayfadaki optik eşleşme kutularını güncelle
+                    $('#optical-matched-ref-name').text(country + ' – ' + title);
+                    $('#optical-ref-match-box').removeClass('d-none');
+                    $('#optical-ref-unmatched-box').addClass('d-none');
+                    $('#lbl-ref-matched-title').text('Referans: ' + title);
+
+                    // 6. Modal içinde seçili kartı vurgula
+                    $('#ref-picker-cards-grid .ref-catalog-card').removeClass('active-selected');
+                    if ($catalogItem && $catalogItem.length) {
+                        $catalogItem.find('.ref-catalog-card').addClass('active-selected');
+                    }
                 }
 
-                // 5. Sayfadaki optik eşleşme kutularını güncelle
-                $('#optical-matched-ref-name').text(country + ' – ' + title);
-                $('#optical-ref-match-box').removeClass('d-none');
-                $('#optical-ref-unmatched-box').addClass('d-none');
-                $('#lbl-ref-matched-title').text('Referans: ' + title);
-
-                // 6. Modal içinde seçili kartı vurgula
-                $('#ref-picker-cards-grid .ref-catalog-card').removeClass('active-selected');
-                if ($catalogItem.length) {
-                    $catalogItem.find('.ref-catalog-card').addClass('active-selected');
-                }
-
-                // 7. Olayları tetikle
+                // 7. Olayları tetikle (Döngüsel çağrıyı engellemek için flag kullanılır)
                 if (triggerEvents !== false) {
-                    fireChangeEvent($target);
+                    isSelectingInternal = true;
+                    try {
+                        fireChangeEvent($target);
+                    } finally {
+                        isSelectingInternal = false;
+                    }
                 }
 
                 // 8. Kullanıcı Geri Bildirimi & Sayfaya Yumuşak Dönüş
@@ -701,13 +729,15 @@
                     showRefSelectedToast(title, country, idStr);
                     playRefSelectChime();
 
-                    var $scrollTarget = $card && $card.length ? $card : $('.ref-compact-card').first();
-                    if ($scrollTarget.length) {
-                        try {
-                            $('html, body').stop().animate({
-                                scrollTop: Math.max(0, $scrollTarget.offset().top - 120)
-                            }, 350);
-                        } catch (e) {}
+                    if (window.$) {
+                        var $scrollTarget = ($card && $card.length) ? $card : $('.ref-compact-card').first();
+                        if ($scrollTarget.length) {
+                            try {
+                                $('html, body').stop().animate({
+                                    scrollTop: Math.max(0, $scrollTarget.offset().top - 120)
+                                }, 350);
+                            } catch (e) {}
+                        }
                     }
                 }
             },
@@ -719,7 +749,13 @@
             }
         };
 
-        $(document).ready(function () {
+        // DOM ve jQuery Hazır Olduğunda Dinleyicileri Başlat
+        function initRefPickerListeners() {
+            if (typeof window.jQuery === 'undefined' || typeof window.$ === 'undefined') {
+                setTimeout(initRefPickerListeners, 50);
+                return;
+            }
+
             var $modal = $('#modal-ref-doc-picker');
             var $searchInput = $('#ref-picker-search-input');
             var $countryFilter = $('#ref-picker-country-filter');
@@ -856,10 +892,13 @@
             });
 
             // Belge kartına veya "Seç" butonuna tıklandığında seçimi yap, geri bildirimi göster ve modalı kapat
-            $(document).on('click', '#ref-picker-cards-grid .ref-picker-item, #ref-picker-cards-grid .btn-select-catalog-doc', function (e) {
+            $(document).on('click', '#ref-picker-cards-grid .ref-picker-item, #ref-picker-cards-grid .ref-catalog-card, #ref-picker-cards-grid .btn-select-catalog-doc', function (e) {
                 e.preventDefault();
                 e.stopPropagation();
                 var $item = $(this).closest('.ref-picker-item');
+                if (!$item.length && $(this).hasClass('ref-picker-item')) {
+                    $item = $(this);
+                }
                 var docId = $item.attr('data-id') || $item.data('id');
                 if (docId) {
                     window.RefPickerManager.selectDocumentById(docId, true, true);
@@ -882,6 +921,7 @@
                 var $c = $(cardId);
                 if ($sel.length) {
                     $sel.on('change', function () {
+                        if (isSelectingInternal) return; // Döngüsel tetiklenmeyi engelle
                         var val = $(this).val();
                         window.RefPickerManager.setTarget(selectId, cardId);
                         window.RefPickerManager.selectDocumentById(val, false, false);
@@ -899,6 +939,12 @@
             // Sayfadaki bilinen seçim noktalarını otomatik bağla
             bindAutoSync('#sel-reference-doc', '#ref-compact-card-index');
             bindAutoSync('#sel-ref-doc', '#ref-compact-card-create');
-        });
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initRefPickerListeners);
+        } else {
+            initRefPickerListeners();
+        }
     })();
 </script>
