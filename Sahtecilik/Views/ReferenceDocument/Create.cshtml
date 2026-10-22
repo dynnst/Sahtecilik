@@ -1335,8 +1335,14 @@
                 if (res && res.success && res.imageBase64) {
                     setLayerImage(type === 'watermark' ? 'watermark' : 'micro', res.imageBase64, 'Büyüteç ile Seçildi (' + (type === 'watermark' ? 'Filigran' : 'Mikrobaskı') + ')');
                     var modalEl = document.getElementById('modal-forensic-magnifier');
-                    var modalInst = bootstrap.Modal.getInstance(modalEl);
-                    if (modalInst) modalInst.hide();
+                    if (modalEl) {
+                        try {
+                            if (window.bootstrap && bootstrap.Modal) {
+                                bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                            }
+                        } catch (e) {}
+                        $(modalEl).find('[data-bs-dismiss="modal"]').click();
+                    }
                     playScanBeep(true);
                 } else {
                     extractCanvasCrop(type);
@@ -1362,8 +1368,14 @@
 
             setLayerImage(type === 'watermark' ? 'watermark' : 'micro', clean, 'Büyüteç ile Seçildi (' + (type === 'watermark' ? 'Filigran' : 'Mikrobaskı') + ')');
             var modalEl = document.getElementById('modal-forensic-magnifier');
-            var modalInst = bootstrap.Modal.getInstance(modalEl);
-            if (modalInst) modalInst.hide();
+            if (modalEl) {
+                try {
+                    if (window.bootstrap && bootstrap.Modal) {
+                        bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                    }
+                } catch (e) {}
+                $(modalEl).find('[data-bs-dismiss="modal"]').click();
+            }
             playScanBeep(true);
         }
 
