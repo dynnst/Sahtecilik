@@ -832,16 +832,32 @@
                     return;
                 }
 
-                $('#urlGalleryTitle').text((data.mediaType === 'html' ? 'Web Sayfasındaki Görseller' : (data.mediaType === 'pdf' ? 'PDF Sayfaları' : 'Görsel')) + ' (' + data.count + ' Adet)');
+                if (data.isEdison) {
+                    $('#urlGalleryTitle').html('<i class="bi bi-bank2 text-primary me-1"></i> EdisonTD Veritabanı Görselleri (' + (data.detectedCountry || '') + ' - ' + data.count + ' Adet)');
+                    if (data.detectedCountry) matchCountry(data.detectedCountry);
+                    if (data.detectedDocType) matchDocumentType(data.detectedDocType);
+
+                    var currentDesc = $('#Description').val() || '';
+                    if (!currentDesc || currentDesc.indexOf('EdisonTD') < 0) {
+                        var parts = ['[EdisonTD Orijinal Referans]'];
+                        if (data.detectedCountry) parts.push(data.detectedCountry);
+                        if (data.detectedDocType) parts.push(data.detectedDocType);
+                        if (data.detectedCode) parts.push('| Belge ID: ' + data.detectedCode);
+                        $('#Description').val(parts.join(' '));
+                    }
+                    highlightPopulatedFields();
+                } else {
+                    $('#urlGalleryTitle').text((data.mediaType === 'html' ? 'Web Sayfasındaki Görseller' : (data.mediaType === 'pdf' ? 'PDF Sayfaları' : 'Görsel')) + ' (' + data.count + ' Adet)');
+                }
                 area.removeClass('d-none');
 
                 data.pages.forEach(function (p) {
-                    var card = $('<div class="border rounded p-2 text-center bg-light shadow-sm" style="width: 170px;"></div>');
+                    var card = $('<div class="border rounded p-2 text-center bg-light shadow-sm" style="width: 175px;"></div>');
                     var img = $('<img src="' + p.imageBase64 + '" class="img-fluid mb-2 rounded border" style="max-height:120px; width:100%; object-fit:contain; background:#fff;" />');
                     var title = $('<div class="small fw-semibold text-truncate mb-2" title="' + p.title + '">' + p.title + '</div>');
 
-                    var btnGroup = $('<div class="btn-group btn-group-sm w-100"></div>');
-                    var btnVis = $('<button type="button" class="btn btn-outline-primary" title="Görünür Işık Olarak Ata">VIS</button>');
+                    var btnGroup = $('<div class="btn-group btn-group-sm w-100 flex-wrap"></div>');
+                    var btnVis = $('<button type="button" class="btn btn-outline-primary" title="Görünür Işık (VIS) Olarak Ata">VIS</button>');
                     btnVis.on('click', function () {
                         setLayerImage('vis', p.imageBase64, 'URL\'den Seçildi (' + p.title + ')');
                         $('#VisibleImageUrl').val(p.url || url);
@@ -865,15 +881,48 @@
                         $('#WatermarkImageUrl').val(p.url || url);
                     });
 
-                    btnGroup.append(btnVis).append(btnUv).append(btnIr).append(btnWm);
+                    var btnMicro = $('<button type="button" class="btn btn-outline-dark" title="Mikrobaskı Olarak Ata">Mikro</button>');
+                    btnMicro.on('click', function () {
+                        setLayerImage('micro', p.imageBase64, 'URL\'den Seçildi (' + p.title + ')');
+                        $('#MicroPrintImageUrl').val(p.url || url);
+                    });
+
+                    var btnExt = $('<a href="' + p.url + '" target="_blank" class="btn btn-outline-secondary" title="Tam boyutu yeni sekmede aç"><i class="bi bi-box-arrow-up-right"></i></a>');
+
+                    btnGroup.append(btnVis).append(btnUv).append(btnIr).append(btnWm).append(btnMicro).append(btnExt);
                     card.append(img).append(title).append(btnGroup);
                     list.append(card);
                 });
 
-                // İlk görseli varsayılan olarak VIS katmanına ata
-                if (data.pages.length > 0) {
-                    setLayerImage('vis', data.pages[0].imageBase64, 'URL\'den Alındı (1. Görsel)');
-                    $('#PdfSelectedPage').val(data.pages[0].pageNumber || 1);
+                if (data.isEdison) {
+                    var visAssigned = false;
+                    var uvAssigned = false;
+                    data.pages.forEach(function (p) {
+                        if (!visAssigned && p.suggestedLayer === 'vis') {
+                            setLayerImage('vis', p.imageBase64, 'EdisonTD ' + p.title);
+                            visAssigned = true;
+                        }
+                        if (!uvAssigned && p.suggestedLayer === 'uv') {
+                            setLayerImage('uv', p.imageBase64, 'EdisonTD ' + p.title);
+                            uvAssigned = true;
+                        }
+                        if (p.suggestedLayer === 'photo') {
+                            $('#inp-base64-photo').val(p.imageBase64.replace(/^data:image\/[a-z]+;base64,/, ''));
+                        }
+                    });
+
+                    if (!visAssigned && data.pages.length > 0) {
+                        setLayerImage('vis', data.pages[0].imageBase64, 'EdisonTD 1. Görsel');
+                    }
+
+                    $('#optical-reader-message').html('<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> EdisonTD veritabanından ' + data.count + ' adet görsel başarıyla aktarıldı! Biyometrik kimlik sayfası VIS katmanına, UV sayfası UV katmanına otomatik yerleştirildi.</span>');
+                    playScanBeep(true);
+                } else {
+                    // İlk görseli varsayılan olarak VIS katmanına ata
+                    if (data.pages.length > 0) {
+                        setLayerImage('vis', data.pages[0].imageBase64, 'URL\'den Alındı (1. Görsel)');
+                        $('#PdfSelectedPage').val(data.pages[0].pageNumber || 1);
+                    }
                 }
             }).fail(function (xhr, status, error) {
                 loading.addClass('d-none');

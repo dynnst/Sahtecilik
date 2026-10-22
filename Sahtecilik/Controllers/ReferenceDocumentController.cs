@@ -1808,6 +1808,15 @@ namespace Sahtecilik.Controllers
                     });
                 }
 
+                // EdisonTD Entegrasyonu (edisontd.nl)
+                if (uri.Host.IndexOf("edisontd.nl", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                    !uri.AbsolutePath.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) &&
+                    !uri.AbsolutePath.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase) &&
+                    !uri.AbsolutePath.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                {
+                    return HandleEdisonTdUrl(uri, normalizedUrl);
+                }
+
                 var request = (HttpWebRequest)WebRequest.Create(uri);
                 request.AllowAutoRedirect = true;
                 request.Timeout = 25000;
@@ -2216,8 +2225,243 @@ namespace Sahtecilik.Controllers
                 case "LTU": return "Litvanya";
                 case "CYP": return "Kıbrıs";
                 case "MLT": return "Malta";
+                case "BLR":
+                case "BELARUS": return "Belarus";
                 default: return alpha3;
             }
+        }
+
+        private JsonResult HandleEdisonTdUrl(Uri uri, string originalUrl)
+        {
+            try
+            {
+                var cookies = new CookieContainer();
+                ServicePointManager.SecurityProtocol =
+                    SecurityProtocolType.Tls |
+                    SecurityProtocolType.Tls11 |
+                    SecurityProtocolType.Tls12 |
+                    (SecurityProtocolType)12288;
+
+                // 1. GET /about to establish session and get csrf token
+                var req1 = (HttpWebRequest)WebRequest.Create("https://www.edisontd.nl/about");
+                req1.CookieContainer = cookies;
+                req1.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
+                req1.Accept = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8";
+                req1.Timeout = 15000;
+
+                string htmlAbout;
+                using (var res1 = (HttpWebResponse)req1.GetResponse())
+                using (var r = new StreamReader(res1.GetResponseStream(), System.Text.Encoding.UTF8))
+                {
+                    htmlAbout = r.ReadToEnd();
+                }
+
+                var csrfMatch = System.Text.RegularExpressions.Regex.Match(htmlAbout, @"name=""csrfmiddlewaretoken""\s+value=""([^""]+)""");
+                if (csrfMatch.Success)
+                {
+                    string csrf = csrfMatch.Groups[1].Value;
+
+                    // 2. POST /about to accept disclaimer
+                    var req2 = (HttpWebRequest)WebRequest.Create("https://www.edisontd.nl/about");
+                    req2.Method = "POST";
+                    req2.CookieContainer = cookies;
+                    req2.ContentType = "application/x-www-form-urlencoded";
+                    req2.Referer = "https://www.edisontd.nl/about";
+                    req2.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
+                    req2.Timeout = 15000;
+
+                    string postData = "csrfmiddlewaretoken=" + WebUtility.UrlEncode(csrf);
+                    byte[] bytes = System.Text.Encoding.UTF8.GetBytes(postData);
+                    req2.ContentLength = bytes.Length;
+                    using (var os = req2.GetRequestStream())
+                    {
+                        os.Write(bytes, 0, bytes.Length);
+                    }
+                    using (var res2 = req2.GetResponse()) { }
+                }
+
+                // 3. GET target document page
+                var reqDoc = (HttpWebRequest)WebRequest.Create(uri);
+                reqDoc.CookieContainer = cookies;
+                reqDoc.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
+                reqDoc.Timeout = 20000;
+
+                string htmlDoc;
+                using (var resDoc = (HttpWebResponse)reqDoc.GetResponse())
+                using (var r = new StreamReader(resDoc.GetResponseStream(), System.Text.Encoding.UTF8))
+                {
+                    htmlDoc = r.ReadToEnd();
+                }
+
+                // Extract Country
+                string detectedCountry = null;
+                var countryMatch = System.Text.RegularExpressions.Regex.Match(htmlDoc, @"data-testid=""sidebar-country"">\s*([^<]+?)\s*<", System.Text.RegularExpressions.RegexOptions.Singleline);
+                if (countryMatch.Success)
+                {
+                    detectedCountry = countryMatch.Groups[1].Value.Trim();
+                }
+
+                // Extract Document Type
+                string detectedDocType = null;
+                var docTypeMatch = System.Text.RegularExpressions.Regex.Match(htmlDoc, @"class=""breadcrumb-item active\s*""[^>]*>\s*([^<]+?)\s*<", System.Text.RegularExpressions.RegexOptions.Singleline);
+                if (docTypeMatch.Success)
+                {
+                    string rawType = docTypeMatch.Groups[1].Value.Trim();
+                    if (rawType.IndexOf("passport", StringComparison.OrdinalIgnoreCase) >= 0)
+                        detectedDocType = "Umuma Mahsus Pasaport";
+                    else if (rawType.IndexOf("identity", StringComparison.OrdinalIgnoreCase) >= 0 || rawType.IndexOf("id card", StringComparison.OrdinalIgnoreCase) >= 0)
+                        detectedDocType = "Kimlik Kartı";
+                    else if (rawType.IndexOf("residence", StringComparison.OrdinalIgnoreCase) >= 0)
+                        detectedDocType = "Oturum İzin Kartı";
+                    else if (rawType.IndexOf("visa", StringComparison.OrdinalIgnoreCase) >= 0)
+                        detectedDocType = "Vize";
+                    else
+                        detectedDocType = rawType;
+                }
+                else
+                {
+                    detectedDocType = "Umuma Mahsus Pasaport";
+                }
+
+                // Extract Document ID from URL
+                string docId = Path.GetFileName(uri.AbsolutePath.TrimEnd('/'));
+
+                // Extract Images with their part titles
+                var extractedPages = new System.Collections.Generic.List<object>();
+                var partMatches = System.Text.RegularExpressions.Regex.Matches(htmlDoc,
+                    @"data-testid=""part-detail-url-[^""]*"".*?<img[^>]+src=""([^""]+)"".*?<span class=""font-small"">([^<]+)</span>",
+                    System.Text.RegularExpressions.RegexOptions.Singleline);
+
+                var seenUrls = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                int imgIndex = 1;
+
+                foreach (System.Text.RegularExpressions.Match pm in partMatches)
+                {
+                    string imgRelUrl = pm.Groups[1].Value.Trim();
+                    string partTitle = pm.Groups[2].Value.Trim();
+                    string fullImgUrl = new Uri(new Uri("https://www.edisontd.nl"), imgRelUrl).AbsoluteUri;
+
+                    if (seenUrls.Add(fullImgUrl))
+                    {
+                        string b64 = DownloadCandidateImageAsBase64(fullImgUrl);
+                        if (!string.IsNullOrEmpty(b64))
+                        {
+                            string suggestedLayer = "vis";
+                            string titleLower = partTitle.ToLowerInvariant();
+                            if (titleLower.Contains("uv") || titleLower.Contains("ultraviolet"))
+                                suggestedLayer = "uv";
+                            else if (titleLower.Contains("ir") || titleLower.Contains("infrared"))
+                                suggestedLayer = "ir";
+                            else if (titleLower.Contains("bearer") || titleLower.Contains("photo"))
+                                suggestedLayer = "photo";
+                            else if (titleLower.Contains("watermark"))
+                                suggestedLayer = "watermark";
+                            else if (titleLower.Contains("micro"))
+                                suggestedLayer = "micro";
+                            else if (titleLower.Contains("personalisation") || titleLower.Contains("bio-data") || titleLower.Contains("identity page"))
+                                suggestedLayer = "vis";
+
+                            string turkishTitle = MapEdisonPartTitle(partTitle);
+
+                            extractedPages.Add(new
+                            {
+                                pageNumber = imgIndex,
+                                title = turkishTitle,
+                                originalTitle = partTitle,
+                                suggestedLayer = suggestedLayer,
+                                imageBase64 = b64,
+                                url = fullImgUrl
+                            });
+                            imgIndex++;
+                        }
+                    }
+                }
+
+                // If partMatches was empty, fallback to scanning all /media/documents images in html
+                if (extractedPages.Count == 0)
+                {
+                    var fallbackMatches = System.Text.RegularExpressions.Regex.Matches(htmlDoc, @"(/media/documents/[^""'\s>]+)");
+                    foreach (System.Text.RegularExpressions.Match fm in fallbackMatches)
+                    {
+                        string fullImgUrl = new Uri(new Uri("https://www.edisontd.nl"), fm.Groups[1].Value).AbsoluteUri;
+                        if (seenUrls.Add(fullImgUrl))
+                        {
+                            string b64 = DownloadCandidateImageAsBase64(fullImgUrl);
+                            if (!string.IsNullOrEmpty(b64))
+                            {
+                                extractedPages.Add(new
+                                {
+                                    pageNumber = imgIndex,
+                                    title = $"EdisonTD Görseli #{imgIndex}",
+                                    originalTitle = $"Image #{imgIndex}",
+                                    suggestedLayer = (imgIndex == 1 ? "vis" : (imgIndex == 2 ? "uv" : "ir")),
+                                    imageBase64 = b64,
+                                    url = fullImgUrl
+                                });
+                                imgIndex++;
+                            }
+                        }
+                    }
+                }
+
+                if (extractedPages.Count == 0)
+                {
+                    return JsonLarge(new
+                    {
+                        success = false,
+                        message = "EdisonTD belgesinde uygun görsel bulunamadı."
+                    });
+                }
+
+                return JsonLarge(new
+                {
+                    success = true,
+                    isEdison = true,
+                    mediaType = "edisontd",
+                    detectedCountry = detectedCountry,
+                    detectedDocType = detectedDocType,
+                    detectedCode = docId,
+                    count = extractedPages.Count,
+                    pages = extractedPages,
+                    message = $"EdisonTD veritabanından {detectedCountry} belgesine ait {extractedPages.Count} adet yüksek çözünürlüklü adli görsel başarıyla aktarıldı."
+                });
+            }
+            catch (Exception ex)
+            {
+                return JsonLarge(new
+                {
+                    success = false,
+                    message = "EdisonTD sayfası çözümlenemedi: " + ex.Message
+                });
+            }
+        }
+
+        private static string MapEdisonPartTitle(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return "Görsel";
+            string t = raw.Trim();
+            string tl = t.ToLowerInvariant();
+
+            if (tl.Contains("uv reaction") || (tl.Contains("uv") && tl.Contains("identity")))
+                return "Morötesi (UV 365 nm)";
+            if (tl.Contains("personalisation"))
+                return "Biyometrik Kimlik Sayfası (VIS)";
+            if (tl.Contains("cover"))
+                return "Ön Kapak (Cover)";
+            if (tl.Contains("front endpaper"))
+                return "Kapak İçi / Sayfa 1";
+            if (tl.Contains("image of bearer"))
+                return "Belge Sahibi Fotoğrafı";
+            if (tl.Contains("laminate"))
+                return "Koruyucu Laminat / Hologram";
+            if (tl.Contains("binding"))
+                return "Dikiş & Ciltleme Detayı";
+            if (tl.Contains("substrate"))
+                return "Kağıt / Polimer Malzeme Tabanı";
+            if (tl.Contains("back endpaper"))
+                return "Arka Kapak İçi";
+
+            return t;
         }
 
 
