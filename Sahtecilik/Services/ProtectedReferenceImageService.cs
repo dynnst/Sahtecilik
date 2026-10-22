@@ -4,42 +4,173 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
+using System.Windows.Media.Imaging;
 
 namespace Sahtecilik.Services
 {
     public static class ProtectedReferenceImageService
     {
+        public static Bitmap LoadBitmapSafe(string physicalPath)
+        {
+            if (string.IsNullOrWhiteSpace(physicalPath) || !File.Exists(physicalPath))
+                return null;
+
+            byte[] bytes;
+            try
+            {
+                bytes = File.ReadAllBytes(physicalPath);
+            }
+            catch
+            {
+                return null;
+            }
+
+            return LoadBitmapSafe(bytes);
+        }
+
+        public static Bitmap LoadBitmapSafe(byte[] bytes)
+        {
+            if (bytes == null || bytes.Length == 0)
+                return null;
+
+            bool isWebp = bytes.Length > 12 &&
+                          bytes[0] == 0x52 && bytes[1] == 0x49 && bytes[2] == 0x46 && bytes[3] == 0x46 &&
+                          bytes[8] == 0x57 && bytes[9] == 0x45 && bytes[10] == 0x42 && bytes[11] == 0x50;
+
+            if (isWebp)
+            {
+                try
+                {
+                    var bmp = DecodeWithWic(bytes);
+                    if (bmp != null) return bmp;
+                }
+                catch
+                {
+                    // Fallback to GDI+ if WIC somehow fails
+                }
+            }
+
+            try
+            {
+                using (var ms = new MemoryStream(bytes))
+                using (var temp = Image.FromStream(ms))
+                {
+                    return new Bitmap(temp);
+                }
+            }
+            catch
+            {
+                try
+                {
+                    return DecodeWithWic(bytes);
+                }
+                catch
+                {
+                    return null;
+                }
+            }
+        }
+
+        private static Bitmap DecodeWithWic(byte[] bytes)
+        {
+            using (var ms = new MemoryStream(bytes))
+            {
+                var decoder = BitmapDecoder.Create(
+                    ms,
+                    BitmapCreateOptions.PreservePixelFormat,
+                    BitmapCacheOption.OnLoad);
+
+                if (decoder.Frames == null || decoder.Frames.Count == 0)
+                    return null;
+
+                var frame = decoder.Frames[0];
+                var encoder = new BmpBitmapEncoder();
+                encoder.Frames.Add(frame);
+
+                using (var outMs = new MemoryStream())
+                {
+                    encoder.Save(outMs);
+                    outMs.Position = 0;
+                    return new Bitmap(outMs);
+                }
+            }
+        }
+
+        public static byte[] ConvertToJpegBytes(byte[] rawBytes, long quality = 92L)
+        {
+            if (rawBytes == null || rawBytes.Length == 0) return null;
+
+            using (var bmp = LoadBitmapSafe(rawBytes))
+            {
+                if (bmp == null) return null;
+
+                using (var canvas = new Bitmap(bmp.Width, bmp.Height, PixelFormat.Format24bppRgb))
+                using (var g = Graphics.FromImage(canvas))
+                {
+                    g.CompositingQuality = CompositingQuality.HighQuality;
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                    g.DrawImage(bmp, 0, 0, bmp.Width, bmp.Height);
+
+                    using (var ms = new MemoryStream())
+                    {
+                        var encoder = ImageCodecInfo.GetImageDecoders().FirstOrDefault(c => c.FormatID == ImageFormat.Jpeg.Guid);
+                        if (encoder == null)
+                        {
+                            canvas.Save(ms, ImageFormat.Jpeg);
+                        }
+                        else
+                        {
+                            using (var parameters = new EncoderParameters(1))
+                            {
+                                parameters.Param[0] = new EncoderParameter(Encoder.Quality, Math.Max(10L, Math.Min(100L, quality)));
+                                canvas.Save(ms, encoder, parameters);
+                            }
+                        }
+
+                        return ms.ToArray();
+                    }
+                }
+            }
+        }
+
         public static byte[] BuildWatermarkedJpeg(string physicalPath, string userLabel, string documentLabel, string layerLabel)
         {
-            using (var source = Image.FromFile(physicalPath))
-            using (var canvas = new Bitmap(source.Width, source.Height, PixelFormat.Format24bppRgb))
-            using (var graphics = Graphics.FromImage(canvas))
+            using (var source = LoadBitmapSafe(physicalPath))
             {
-                graphics.CompositingQuality = CompositingQuality.HighQuality;
-                graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                graphics.DrawImage(source, 0, 0, source.Width, source.Height);
+                if (source == null)
+                    throw new FileNotFoundException("Görsel yüklenemedi veya bozuk: " + physicalPath);
 
-                DrawWatermark(graphics, canvas.Width, canvas.Height, userLabel, documentLabel, layerLabel);
-
-                using (var ms = new MemoryStream())
+                using (var canvas = new Bitmap(source.Width, source.Height, PixelFormat.Format24bppRgb))
+                using (var graphics = Graphics.FromImage(canvas))
                 {
-                    var encoder = ImageCodecInfo.GetImageDecoders().FirstOrDefault(c => c.FormatID == ImageFormat.Jpeg.Guid);
-                    if (encoder == null)
-                    {
-                        canvas.Save(ms, ImageFormat.Jpeg);
-                    }
-                    else
-                    {
-                        using (var parameters = new EncoderParameters(1))
-                        {
-                            parameters.Param[0] = new EncoderParameter(Encoder.Quality, 92L);
-                            canvas.Save(ms, encoder, parameters);
-                        }
-                    }
+                    graphics.CompositingQuality = CompositingQuality.HighQuality;
+                    graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                    graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                    graphics.DrawImage(source, 0, 0, source.Width, source.Height);
 
-                    return ms.ToArray();
+                    DrawWatermark(graphics, canvas.Width, canvas.Height, userLabel, documentLabel, layerLabel);
+
+                    using (var ms = new MemoryStream())
+                    {
+                        var encoder = ImageCodecInfo.GetImageDecoders().FirstOrDefault(c => c.FormatID == ImageFormat.Jpeg.Guid);
+                        if (encoder == null)
+                        {
+                            canvas.Save(ms, ImageFormat.Jpeg);
+                        }
+                        else
+                        {
+                            using (var parameters = new EncoderParameters(1))
+                            {
+                                parameters.Param[0] = new EncoderParameter(Encoder.Quality, 92L);
+                                canvas.Save(ms, encoder, parameters);
+                            }
+                        }
+
+                        return ms.ToArray();
+                    }
                 }
             }
         }

@@ -354,12 +354,26 @@ namespace Sahtecilik.Controllers
         public ActionResult Details(int? id)
         {
             if (!id.HasValue || id.Value <= 0)
+            {
+                var latest = _service.GetAll().OrderByDescending(d => d.Id).FirstOrDefault();
+                if (latest != null)
+                    return RedirectToAction("Details", new { id = latest.Id });
+
                 return RedirectToAction("Index");
+            }
 
             var doc = _service.GetByIdWithRegions(id.Value);
             if (doc == null) return HttpNotFound();
 
             RepairOfflineImportImages(doc);
+
+            var allDocs = _service.GetAll().OrderBy(d => d.Id).ToList();
+            var prevDoc = allDocs.LastOrDefault(d => d.Id < doc.Id);
+            var nextDoc = allDocs.FirstOrDefault(d => d.Id > doc.Id);
+            ViewBag.PrevDocId = prevDoc != null ? (int?)prevDoc.Id : null;
+            ViewBag.NextDocId = nextDoc != null ? (int?)nextDoc.Id : null;
+            ViewBag.PrevDocTitle = prevDoc != null ? ($"{prevDoc.Country} - {prevDoc.DocumentType}") : null;
+            ViewBag.NextDocTitle = nextDoc != null ? ($"{nextDoc.Country} - {nextDoc.DocumentType}") : null;
 
             var vm = new ReferenceDocumentDetailsViewModel
             {
@@ -1740,6 +1754,21 @@ namespace Sahtecilik.Controllers
                         return null;
                     }
 
+                    try
+                    {
+                        byte[] rawBytes = System.IO.File.ReadAllBytes(tempPath);
+                        byte[] jpegBytes = ProtectedReferenceImageService.ConvertToJpegBytes(rawBytes, 92L);
+                        if (jpegBytes != null && jpegBytes.Length > 0)
+                        {
+                            string finalNameJpg = $"{prefix}_{Guid.NewGuid()}.jpg";
+                            string finalPathJpg = Path.Combine(uploadDir, finalNameJpg);
+                            System.IO.File.WriteAllBytes(finalPathJpg, jpegBytes);
+                            if (System.IO.File.Exists(tempPath)) System.IO.File.Delete(tempPath);
+                            return UploadStorage.ToUploadsVirtualPath("References", finalNameJpg);
+                        }
+                    }
+                    catch { }
+
                     string finalName = $"{prefix}_{Guid.NewGuid()}{finalExt}";
                     string finalPath = Path.Combine(uploadDir, finalName);
                     System.IO.File.Move(tempPath, finalPath);
@@ -1802,6 +1831,7 @@ namespace Sahtecilik.Controllers
             return string.Equals(extension, ".jpg", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(extension, ".jpeg", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(extension, ".png", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(extension, ".webp", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(extension, ".bmp", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(extension, ".tif", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(extension, ".tiff", StringComparison.OrdinalIgnoreCase);
@@ -1950,10 +1980,15 @@ namespace Sahtecilik.Controllers
                     cleanBase64 = cleanBase64.Substring(commaIdx + 1);
                 }
                 byte[] bytes = Convert.FromBase64String(cleanBase64);
+                if (bytes == null || bytes.Length == 0) return null;
+
+                // Auto-convert to standard JPEG (handles WebP, PNG, BMP, etc.)
+                byte[] jpegBytes = ProtectedReferenceImageService.ConvertToJpegBytes(bytes, 92L) ?? bytes;
+
                 string uploadDir = UploadStorage.GetUploadDirectory("References");
                 string fileName = $"ref_{prefix}_{Guid.NewGuid():N}.jpg";
                 string fullPath = Path.Combine(uploadDir, fileName);
-                System.IO.File.WriteAllBytes(fullPath, bytes);
+                System.IO.File.WriteAllBytes(fullPath, jpegBytes);
                 return $"~/Uploads/References/{fileName}";
             }
             catch (Exception ex)
