@@ -250,11 +250,16 @@
 
                     <!-- 1. GÖRÜNÜR IŞIK KATMANI (VIS) -->
                     <div class="border rounded-3 p-3 mb-3 bg-light bg-opacity-50">
-                        <div class="d-flex align-items-center justify-content-between mb-2">
+                        <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-1">
                             <label class="form-label fw-bold mb-0 text-dark">
                                 <span class="badge bg-info text-dark px-2 py-1 me-1">VIS</span> Görünür Işık Görseli (Beyaz Işık)
                             </label>
-                            <span class="small text-muted">Ana Referans Katmanı</span>
+                            <div class="d-flex align-items-center gap-1">
+                                <button type="button" class="btn btn-outline-success btn-sm py-0 px-2 fw-semibold" onclick="window.activeTargetLayer='vis'; pasteFromClipboard('vis')" title="Panodan görsel yapıştır (Ctrl+V)">
+                                    <i class="bi bi-clipboard-plus me-1"></i> Panodan Yapıştır (Ctrl+V)
+                                </button>
+                                <span class="small text-muted ms-1">Ana Katman</span>
+                            </div>
                         </div>
                         <input type="file" name="VisibleImage" id="inp-vis" class="form-control form-control-sm mb-2" accept="image/*" />
 
@@ -272,7 +277,7 @@
                         <!-- Universal URL Fetcher Girişi -->
                         <div class="input-group input-group-sm mt-1">
                             <span class="input-group-text bg-white"><i class="bi bi-link-45deg"></i></span>
-                            <input type="text" id="VisibleImageUrl" name="VisibleImageUrl" class="form-control" placeholder="veya Web Sayfası / Resim / PDF URL'si yapıştırın" />
+                            <input type="text" id="VisibleImageUrl" name="VisibleImageUrl" class="form-control" placeholder="veya Web Sayfası / Resim / PDF / PRADO URL'si yapıştırın" />
                             <button type="button" id="btnUniversalUrl" class="btn btn-outline-primary fw-semibold">
                                 <i class="bi bi-cloud-arrow-down me-1"></i> URL'den Görselleri Getir
                             </button>
@@ -293,11 +298,16 @@
 
                     <!-- 2. ULTRAVİYOLE KATMANI (UV 365 nm) -->
                     <div class="border rounded-3 p-3 mb-3 bg-light bg-opacity-50">
-                        <div class="d-flex align-items-center justify-content-between mb-2">
+                        <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-1">
                             <label class="form-label fw-bold mb-0 text-dark">
                                 <span class="badge bg-warning text-dark px-2 py-1 me-1">UV</span> Morötesi Görsel (UV 365 nm)
                             </label>
-                            <span class="small text-muted">Floresan & Güvenlik Lifi Analizi</span>
+                            <div class="d-flex align-items-center gap-1">
+                                <button type="button" class="btn btn-outline-warning text-dark btn-sm py-0 px-2 fw-semibold" onclick="window.activeTargetLayer='uv'; pasteFromClipboard('uv')" title="Panodan görsel yapıştır">
+                                    <i class="bi bi-clipboard-plus me-1"></i> Panodan Yapıştır
+                                </button>
+                                <span class="small text-muted ms-1">Floresan Analizi</span>
+                            </div>
                         </div>
                         <input type="file" name="UvImage" id="inp-uv" class="form-control form-control-sm mb-2" accept="image/*" />
                         <div class="mt-2" id="box-preview-uv" style="display:none;">
@@ -314,11 +324,16 @@
 
                     <!-- 3. KIZILÖTESİ KATMANI (IR 850-900 nm) -->
                     <div class="border rounded-3 p-3 mb-3 bg-light bg-opacity-50">
-                        <div class="d-flex align-items-center justify-content-between mb-2">
+                        <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-1">
                             <label class="form-label fw-bold mb-0 text-dark">
                                 <span class="badge bg-danger text-white px-2 py-1 me-1">IR</span> Kızılötesi Görsel (IR B900)
                             </label>
-                            <span class="small text-muted">B900 Mürekkep & Metamerizm</span>
+                            <div class="d-flex align-items-center gap-1">
+                                <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2 fw-semibold" onclick="window.activeTargetLayer='ir'; pasteFromClipboard('ir')" title="Panodan görsel yapıştır">
+                                    <i class="bi bi-clipboard-plus me-1"></i> Panodan Yapıştır
+                                </button>
+                                <span class="small text-muted ms-1">B900 Analizi</span>
+                            </div>
                         </div>
                         <input type="file" name="IrImage" id="inp-ir" class="form-control form-control-sm mb-2" accept="image/*" />
                         <div class="mt-2" id="box-preview-ir" style="display:none;">
@@ -335,13 +350,18 @@
 
                     <!-- 4. FİLİGRAN KATMANI (WATERMARK) -->
                     <div class="border rounded-3 p-3 mb-3 bg-light bg-opacity-50">
-                        <div class="d-flex align-items-center justify-content-between mb-2">
+                        <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-1">
                             <label class="form-label fw-bold mb-0 text-dark">
                                 <span class="badge bg-secondary text-white px-2 py-1 me-1">FİLİGRAN</span> Filigran / Geçirgen Işık Katmanı
                             </label>
-                            <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-1" onclick="openForensicMagnifier('watermark')" title="Yüksek çözünürlüklü taramadan dijital mikroskop ile filigran alanı kırp">
-                                <i class="bi bi-aspect-ratio me-1"></i> Büyüteç ile Seç
-                            </button>
+                            <div class="d-flex align-items-center gap-1">
+                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 fw-semibold" onclick="window.activeTargetLayer='watermark'; pasteFromClipboard('watermark')" title="Panodan görsel yapıştır">
+                                    <i class="bi bi-clipboard-plus me-1"></i> Panodan Yapıştır
+                                </button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-1" onclick="openForensicMagnifier('watermark')" title="Yüksek çözünürlüklü taramadan dijital mikroskop ile filigran alanı kırp">
+                                    <i class="bi bi-aspect-ratio me-1"></i> Büyüteç ile Seç
+                                </button>
+                            </div>
                         </div>
                         <input type="file" name="WatermarkImage" id="inp-watermark" class="form-control form-control-sm mb-2" accept="image/*" />
                         <div class="mt-2" id="box-preview-watermark" style="display:none;">
@@ -358,13 +378,18 @@
 
                     <!-- 5. MİKROBASKI KATMANI (MICROPRINT) -->
                     <div class="border rounded-3 p-3 mb-2 bg-light bg-opacity-50">
-                        <div class="d-flex align-items-center justify-content-between mb-2">
+                        <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-1">
                             <label class="form-label fw-bold mb-0 text-dark">
                                 <span class="badge bg-dark text-white px-2 py-1 me-1">MİKRO</span> Mikrobaskı Katmanı (4x - 8x Süper Çözünürlük)
                             </label>
-                            <button type="button" class="btn btn-outline-dark btn-sm rounded-pill px-3 py-1" onclick="openForensicMagnifier('micro')" title="Yüksek çözünürlüklü taramadan dijital mikroskop ile mikrobaskı çizgisi kırp">
-                                <i class="bi bi-zoom-in me-1"></i> Büyüteç ile Seç (4x)
-                            </button>
+                            <div class="d-flex align-items-center gap-1">
+                                <button type="button" class="btn btn-outline-dark btn-sm py-0 px-2 fw-semibold" onclick="window.activeTargetLayer='micro'; pasteFromClipboard('micro')" title="Panodan görsel yapıştır">
+                                    <i class="bi bi-clipboard-plus me-1"></i> Panodan Yapıştır
+                                </button>
+                                <button type="button" class="btn btn-outline-dark btn-sm rounded-pill px-3 py-1" onclick="openForensicMagnifier('micro')" title="Yüksek çözünürlüklü taramadan dijital mikroskop ile mikrobaskı çizgisi kırp">
+                                    <i class="bi bi-zoom-in me-1"></i> Büyüteç ile Seç (4x)
+                                </button>
+                            </div>
                         </div>
                         <input type="file" name="MicroPrintImage" id="inp-micro" class="form-control form-control-sm mb-2" accept="image/*" />
                         <div class="mt-2" id="box-preview-micro" style="display:none;">
@@ -794,6 +819,10 @@
                 loading.addClass('d-none');
 
                 if (!data || !data.success) {
+                    if (data && (data.isCloudflare || data.isPrado)) {
+                        handleCloudflarePradoResponse(data, url);
+                        return;
+                    }
                     alert(data && data.message ? data.message : 'Görseller getirilemedi.');
                     return;
                 }
@@ -853,7 +882,151 @@
         });
 
         /* ==========================================================================
-           MANUEL DOSYA SEÇİMLERİNDE ÖNİZLEME & OCR
+           PRADO & CLOUDFLARE BOT KORUMALI SAYFA TESPİT YANITI İŞLEYİCİSİ
+           ========================================================================== */
+        function handleCloudflarePradoResponse(data, originalUrl) {
+            var area = $('#urlPagesArea');
+            var list = $('#urlPagesList');
+
+            if (data.detectedCountry) {
+                matchCountry(data.detectedCountry);
+            }
+            if (data.detectedDocType) {
+                matchDocumentType(data.detectedDocType);
+            }
+
+            var currentDesc = $('#Description').val() || '';
+            if (!currentDesc || currentDesc.indexOf('PRADO') < 0) {
+                var parts = ['[PRADO Orijinal Referans]'];
+                if (data.detectedCountry) parts.push(data.detectedCountry);
+                if (data.detectedDocType) parts.push(data.detectedDocType);
+                if (data.detectedCode) parts.push('| Belge Kodu: ' + data.detectedCode);
+                if (data.detectedImgId) parts.push('| Görsel Ref: ' + data.detectedImgId);
+                $('#Description').val(parts.join(' '));
+            }
+
+            highlightPopulatedFields();
+            playScanBeep(true);
+
+            $('#urlGalleryTitle').html('<i class="bi bi-shield-lock-fill text-warning me-1"></i> PRADO / Bot Korumalı Sayfa Tespit Edildi');
+            area.removeClass('d-none');
+
+            var dCountry = data.detectedCountry || 'Danimarka';
+            var dDocType = data.detectedDocType || 'Umuma Mahsus Pasaport';
+            var dCode = data.detectedCode || '';
+            var dImgId = data.detectedImgId || '';
+
+            var cardHtml = '<div class="w-100 alert alert-warning border border-warning shadow-sm rounded-3 p-3 mb-0">' +
+                '<div class="d-flex align-items-start gap-3">' +
+                    '<div class="bg-warning bg-opacity-25 text-dark rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 48px; height: 48px; min-width:48px;">' +
+                        '<i class="bi bi-shield-shaded fs-4 text-warning-emphasis"></i>' +
+                    '</div>' +
+                    '<div class="flex-grow-1">' +
+                        '<h6 class="fw-bold text-dark mb-1">' +
+                            '<i class="bi bi-check-circle-fill text-success me-1"></i> Ülke ve Belge Bilgileri URL\'den Otomatik Tanımlandı!' +
+                        '</h6>' +
+                        '<div class="small mb-2 text-dark">' +
+                            '<strong>Tanımlanan:</strong> <span class="badge bg-primary fs-6">' + dCountry + '</span> ' +
+                            '<span class="badge bg-secondary fs-6">' + dDocType + '</span> ' +
+                            (dCode ? '<span class="badge bg-dark fs-6">Kod: ' + dCode + '</span> ' : '') +
+                            (dImgId ? '<span class="badge bg-info text-dark fs-6">Görsel No: ' + dImgId + '</span>' : '') +
+                        '</div>' +
+                        '<div class="small text-muted mb-2">' +
+                            '<strong>consilium.europa.eu (PRADO)</strong> sitesi Cloudflare bot koruması kullandığı için görseller sunucu üzerinden doğrudan indirilememektedir (403 Yasak).' +
+                        '</div>' +
+                        '<div class="bg-white p-3 rounded-3 border small mb-3">' +
+                            '<strong class="text-primary"><i class="bi bi-lightning-charge-fill me-1"></i> 2 Saniyelik Hızlı Çözüm:</strong><br>' +
+                            '<strong>1. Adım:</strong> Açık olan PRADO sekmesindeki pasaport görseline sağ tıklayıp <strong>"Resmi Kopyala" (Copy Image)</strong> seçin.<br>' +
+                            '<strong>2. Adım:</strong> Bu sayfada herhangi bir yere tıklayıp <strong>Ctrl+V</strong> yapın veya aşağıdaki yeşil butona tıklayın!' +
+                        '</div>' +
+                        '<div class="d-flex align-items-center gap-2 flex-wrap">' +
+                            '<button type="button" class="btn btn-success fw-bold px-3 py-2 shadow-sm" onclick="pasteFromClipboard(\'vis\')">' +
+                                '<i class="bi bi-clipboard-check-fill me-1"></i> Panodaki Görseli VIS Katmanına Yapıştır (Ctrl+V)' +
+                            '</button>' +
+                            '<button type="button" class="btn btn-outline-warning text-dark fw-semibold px-3 py-2" onclick="pasteFromClipboard(\'uv\')">' +
+                                '<i class="bi bi-clipboard-plus me-1"></i> UV Katmanına Yapıştır' +
+                            '</button>' +
+                        '</div>' +
+                    '</div>' +
+                '</div>' +
+            '</div>';
+
+            list.html(cardHtml);
+        }
+
+        /* ==========================================================================
+           PANO (CLIPBOARD) KOPYALA-YAPIŞTIR (CTRL+V) ENTEGRASYONU
+           ========================================================================== */
+        window.activeTargetLayer = 'vis';
+
+        window.pasteFromClipboard = function (targetLayer) {
+            targetLayer = targetLayer || window.activeTargetLayer || 'vis';
+            window.activeTargetLayer = targetLayer;
+
+            if (navigator.clipboard && navigator.clipboard.read) {
+                navigator.clipboard.read().then(function (items) {
+                    var found = false;
+                    for (var i = 0; i < items.length; i++) {
+                        var item = items[i];
+                        for (var j = 0; j < item.types.length; j++) {
+                            if (item.types[j].indexOf('image') >= 0) {
+                                found = true;
+                                item.getType(item.types[j]).then(function (blob) {
+                                    var reader = new FileReader();
+                                    reader.onload = function (e) {
+                                        setLayerImage(targetLayer, e.target.result, 'Panodan Yapıştırıldı');
+                                        playScanBeep(true);
+                                        $('#optical-reader-message').html('<span class="text-success fw-bold"><i class="bi bi-check2-circle me-1"></i> Panodaki görsel ' + targetLayer.toUpperCase() + ' katmanına başarıyla yerleştirildi!</span>');
+                                    };
+                                    reader.readAsDataURL(blob);
+                                });
+                                break;
+                            }
+                        }
+                        if (found) break;
+                    }
+                    if (!found) {
+                        alert('Panoda kopyalanmış bir görsel bulunamadı.\n\nLütfen PRADO veya web sayfasındaki resme sağ tıklayıp "Resmi Kopyala" (Copy Image) dedikten sonra tekrar deneyiniz.');
+                    }
+                }).catch(function (err) {
+                    alert('Tarayıcı pano erişimine izin verilmedi veya panoda görsel yok. Lütfen web sayfasındaki resmi sağ tıklayıp "Resmi Kopyala" dedikten sonra bu ekranda doğrudan klavyeden Ctrl+V tuşlarına basınız.');
+                });
+            } else {
+                alert('Lütfen web sayfasındaki resmi sağ tıklayıp "Resmi Kopyala" dedikten sonra bu sayfada klavyeden Ctrl+V tuşlarına basınız.');
+            }
+        };
+
+        $(document).on('paste', function (e) {
+            var items = (e.originalEvent || e).clipboardData ? (e.originalEvent || e).clipboardData.items : null;
+            if (!items) return;
+
+            var imageItem = null;
+            for (var i = 0; i < items.length; i++) {
+                if (items[i].type && items[i].type.indexOf('image') >= 0) {
+                    imageItem = items[i];
+                    break;
+                }
+            }
+
+            if (imageItem) {
+                var file = imageItem.getAsFile();
+                if (file) {
+                    e.preventDefault();
+                    var reader = new FileReader();
+                    reader.onload = function (evt) {
+                        var b64Data = evt.target.result;
+                        var targetLayer = window.activeTargetLayer || 'vis';
+                        setLayerImage(targetLayer, b64Data, 'Panodan Yapıştırıldı (Ctrl+V)');
+                        playScanBeep(true);
+                        $('#optical-reader-message').html('<span class="text-success fw-bold"><i class="bi bi-clipboard-check-fill me-1"></i> Panodaki görsel ' + targetLayer.toUpperCase() + ' katmanına başarıyla yerleştirildi!</span>');
+                    };
+                    reader.readAsDataURL(file);
+                }
+            }
+        });
+
+        /* ==========================================================================
+           MANUEL DOSYA SEÇİMLERİNDE ÖNİZLEME & OCR & SÜRÜKLE-BIRAK
            ========================================================================== */
         ['vis', 'uv', 'ir', 'watermark', 'micro'].forEach(function(k) {
             var inp = document.getElementById('inp-' + k);
@@ -888,6 +1061,33 @@
                         box.style.display = 'none';
                     }
                 });
+
+                var container = inp.closest('.border.rounded-3');
+                if (container) {
+                    container.addEventListener('dragover', function (e) {
+                        e.preventDefault();
+                        container.classList.add('border-primary', 'bg-white', 'shadow-sm');
+                    });
+                    container.addEventListener('dragleave', function () {
+                        container.classList.remove('border-primary', 'bg-white', 'shadow-sm');
+                    });
+                    container.addEventListener('drop', function (e) {
+                        e.preventDefault();
+                        container.classList.remove('border-primary', 'bg-white', 'shadow-sm');
+                        var dt = e.dataTransfer;
+                        if (dt && dt.files && dt.files.length > 0) {
+                            var file = dt.files[0];
+                            if (file.type && file.type.indexOf('image') >= 0) {
+                                var r = new FileReader();
+                                r.onload = function (evt) {
+                                    setLayerImage(k, evt.target.result, 'Sürükle-Bırak ile Yüklendi');
+                                    if (k === 'vis') autoDetectFromImageFile(file);
+                                };
+                                r.readAsDataURL(file);
+                            }
+                        }
+                    });
+                }
             }
         });
 

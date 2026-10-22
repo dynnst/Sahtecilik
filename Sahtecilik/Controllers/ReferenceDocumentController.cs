@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -1788,7 +1788,8 @@ namespace Sahtecilik.Controllers
                 ServicePointManager.SecurityProtocol =
                     SecurityProtocolType.Tls |
                     SecurityProtocolType.Tls11 |
-                    SecurityProtocolType.Tls12;
+                    SecurityProtocolType.Tls12 |
+                    (SecurityProtocolType)12288; // TLS 1.3
 
                 var normalizedUrl = mediaUrl.Trim();
                 if (!normalizedUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
@@ -1809,9 +1810,12 @@ namespace Sahtecilik.Controllers
 
                 var request = (HttpWebRequest)WebRequest.Create(uri);
                 request.AllowAutoRedirect = true;
-                request.Timeout = 45000;
-                request.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
-                request.Accept = "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,image/apng,application/pdf,*/*;q=0.8";
+                request.Timeout = 25000;
+                request.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
+                request.Accept = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8";
+                request.Headers.Add("Accept-Language", "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7");
+                request.Headers.Add("Upgrade-Insecure-Requests", "1");
+                request.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
 
                 string contentType = string.Empty;
                 byte[] responseBytes;
@@ -1955,6 +1959,57 @@ namespace Sahtecilik.Controllers
                     message = $"Web sayfasından {extractedPages.Count} adet görsel başarıyla çıkarıldı."
                 });
             }
+            catch (WebException webEx)
+            {
+                bool is403 = false;
+                if (webEx.Response is HttpWebResponse webResp)
+                {
+                    is403 = (webResp.StatusCode == HttpStatusCode.Forbidden || webResp.StatusCode == HttpStatusCode.Unauthorized);
+                }
+                else if ((webEx.Message ?? "").IndexOf("403", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                         (webEx.Message ?? "").IndexOf("Yasak", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                         (webEx.Message ?? "").IndexOf("Forbidden", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    is403 = true;
+                }
+
+                bool isPrado = (mediaUrl ?? "").IndexOf("consilium.europa.eu", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                               (mediaUrl ?? "").IndexOf("/prado/", StringComparison.OrdinalIgnoreCase) >= 0;
+
+                string detectedCountry = null;
+                string detectedDocType = null;
+                string detectedCode = null;
+                string detectedImgId = null;
+
+                if (isPrado)
+                {
+                    ParsePradoMetadata(mediaUrl, out detectedCountry, out detectedDocType, out detectedCode, out detectedImgId);
+                }
+
+                if (is403 || isPrado)
+                {
+                    string siteLabel = isPrado ? "Avrupa Birliği PRADO (consilium.europa.eu)" : "Hedef web sitesi";
+                    return JsonLarge(new
+                    {
+                        success = false,
+                        isCloudflare = true,
+                        isPrado = isPrado,
+                        detectedCountry = detectedCountry,
+                        detectedDocType = detectedDocType,
+                        detectedCode = detectedCode,
+                        detectedImgId = detectedImgId,
+                        message = $"{siteLabel} Cloudflare bot koruması kullandığı için sunucu üzerinden doğrudan web sayfası indirilemiyor (403 Yasak)." +
+                                  (!string.IsNullOrEmpty(detectedCountry) ? $" Belge bilgileri ({detectedCountry} - {detectedDocType}) otomatik tanımlandı." : ""),
+                        actionTip = "Açık olan PRADO sekmesindeki görsele sağ tıklayıp 'Resmi Kopyala' (Copy Image) seçin ve bu ekranda Ctrl+V tuşlarına basın veya 'Panodan Yapıştır' butonunu kullanın."
+                    });
+                }
+
+                return JsonLarge(new
+                {
+                    success = false,
+                    message = "Görsel / Sayfa URL'si çözümlenemedi: " + webEx.Message
+                });
+            }
             catch (Exception ex)
             {
                 return JsonLarge(new
@@ -2072,6 +2127,96 @@ namespace Sahtecilik.Controllers
                     string mime = ct.StartsWith("image/") ? ct.Split(';')[0] : "image/jpeg";
                     return $"data:{mime};base64,{Convert.ToBase64String(data)}";
                 }
+            }
+        }
+
+        private static void ParsePradoMetadata(string url, out string country, out string docType, out string docCode, out string imgId)
+        {
+            country = null;
+            docType = null;
+            docCode = null;
+            imgId = null;
+
+            if (string.IsNullOrWhiteSpace(url)) return;
+
+            // Örnek URL: https://www.consilium.europa.eu/prado/en/DNK-AO-06001/image-358952.html
+            var m = System.Text.RegularExpressions.Regex.Match(url, @"([A-Z]{3})-([A-Z0-9]{2,4})-([0-9]{4,6})", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (m.Success)
+            {
+                docCode = m.Value.ToUpperInvariant();
+                string cCode = m.Groups[1].Value.ToUpperInvariant();
+                country = MapCountryCodeToName(cCode);
+
+                string cat = m.Groups[2].Value.ToUpperInvariant();
+                if (cat.StartsWith("AO")) docType = "Umuma Mahsus Pasaport";
+                else if (cat.StartsWith("AD")) docType = "Diplomatik Pasaport";
+                else if (cat.StartsWith("AS")) docType = "Servis Pasaportu";
+                else if (cat.StartsWith("AP")) docType = "Hususi Pasaport";
+                else if (cat.StartsWith("A")) docType = "Umuma Mahsus Pasaport";
+                else if (cat.StartsWith("BO") || cat.StartsWith("B") || cat.StartsWith("I")) docType = "Kimlik Kartı";
+                else if (cat.StartsWith("HO") || cat.StartsWith("H")) docType = "Oturum İzin Kartı";
+                else if (cat.StartsWith("VO") || cat.StartsWith("V")) docType = "Vize";
+                else if (cat.StartsWith("D")) docType = "Gemi Adamı Cüzdanı";
+                else docType = "Umuma Mahsus Pasaport";
+            }
+
+            var imgM = System.Text.RegularExpressions.Regex.Match(url, @"image-?([0-9]+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (imgM.Success)
+            {
+                imgId = imgM.Groups[1].Value;
+            }
+        }
+
+        private static string MapCountryCodeToName(string alpha3)
+        {
+            if (string.IsNullOrWhiteSpace(alpha3)) return null;
+            alpha3 = alpha3.Trim().ToUpperInvariant();
+            switch (alpha3)
+            {
+                case "TUR": return "Türkiye";
+                case "DNK": return "Danimarka";
+                case "DEU": return "Almanya";
+                case "FRA": return "Fransa";
+                case "GBR": return "Birleşik Krallık";
+                case "USA": return "Amerika Birleşik Devletleri";
+                case "ITA": return "İtalya";
+                case "ESP": return "İspanya";
+                case "NLD": return "Hollanda";
+                case "BEL": return "Belçika";
+                case "AUT": return "Avusturya";
+                case "SWE": return "İsveç";
+                case "NOR": return "Norveç";
+                case "FIN": return "Finlandiya";
+                case "CHE": return "İsviçre";
+                case "POL": return "Polonya";
+                case "GRC": return "Yunanistan";
+                case "BGR": return "Bulgaristan";
+                case "ROU": return "Romanya";
+                case "AZE": return "Azerbaycan";
+                case "RUS": return "Rusya";
+                case "UKR": return "Ukrayna";
+                case "IRN": return "İran";
+                case "IRQ": return "Irak";
+                case "SYR": return "Suriye";
+                case "AFG": return "Afganistan";
+                case "GEO": return "Gürcistan";
+                case "KAZ": return "Kazakistan";
+                case "UZB": return "Özbekistan";
+                case "TKM": return "Türkmenistan";
+                case "KGZ": return "Kırgızistan";
+                case "PRT": return "Portekiz";
+                case "IRL": return "İrlanda";
+                case "CZE": return "Çek Cumhuriyeti";
+                case "HUN": return "Macaristan";
+                case "SVK": return "Slovakya";
+                case "SVN": return "Slovenya";
+                case "HRV": return "Hırvatistan";
+                case "EST": return "Estonya";
+                case "LVA": return "Letonya";
+                case "LTU": return "Litvanya";
+                case "CYP": return "Kıbrıs";
+                case "MLT": return "Malta";
+                default: return alpha3;
             }
         }
 
