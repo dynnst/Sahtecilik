@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -19,6 +19,25 @@ namespace Sahtecilik.Services
         public List<string> Findings { get; set; } = new List<string>();
     }
 
+    public class CheckDigitStepItem
+    {
+        public int Position { get; set; }
+        public char Character { get; set; }
+        public int Value { get; set; }
+        public int Weight { get; set; }
+        public int Product { get; set; }
+    }
+
+    public class CheckDigitCalculationDetail
+    {
+        public string RawValue { get; set; }
+        public string NormalizedValue { get; set; }
+        public List<CheckDigitStepItem> Steps { get; set; } = new List<CheckDigitStepItem>();
+        public int TotalSum { get; set; }
+        public int CheckDigit { get; set; }
+        public string Formula { get; set; }
+    }
+
     public class DocumentTextCheckItem
     {
         public string Name { get; set; }
@@ -28,6 +47,10 @@ namespace Sahtecilik.Services
         public bool IsValid { get; set; }
         public bool IsSkipped { get; set; }
         public string Detail { get; set; }
+        public int TotalSum { get; set; }
+        public int Remainder { get; set; }
+        public string FormulaText { get; set; }
+        public List<CheckDigitStepItem> Steps { get; set; } = new List<CheckDigitStepItem>();
     }
 
     public class DocumentCheckDigitService
@@ -110,6 +133,52 @@ namespace Sahtecilik.Services
                 sum += CharValue(normalized[i]) * MrzWeights[i % MrzWeights.Length];
 
             return sum % 10;
+        }
+
+        public CheckDigitCalculationDetail CalculateMrzCheckDigitDetailed(string value)
+        {
+            var normalized = NormalizeMrzChars(value);
+            var detail = new CheckDigitCalculationDetail
+            {
+                RawValue = value,
+                NormalizedValue = normalized
+            };
+
+            var sum = 0;
+            var parts = new List<string>();
+
+            for (var i = 0; i < normalized.Length; i++)
+            {
+                var ch = normalized[i];
+                var val = CharValue(ch);
+                var weight = MrzWeights[i % MrzWeights.Length];
+                var product = val * weight;
+                sum += product;
+
+                detail.Steps.Add(new CheckDigitStepItem
+                {
+                    Position = i + 1,
+                    Character = ch,
+                    Value = val,
+                    Weight = weight,
+                    Product = product
+                });
+
+                if (char.IsLetter(ch))
+                    parts.Add(string.Format("({0}[{1}]×{2}={3})", ch, val, weight, product));
+                else if (ch == '<')
+                    parts.Add(string.Format("('<'➔0×{0}=0)", weight));
+                else
+                    parts.Add(string.Format("({0}×{1}={2})", val, weight, product));
+            }
+
+            detail.TotalSum = sum;
+            detail.CheckDigit = sum % 10;
+            detail.Formula = parts.Count > 0
+                ? string.Format("{0} = {1} ➔ {1} mod 10 = {2}", string.Join(" + ", parts), sum, detail.CheckDigit)
+                : "Boş değer";
+
+            return detail;
         }
 
         private DocumentTextValidationResult ValidateWeightedValue(string type, string title, string rawInput, int? expectedBodyLength)
@@ -405,6 +474,17 @@ namespace Sahtecilik.Services
 
         private void ValidateCommonMrzLine2(DocumentTextValidationResult result, string line2, string label)
         {
+            if ((line2 ?? string.Empty).Length >= 40)
+            {
+                ValidateTd3(result, line2);
+                return;
+            }
+            if ((line2 ?? string.Empty).Length >= 32)
+            {
+                ValidateTd2(result, line2);
+                return;
+            }
+
             line2 = (line2 ?? string.Empty).PadRight(44, '<');
             AddCheck(result, label, line2, "MRZ ikinci satır", line2.Length + " karakter", true,
                 "Tek satır girildiği için ortak MRZ kontrol alanları doğrulanır.");
@@ -420,6 +500,21 @@ namespace Sahtecilik.Services
             AddMrzCheck(result, "Belge no", line1.Substring(5, 9), line1[14]);
             AddDateCheck(result, "Doğum tarihi", line2.Substring(0, 6), line2[6]);
             AddDateCheck(result, "Son kullanma tarihi", line2.Substring(8, 6), line2[14]);
+
+            // Türk Kimlik Kartı ise Line 1 opsiyonel alanındaki (pos 15-25) TCKN'yi otomatik doğrula
+            if (line1.StartsWith("I<TUR", StringComparison.OrdinalIgnoreCase) && line1.Length >= 26)
+            {
+                var optTckn = line1.Substring(15, 11);
+                if (optTckn.Length == 11 && optTckn.All(char.IsDigit))
+                {
+                    var tcknRes = ValidateTurkishIdentityNumber(optTckn);
+                    foreach (var tcCheck in tcknRes.Checks)
+                    {
+                        tcCheck.Name = "TCKN (" + tcCheck.Name + ")";
+                        result.Checks.Add(tcCheck);
+                    }
+                }
+            }
 
             if (char.IsDigit(line2[29]))
             {
@@ -441,11 +536,23 @@ namespace Sahtecilik.Services
 
         private void AddMrzCheck(DocumentTextValidationResult result, string name, string value, char actualChar)
         {
-            var expected = CalculateMrzCheckDigit(value).ToString();
+            var detail = CalculateMrzCheckDigitDetailed(value);
+            var expected = detail.CheckDigit.ToString();
             var actual = actualChar.ToString();
             var ok = char.IsDigit(actualChar) && expected == actual;
-            AddCheck(result, name, value, expected, actual, ok,
-                ok ? "7-3-1 ağırlıklı kontrol hanesi uyumlu." : "7-3-1 ağırlıklı kontrol hanesi uyuşmuyor.");
+            result.Checks.Add(new DocumentTextCheckItem
+            {
+                Name = name,
+                SourceValue = value,
+                Expected = expected,
+                Actual = actual,
+                IsValid = ok,
+                Detail = ok ? "7-3-1 ağırlıklı kontrol hanesi uyumlu." : string.Format("Hesaplanan: {0}, Belgedeki: {1} (Uyuşmazlık)", expected, actual),
+                TotalSum = detail.TotalSum,
+                Remainder = detail.CheckDigit,
+                FormulaText = detail.Formula,
+                Steps = detail.Steps
+            });
         }
 
         private static void AddCheck(DocumentTextValidationResult result, string name, string sourceValue,
@@ -808,7 +915,7 @@ namespace Sahtecilik.Services
             return sb.ToString();
         }
 
-        private static int CharValue(char ch)
+        public static int CharValue(char ch)
         {
             if (ch >= '0' && ch <= '9') return ch - '0';
             if (ch >= 'A' && ch <= 'Z') return ch - 'A' + 10;
