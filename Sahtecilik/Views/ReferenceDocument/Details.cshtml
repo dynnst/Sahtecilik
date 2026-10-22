@@ -18,7 +18,7 @@
     </h2>
 
     <div class="d-flex gap-2">
-        <a href="@Url.Action("Create", "Inspection", new { referenceDocumentId = Model.Document.Id })" class="btn btn-primary fw-semibold shadow-sm">
+        <a href="@Url.Action("Index", "Inspection", new { referenceDocumentId = Model.Document.Id })" class="btn btn-primary fw-semibold shadow-sm">
             <i class="bi bi-play-circle me-1"></i> Bu Belgeyle İnceleme Başlat
         </a>
         @if (Model.CanEdit)

@@ -77,7 +77,7 @@ namespace Sahtecilik.Controllers
         }
 
         // GET: Inspection or Inspection/Index (Tek Ekran Konsolide Triage & Teşhis Merkezi)
-        public ActionResult Index(int? id = null)
+        public ActionResult Index(int? id = null, int? referenceDocumentId = null)
         {
             var availableDocs = _referenceDocumentService.GetAll() ?? new List<ReferenceDocument>();
             var recentCases = _inspectionService.GetHistory()?.Where(CanAccessInspection).Take(20).ToList() ?? new List<InspectionCase>();
@@ -92,6 +92,11 @@ namespace Sahtecilik.Controllers
                 {
                     activeRef = _referenceDocumentService.GetByIdWithRegions(activeCase.ReferenceDocumentId);
                 }
+            }
+            else if (referenceDocumentId.HasValue && referenceDocumentId.Value > 0)
+            {
+                activeRef = _referenceDocumentService.GetByIdWithRegions(referenceDocumentId.Value);
+                activeCase = null;
             }
             else if (recentCases.Any())
             {
@@ -470,14 +475,10 @@ namespace Sahtecilik.Controllers
             }
         }
 
-        // GET: Inspection/Create
+        // GET: Inspection/Create -> Tüm işlemler modern Adli Teşhis Masası (Index) ekranına yönlendirilir
         public ActionResult Create(int? referenceDocumentId = null)
         {
-            return View(new InspectionCreateViewModel
-            {
-                ReferenceDocumentId = referenceDocumentId ?? 0,
-                AvailableDocuments = _referenceDocumentService.GetAll()
-            });
+            return RedirectToAction("Index", new { referenceDocumentId = referenceDocumentId });
         }
 
         [HttpPost]
@@ -489,12 +490,15 @@ namespace Sahtecilik.Controllers
 
             if (vm.AvailableDocuments == null || !vm.AvailableDocuments.Any())
             {
-                TempData["Error"] = "İnceleme başlatabilmek için önce en az bir referans belge eklenmelidir.";
-                return View(vm);
+                TempData["ErrorMessage"] = "İnceleme başlatabilmek için önce en az bir referans belge eklenmelidir.";
+                return RedirectToAction("Index");
             }
 
             if (vm.ReferenceDocumentId <= 0)
-                ModelState.AddModelError(nameof(vm.ReferenceDocumentId), "Lütfen bir referans belge seçin.");
+            {
+                TempData["ErrorMessage"] = "Lütfen bir referans belge seçin.";
+                return RedirectToAction("Index");
+            }
 
             bool hasVisUpload = vm.SubmittedImage != null && vm.SubmittedImage.ContentLength > 0;
             bool hasVisBase64 = !string.IsNullOrWhiteSpace(vm.SubmittedImageBase64);
@@ -502,20 +506,19 @@ namespace Sahtecilik.Controllers
             bool hasIrBase64 = !string.IsNullOrWhiteSpace(vm.SubmittedIrImageBase64);
 
             if (!hasVisUpload && !hasVisBase64)
-                ModelState.AddModelError(nameof(vm.SubmittedImage),
-                    "Görünür (VIS) görseli zorunludur. Farklı boyutlarda yüklenebilir; analizde referansa göre hizalanır.");
-
-            if (!ModelState.IsValid)
-                return View(vm);
+            {
+                TempData["ErrorMessage"] = "Görünür (VIS) görseli zorunludur.";
+                return RedirectToAction("Index", new { referenceDocumentId = vm.ReferenceDocumentId });
+            }
 
             var refDocForValidation = _referenceDocumentService.GetById(vm.ReferenceDocumentId);
             if (refDocForValidation == null)
             {
-                ModelState.AddModelError(nameof(vm.ReferenceDocumentId), "Referans belge bulunamadı.");
-                return View(vm);
+                TempData["ErrorMessage"] = "Referans belge bulunamadı.";
+                return RedirectToAction("Index");
             }
 
-                        var geometry = DocumentPairGeometryValidator.ValidateUploads(
+            var geometry = DocumentPairGeometryValidator.ValidateUploads(
                 refDocForValidation,
                 MapVirtualToPhysical,
                 vm.SubmittedImage,
@@ -529,9 +532,8 @@ namespace Sahtecilik.Controllers
 
             if (!geometry.IsValid)
             {
-                foreach (var err in geometry.Errors)
-                    ModelState.AddModelError(string.Empty, err);
-                return View(vm);
+                TempData["ErrorMessage"] = string.Join(" ", geometry.Errors);
+                return RedirectToAction("Index", new { referenceDocumentId = vm.ReferenceDocumentId });
             }
 
             var currentUser = CurrentUserFullName;
@@ -1179,8 +1181,7 @@ namespace Sahtecilik.Controllers
 
             if (!Request.IsAjaxRequest() && Request.Headers["X-Requested-With"] != "XMLHttpRequest")
             {
-                ViewBag.InspectionId = resolvedId.Value;
-                return View("ForensicReport");
+                return RedirectToAction("OfficialReport", new { id = resolvedId.Value });
             }
 
             return RunPdfForensicsJson(resolvedId.Value);

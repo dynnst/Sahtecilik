@@ -173,7 +173,7 @@ else
                         <a href="@Url.Action("Details", new { id = doc.Id })" class="btn btn-sm btn-outline-primary fw-semibold flex-grow-1">
                             <i class="bi bi-eye me-1"></i> Detay & Bölgeler
                         </a>
-                        <a href="@Url.Action("Create", "Inspection", new { referenceDocumentId = doc.Id })" class="btn btn-sm btn-primary fw-semibold" title="Bu referansla yeni inceleme başlat">
+                        <a href="@Url.Action("Index", "Inspection", new { referenceDocumentId = doc.Id })" class="btn btn-sm btn-primary fw-semibold" title="Bu referansla yeni inceleme başlat">
                             <i class="bi bi-play-circle me-1"></i> İncele
                         </a>
 
