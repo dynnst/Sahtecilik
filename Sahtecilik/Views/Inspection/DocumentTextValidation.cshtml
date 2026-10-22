@@ -1,6 +1,6 @@
-﻿@model Sahtecilik.ViewModels.ComparisonViewModel
+@model Sahtecilik.ViewModels.ComparisonViewModel
 @{
-    ViewBag.Title = "Belge Kontrol & MRZ Hesaplama Ä°stasyonu";
+    ViewBag.Title = "Belge Kontrol & MRZ Hesaplama İstasyonu";
     Layout = "~/Views/Shared/_Layout.cshtml";
     int currentId = ViewBag.WorkflowInspectionId != null ? (int)ViewBag.WorkflowInspectionId : 0;
 }
@@ -387,7 +387,7 @@
             padding: 6px 10px;
         }
 
-        /* ICAO Keycard Styles (FotoÄŸraftaki Tablo) */
+        /* ICAO Keycard Styles (Fotoğraftaki Tablo) */
         .icao-key-banner {
             background: linear-gradient(135deg, #fff1f2 0%, #fff7ed 50%, #faf5ff 100%);
             border: 2px solid #fecdd3;
@@ -548,7 +548,7 @@
             background-color: #0b1120;
             background-image: radial-gradient(rgba(51, 65, 85, 0.45) 1.5px, transparent 1.5px);
             background-size: 20px 20px;
-            border: 1px solid #1e293b;
+            border: 2px dashed #334155;
             border-radius: 12px;
             color: #cbd5e1;
             display: flex;
@@ -559,6 +559,12 @@
             padding: 12px;
             position: relative;
             box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.5);
+            transition: border-color 0.2s ease;
+        }
+
+        .doc-mrz-stage.drag-hover {
+            border-color: #38bdf8 !important;
+            background-color: #0f172a !important;
         }
 
         .doc-mrz-stage canvas {
@@ -582,6 +588,7 @@
             align-items: center;
             justify-content: center;
             min-height: 480px;
+            cursor: pointer;
         }
 
         .doc-ocr-status {
@@ -802,38 +809,38 @@
                 <div>
                     <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
                         <span class="badge bg-primary bg-opacity-25 text-white border border-primary border-opacity-50 px-3 py-1.5 rounded-pill small fw-semibold">
-                            <i class="bi bi-shield-check me-1 text-info"></i> ICAO Doc 9303 Adli DoÄŸrulama Motoru
+                            <i class="bi bi-shield-check me-1 text-info"></i> ICAO Doc 9303 Adli Doğrulama Motoru
                         </span>
                         <span class="badge bg-success bg-opacity-25 text-white border border-success border-opacity-50 px-3 py-1.5 rounded-pill small fw-semibold">
-                            <i class="bi bi-cpu me-1 text-success"></i> Ã‡evrimdÄ±ÅŸÄ± Tesseract OCR
+                            <i class="bi bi-cpu me-1 text-success"></i> Çevrimdışı Tesseract OCR
                         </span>
                         @if (currentId > 0)
                         {
                             <span class="badge bg-info bg-opacity-25 text-white border border-info border-opacity-50 px-3 py-1.5 rounded-pill small fw-semibold">
-                                <i class="bi bi-folder-check me-1 text-info"></i> Vaka #@currentId Otomatik BaÄŸlandÄ±
+                                <i class="bi bi-folder-check me-1 text-info"></i> Vaka #@currentId Otomatik Bağlandı
                             </span>
                         }
                     </div>
-                    <h1 class="doc-check-title">Belge Kontrol &amp; MRZ Hesaplama Ä°stasyonu</h1>
+                    <h1 class="doc-check-title">Belge Kontrol &amp; MRZ Hesaplama İstasyonu</h1>
                     <p class="doc-check-subtitle">
-                        TÃ¼m Ã¼lke pasaportlarÄ±nda (TD3), kimlik kartlarÄ±nda (TD1/TD2) ve vize belgelerinde kontrol hanelerini; ayrÄ±ca TCKN algoritmalarÄ±nÄ± ve serbest ICAO 7-3-1 formÃ¼llerini anÄ±nda doÄŸrular.
+                        Tüm ülke pasaportlarında (TD3), kimlik kartlarında (TD1/TD2) ve vize belgelerinde kontrol hanelerini; ayrıca TCKN algoritmalarını ve serbest ICAO 7-3-1 formüllerini anında doğrular.
                     </p>
                 </div>
                 <div class="d-flex align-items-center flex-wrap gap-2">
-                    <a href="@(currentId > 0 ? Url.Action("Compare", "Inspection", new { id = currentId }) : Url.Action("Compare", "Inspection"))" class="btn btn-outline-light btn-sm px-2 py-1.5 rounded-3 shadow-sm fw-semibold" title="1. AdÄ±m: Belge KarÅŸÄ±laÅŸtÄ±rma">
-                        <i class="bi bi-layout-split me-1 text-info"></i> KarÅŸÄ±laÅŸtÄ±r
+                    <a href="@(currentId > 0 ? Url.Action("Compare", "Inspection", new { id = currentId }) : Url.Action("Compare", "Inspection"))" class="btn btn-outline-light btn-sm px-2 py-1.5 rounded-3 shadow-sm fw-semibold" title="1. Adım: Belge Karşılaştırma">
+                        <i class="bi bi-layout-split me-1 text-info"></i> Karşılaştır
                     </a>
-                    <a href="@(currentId > 0 ? Url.Action("ForensicWorkstation", "Inspection", new { id = currentId }) : Url.Action("ForensicWorkstation", "Inspection"))" class="btn btn-outline-light btn-sm px-2 py-1.5 rounded-3 shadow-sm fw-semibold" title="2. AdÄ±m: Forensic Workstation">
+                    <a href="@(currentId > 0 ? Url.Action("ForensicWorkstation", "Inspection", new { id = currentId }) : Url.Action("ForensicWorkstation", "Inspection"))" class="btn btn-outline-light btn-sm px-2 py-1.5 rounded-3 shadow-sm fw-semibold" title="2. Adım: Forensic Workstation">
                         <i class="bi bi-cpu me-1 text-warning"></i> Workstation
                     </a>
-                    <a href="@(currentId > 0 ? Url.Action("SecurityTermAnalysis", "Inspection", new { id = currentId }) : Url.Action("SecurityTermAnalysis", "Inspection"))" class="btn btn-outline-light btn-sm px-2 py-1.5 rounded-3 shadow-sm fw-semibold" title="3. AdÄ±m: GÃ¼venlik UnsurlarÄ± Analizi">
-                        <i class="bi bi-shield-lock me-1 text-cyan"></i> GÃ¼venlik UnsurlarÄ±
+                    <a href="@(currentId > 0 ? Url.Action("SecurityTermAnalysis", "Inspection", new { id = currentId }) : Url.Action("SecurityTermAnalysis", "Inspection"))" class="btn btn-outline-light btn-sm px-2 py-1.5 rounded-3 shadow-sm fw-semibold" title="3. Adım: Güvenlik Unsurları Analizi">
+                        <i class="bi bi-shield-lock me-1 text-cyan"></i> Güvenlik Unsurları
                     </a>
-                    <a href="@Url.Action("LivePdfViewer", "Inspection")" class="btn btn-outline-light btn-sm px-2 py-1.5 rounded-3 shadow-sm fw-semibold" title="4. AdÄ±m: PDF Adli Analiz">
+                    <a href="@Url.Action("LivePdfViewer", "Inspection")" class="btn btn-outline-light btn-sm px-2 py-1.5 rounded-3 shadow-sm fw-semibold" title="4. Adım: PDF Adli Analiz">
                         <i class="bi bi-file-earmark-pdf me-1 text-danger"></i> PDF Analiz
                     </a>
                     <a href="@Url.Action("History", "Inspection")" class="btn btn-outline-secondary btn-sm px-2 py-1.5 rounded-3 shadow-sm fw-semibold">
-                        <i class="bi bi-clock-history me-1"></i> GeÃ§miÅŸ
+                        <i class="bi bi-clock-history me-1"></i> Geçmiş
                     </a>
                 </div>
             </div>
@@ -843,46 +850,49 @@
         <ul class="nav nav-pills doc-nav-pills mb-3" id="validationTabs" role="tablist">
             <li class="nav-item" role="presentation">
                 <button class="nav-link active" id="tab-validator-btn" data-bs-toggle="pill" data-bs-target="#tab-pane-validator" type="button" role="tab" aria-selected="true">
-                    <i class="bi bi-shield-check me-2"></i>1. MRZ DoÄŸrulama &amp; Adli Hesaplama
+                    <i class="bi bi-shield-check me-2"></i>1. MRZ Doğrulama &amp; Adli Hesaplama
                 </button>
             </li>
             <li class="nav-item" role="presentation">
                 <button class="nav-link" id="tab-keycard-btn" data-bs-toggle="pill" data-bs-target="#tab-pane-keycard" type="button" role="tab" aria-selected="false">
-                    <i class="bi bi-key-fill me-2 text-warning"></i>2. ICAO Doc 9303 Harf-Rakam DÃ¶nÃ¼ÅŸÃ¼m AnahtarÄ± &amp; CanlÄ± SimÃ¼latÃ¶r
+                    <i class="bi bi-key-fill me-2 text-warning"></i>2. ICAO Doc 9303 Harf-Rakam Dönüşüm Anahtarı &amp; Canlı Simülatör
                 </button>
             </li>
             <li class="nav-item" role="presentation">
                 <button class="nav-link" id="tab-ocr-btn" data-bs-toggle="pill" data-bs-target="#tab-pane-ocr" type="button" role="tab" aria-selected="false">
-                    <i class="bi bi-camera me-2 text-info"></i>3. Belge GÃ¶rseli &amp; CanlÄ± OCR Okuyucu
+                    <i class="bi bi-camera me-2 text-info"></i>3. Belge Görseli &amp; Canlı OCR Okuyucu
                 </button>
             </li>
         </ul>
 
         <div class="tab-content" id="validationTabsContent">
             <!-- ========================================== -->
-            <!-- SEKME 1: MRZ DOÄRULAMA & ADLÄ° HESAPLAMA -->
+            <!-- SEKME 1: MRZ DOĞRULAMA & ADLİ HESAPLAMA -->
             <!-- ========================================== -->
             <div class="tab-pane fade show active" id="tab-pane-validator" role="tabpanel">
                 
-                <!-- HÄ±zlÄ± Ã–rnek ÅablonlarÄ± BarÄ± -->
+                <!-- Hızlı Örnek Şablonları Barı -->
                 <div class="mrz-preset-bar">
-                    <span class="small fw-bold text-dark me-1"><i class="bi bi-lightning-charge-fill text-warning me-1"></i>HÄ±zlÄ± Test Numuneleri:</span>
-                    <button type="button" class="mrz-preset-btn highlight" id="preset-uk-passport" title="FotoÄŸraftaki Ã–rnek: BirleÅŸik KrallÄ±k Jodie Pippa Pasaportu">
-                        ğŸ‡¬ğŸ‡§ UK Pasaport (FotoÄŸraftaki Ã–rnek)
+                    <span class="small fw-bold text-dark me-1"><i class="bi bi-lightning-charge-fill text-warning me-1"></i>Hızlı Test Numuneleri:</span>
+                    <button type="button" class="mrz-preset-btn highlight" id="preset-uk-passport" title="Fotoğraftaki Örnek: Birleşik Krallık Jodie Pippa Pasaportu">
+                        🇬🇧 UK Pasaport (Fotoğraftaki Örnek)
                     </button>
-                    <button type="button" class="mrz-preset-btn" id="preset-tr-passport" title="T.C. Bordo Pasaport (TD3 FormatÄ± - 2x44)">
-                        ğŸ‡¹ğŸ‡· T.C. Pasaport (TD3)
+                    <button type="button" class="mrz-preset-btn" id="preset-tr-passport" title="T.C. Bordo Pasaport (TD3 Formatı - 2x44)">
+                        🇹🇷 T.C. Pasaport (TD3)
                     </button>
-                    <button type="button" class="mrz-preset-btn" id="preset-tr-id" title="T.C. Ã‡ipli Kimlik KartÄ± (TD1 FormatÄ± - 3x30)">
-                        ğŸ†” T.C. Kimlik KartÄ± (TD1)
+                    <button type="button" class="mrz-preset-btn" id="preset-tr-id" title="T.C. Çipli Kimlik Kartı (TD1 Formatı - 3x30)">
+                        🆔 T.C. Kimlik Kartı (TD1)
                     </button>
-                    <button type="button" class="mrz-preset-btn" id="preset-schengen-visa" title="Schengen Vizesi (MRV-A FormatÄ± - 2x44)">
-                        ğŸ‡ªğŸ‡º Schengen Vizesi (MRV-A)
+                    <button type="button" class="mrz-preset-btn" id="preset-schengen-visa" title="Schengen Vizesi (MRV-A Formatı - 2x44)">
+                        🇪🇺 Schengen Vizesi (MRV-A)
+                    </button>
+                    <button type="button" class="mrz-preset-btn ms-auto bg-primary text-white border-primary" id="btn-quick-goto-ocr" title="Görsel yükleyip otomatik MRZ oku">
+                        <i class="bi bi-camera me-1"></i>Belge Görseli Yükle &amp; Tara
                     </button>
                 </div>
 
                 <div class="doc-workstation-grid">
-                    <!-- SOL KOLON: GiriÅŸ & Ayarlar & HÄ±zlÄ± AraÃ§lar -->
+                    <!-- SOL KOLON: Giriş & Ayarlar & Hızlı Araçlar -->
                     <div>
                         <div class="doc-check-card">
                             <div class="doc-check-card-hd">
@@ -890,7 +900,7 @@
                                     <span class="doc-hd-icon bg-primary bg-opacity-10 text-primary">
                                         <i class="bi bi-calculator"></i>
                                     </span>
-                                    <span>MRZ / Metin KontrolÃ¼</span>
+                                    <span>MRZ / Metin Kontrolü</span>
                                 </div>
                                 <span class="badge bg-light text-secondary border small">ICAO Doc 9303 / 7-3-1</span>
                             </div>
@@ -898,52 +908,52 @@
                                 <div class="mb-3">
                                     <label for="check-type" class="form-label">Kontrol Tipi</label>
                                     <select id="check-type" class="form-select">
-                                        <option value="auto" selected>Otomatik AlgÄ±la</option>
-                                        <optgroup label="TÃ¼m Ãœlkeler Pasaport ve Kimlikler">
-                                            <option value="passport-mrz">Pasaport MRZ - TÃ¼m Ãœlkeler (TD3 - 2x44)</option>
-                                            <option value="idcard-mrz">Kimlik KartÄ± MRZ - TÃ¼m Ãœlkeler (TD1/TD2)</option>
+                                        <option value="auto" selected>Otomatik Algıla</option>
+                                        <optgroup label="Tüm Ülkeler Pasaport ve Kimlikler">
+                                            <option value="passport-mrz">Pasaport MRZ - Tüm Ülkeler (TD3 - 2x44)</option>
+                                            <option value="idcard-mrz">Kimlik Kartı MRZ - Tüm Ülkeler (TD1/TD2)</option>
                                         </optgroup>
-                                        <optgroup label="ICAO Standart FormatlarÄ±">
-                                            <option value="mrz">MRZ SatÄ±rÄ± / Genel MRZ</option>
-                                            <option value="td1">Kimlik KartÄ± MRZ TD1 (3x30)</option>
-                                            <option value="td2">Kimlik KartÄ± MRZ TD2 (2x36)</option>
+                                        <optgroup label="ICAO Standart Formatları">
+                                            <option value="mrz">MRZ Satırı / Genel MRZ</option>
+                                            <option value="td1">Kimlik Kartı MRZ TD1 (3x30)</option>
+                                            <option value="td2">Kimlik Kartı MRZ TD2 (2x36)</option>
                                             <option value="mrva">Vize MRZ-A (2x44)</option>
                                             <option value="mrvb">Vize MRZ-B (2x36)</option>
                                         </optgroup>
-                                        <optgroup label="Tek Alan &amp; Ã–zel Kontroller">
+                                        <optgroup label="Tek Alan &amp; Özel Kontroller">
                                             <option value="passport">Pasaport No + Kontrol Hanesi</option>
                                             <option value="visa">Vize / Pul Seri No + Kontrol Hanesi</option>
                                             <option value="date">Tarih YYMMDD + Kontrol Hanesi</option>
                                             <option value="tckn">T.C. Kimlik No (10. ve 11. Hane)</option>
-                                            <option value="weighted">Serbest 7-3-1 KontrolÃ¼</option>
+                                            <option value="weighted">Serbest 7-3-1 Kontrolü</option>
                                         </optgroup>
                                     </select>
                                 </div>
 
                                 <div class="mb-3">
                                     <div class="d-flex justify-content-between align-items-center mb-1">
-                                        <label for="check-input" class="form-label mb-0">MRZ Metni veya Kontrol DeÄŸeri</label>
-                                        <button type="button" class="btn btn-link btn-sm text-decoration-none p-0 text-muted" id="btn-trim-mrz" title="BoÅŸluklarÄ± temizle ve harfleri bÃ¼yÃ¼t">
-                                            <i class="bi bi-magic me-1"></i>Metni DÃ¼zelt &amp; Temizle
+                                        <label for="check-input" class="form-label mb-0">MRZ Metni veya Kontrol Değeri</label>
+                                        <button type="button" class="btn btn-link btn-sm text-decoration-none p-0 text-muted" id="btn-trim-mrz" title="Boşlukları temizle ve harfleri büyüt">
+                                            <i class="bi bi-magic me-1"></i>Metni Düzelt &amp; Temizle
                                         </button>
                                     </div>
-                                    <textarea id="check-input" class="form-control" spellcheck="false" placeholder="MRZ satÄ±rlarÄ±nÄ± buraya yapÄ±ÅŸtÄ±rÄ±n veya OCR ile otomatik aktarÄ±n..."></textarea>
+                                    <textarea id="check-input" class="form-control" spellcheck="false" placeholder="MRZ satırlarını buraya yapıştırın veya OCR ile otomatik aktarın..."></textarea>
                                     
-                                    <!-- CanlÄ± SatÄ±r & Karakter SayaÃ§ Rozetleri -->
+                                    <!-- Canlı Satır & Karakter Sayaç Rozetleri -->
                                     <div id="mrz-line-counter" class="mt-2"></div>
                                 </div>
 
                                 <div class="mb-3 d-none" id="check-digit-wrap">
-                                    <label for="check-digit" class="form-label">GÃ¼venlik / Kontrol Kodu (Opsiyonel)</label>
+                                    <label for="check-digit" class="form-label">Güvenlik / Kontrol Kodu (Opsiyonel)</label>
                                     <input id="check-digit" class="form-control" maxlength="1" inputmode="numeric" autocomplete="off" placeholder="0-9" />
                                     <div class="form-text">
-                                        Kontrol hanesi metnin sonundaysa bu alanÄ± boÅŸ bÄ±rakabilirsiniz.
+                                        Kontrol hanesi metnin sonundaysa bu alanı boş bırakabilirsiniz.
                                     </div>
                                 </div>
 
                                 <div class="d-flex gap-2 mb-3">
                                     <button id="btn-check-run" class="btn btn-primary flex-fill">
-                                        <i class="bi bi-play-fill me-1"></i> Hesapla &amp; DoÄŸrula
+                                        <i class="bi bi-play-fill me-1"></i> Hesapla &amp; Doğrula
                                     </button>
                                     <button id="btn-check-clear" class="btn btn-outline-secondary" type="button" title="Temizle">
                                         <i class="bi bi-x-lg"></i>
@@ -951,37 +961,37 @@
                                 </div>
 
                                 <div class="doc-check-help" id="check-help">
-                                    <i class="bi bi-lightbulb-fill me-1 text-warning"></i> Pasaport ve kimlik belgelerinde Ã¼lke fark etmeksizin MRZ satÄ±rlarÄ±nÄ± olduÄŸu gibi yapÄ±ÅŸtÄ±rÄ±n. Tek alan kontrolÃ¼nde tam deÄŸeri kontrol hanesiyle birlikte yazarsanÄ±z sistem ayrÄ±ca gÃ¼venlik kodu istemeden hesaplar.
+                                    <i class="bi bi-lightbulb-fill me-1 text-warning"></i> Pasaport ve kimlik belgelerinde ülke fark etmeksizin MRZ satırlarını olduğu gibi yapıştırın. Tek alan kontrolünde tam değeri kontrol hanesiyle birlikte yazarsanız sistem ayrıca güvenlik kodu istemeden hesaplar.
                                 </div>
                             </div>
                         </div>
 
-                        <!-- HÄ±zlÄ± Serbest 7-3-1 HesaplayÄ±cÄ± (HÄ±zlÄ± AraÃ§) -->
+                        <!-- Hızlı Serbest 7-3-1 Hesaplayıcı (Hızlı Araç) -->
                         <div class="doc-check-card">
                             <div class="doc-check-card-hd">
                                 <div class="doc-hd-title">
                                     <span class="doc-hd-icon bg-warning bg-opacity-10 text-warning">
                                         <i class="bi bi-lightning-fill"></i>
                                     </span>
-                                    <span>HÄ±zlÄ± 7-3-1 Tek Alan HesaplayÄ±cÄ±</span>
+                                    <span>Hızlı 7-3-1 Tek Alan Hesaplayıcı</span>
                                 </div>
-                                <span class="badge bg-light text-muted border small">AnlÄ±k Modulo 10</span>
+                                <span class="badge bg-light text-muted border small">Anlık Modulo 10</span>
                             </div>
                             <div class="doc-check-card-bd">
                                 <div class="input-group mb-2">
-                                    <input type="text" id="quick-calc-input" class="form-control font-monospace" placeholder="Ã–rnek: 107185697 veya 850117" />
+                                    <input type="text" id="quick-calc-input" class="form-control font-monospace" placeholder="Örnek: 107185697 veya 850117" />
                                     <button class="btn btn-outline-primary fw-bold" type="button" id="btn-quick-calc">
                                         <i class="bi bi-arrow-return-right me-1"></i>Hesapla
                                     </button>
                                 </div>
                                 <div id="quick-calc-output" class="p-2 border rounded bg-light small font-monospace text-muted">
-                                    Bir seri no veya tarih yazÄ±p Hesapla'ya basÄ±n.
+                                    Bir seri no veya tarih yazıp Hesapla'ya basın.
                                 </div>
                             </div>
                         </div>
                     </div>
 
-                    <!-- SAÄ KOLON: DoÄŸrulama Sonucu & Matematiksel Bulgular -->
+                    <!-- SAĞ KOLON: Doğrulama Sonucu & Matematiksel Bulgular -->
                     <div>
                         <div class="doc-check-card">
                             <div class="doc-check-card-hd">
@@ -989,15 +999,15 @@
                                     <span class="doc-hd-icon bg-success bg-opacity-10 text-success">
                                         <i class="bi bi-clipboard-check"></i>
                                     </span>
-                                    <span>DoÄŸrulama Sonucu &amp; Adli Rapor</span>
+                                    <span>Doğrulama Sonucu &amp; Adli Rapor</span>
                                 </div>
                             </div>
                             <div class="doc-check-card-bd" id="check-result">
                                 <div class="doc-check-result-empty">
                                     <div>
                                         <i class="bi bi-shield-check fs-1 text-secondary opacity-50 d-block mb-2"></i>
-                                        <span class="fw-bold text-dark d-block">HenÃ¼z Hesaplama YapÄ±lmadÄ±</span>
-                                        <span class="small text-muted">Sol taraftaki kutudan bir numune seÃ§in veya MRZ metnini yapÄ±ÅŸtÄ±rÄ±p "Hesapla &amp; DoÄŸrula" butonuna basÄ±n.</span>
+                                        <span class="fw-bold text-dark d-block">Henüz Hesaplama Yapılmadı</span>
+                                        <span class="small text-muted">Sol taraftaki kutudan bir numune seçin veya MRZ metnini yapıştırıp "Hesapla &amp; Doğrula" butonuna basın.</span>
                                     </div>
                                 </div>
                             </div>
@@ -1007,29 +1017,29 @@
             </div>
 
             <!-- ========================================================================= -->
-            <!-- SEKME 2: ICAO DOC 9303 HARF-RAKAM DÃ–NÃœÅÃœM ANAHTARI & CANLI SÄ°MÃœLATÃ–R     -->
+            <!-- SEKME 2: ICAO DOC 9303 HARF-RAKAM DÖNÜŞÜM ANAHTARI & CANLI SİMÜLATÖR     -->
             <!-- ========================================================================= -->
             <div class="tab-pane fade" id="tab-pane-keycard" role="tabpanel">
                 
-                <!-- KULLANICININ YÃœKLEDÄ°ÄÄ° FOTOÄRAFIN BÄ°REBÄ°R REHBER TABLOSU -->
+                <!-- KULLANICININ YÜKLEDİĞİ FOTOĞRAFIN BİREBİR REHBER TABLOSU -->
                 <div class="icao-key-banner">
                     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
                         <h3 class="icao-key-heading m-0">
                             <i class="bi bi-key-fill text-danger fs-4"></i>
-                            Harfler aÅŸaÄŸÄ±daki anahtara gÃ¶re rakamlara dÃ¶nÃ¼ÅŸtÃ¼rÃ¼lÃ¼r.
+                            Harfler aşağıdaki anahtara göre rakamlara dönüştürülür.
                         </h3>
                         <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 px-3 py-1.5 rounded-pill small fw-bold">
-                            ICAO Doc 9303 Part 3-6 Resmi StandardÄ±
+                            ICAO Doc 9303 Part 3-6 Resmi Standardı
                         </span>
                     </div>
                     <p class="icao-key-subheading">
-                        MRZ (Makine TarafÄ±ndan Okunabilir Alan) kontrol hanesi hesaplanÄ±rken her harf aÅŸaÄŸÄ±daki sabit tabloya gÃ¶re 10 ile 35 arasÄ±nda bir sayÄ±ya dÃ¶nÃ¼ÅŸtÃ¼rÃ¼lÃ¼r. Dolgu karakteri <code>&lt;</code> sÄ±fÄ±r (0) kabul edilir; 0-9 arasÄ±ndaki rakamlar kendi sayÄ±sal deÄŸerlerini korur.
+                        MRZ (Makine Tarafından Okunabilir Alan) kontrol hanesi hesaplanırken her harf aşağıdaki sabit tabloya göre 10 ile 35 arasında bir sayıya dönüştürülür. Dolgu karakteri <code>&lt;</code> sıfır (0) kabul edilir; 0-9 arasındaki rakamlar kendi sayısal değerlerini korur.
                     </p>
 
-                    <!-- LÄ°LA HARF KARTLARI (FOTOÄRAFIN BÄ°REBÄ°R AYNISI: 1. SATIR A-O, 2. SATIR P-Z) -->
+                    <!-- LİLA HARF KARTLARI (FOTOĞRAFIN BİREBİR AYNISI: 1. SATIR A-O, 2. SATIR P-Z) -->
                     <div class="card border-0 bg-white p-3 rounded-4 shadow-sm mb-3">
                         <div class="small fw-bold text-muted mb-2 text-uppercase letter-spacing-1">
-                            <i class="bi bi-grid-3x3-gap-fill me-1 text-primary"></i> 1. SatÄ±r: A'dan O'ya (10 - 24)
+                            <i class="bi bi-grid-3x3-gap-fill me-1 text-primary"></i> 1. Satır: A'dan O'ya (10 - 24)
                         </div>
                         <div class="icao-tiles-container">
                             <div class="icao-key-tile" data-char="A" data-val="10"><div class="icao-key-char">A</div><div class="icao-key-val">10</div></div>
@@ -1050,7 +1060,7 @@
                         </div>
 
                         <div class="small fw-bold text-muted mb-2 text-uppercase letter-spacing-1 mt-2">
-                            <i class="bi bi-grid-3x3-gap-fill me-1 text-primary"></i> 2. SatÄ±r: P'den Z'ye (25 - 35) &amp; Ã–zel Karakterler
+                            <i class="bi bi-grid-3x3-gap-fill me-1 text-primary"></i> 2. Satır: P'den Z'ye (25 - 35) &amp; Özel Karakterler
                         </div>
                         <div class="icao-tiles-container">
                             <div class="icao-key-tile" data-char="P" data-val="25"><div class="icao-key-char">P</div><div class="icao-key-val">25</div></div>
@@ -1065,7 +1075,7 @@
                             <div class="icao-key-tile" data-char="Y" data-val="34"><div class="icao-key-char">Y</div><div class="icao-key-val">34</div></div>
                             <div class="icao-key-tile" data-char="Z" data-val="35"><div class="icao-key-char">Z</div><div class="icao-key-val">35</div></div>
                             <!-- Dolgu Karakteri -->
-                            <div class="icao-key-tile ms-3" data-char="<" data-val="0" title="Dolgu / BoÅŸluk Karakteri">
+                            <div class="icao-key-tile ms-3" data-char="<" data-val="0" title="Dolgu / Boşluk Karakteri">
                                 <div class="icao-key-char special">&lt;</div>
                                 <div class="icao-key-val">0</div>
                             </div>
@@ -1077,16 +1087,16 @@
                         </div>
                     </div>
 
-                    <!-- 3 Temel Kural KartlarÄ± -->
+                    <!-- 3 Temel Kural Kartları -->
                     <div class="row g-3">
                         <div class="col-md-4">
                             <div class="icao-rule-card">
                                 <div class="icao-rule-title">
                                     <span class="badge bg-primary text-white">1</span>
-                                    <span>7 - 3 - 1 AÄŸÄ±rlÄ±k KatsayÄ±larÄ±</span>
+                                    <span>7 - 3 - 1 Ağırlık Katsayıları</span>
                                 </div>
                                 <p class="icao-rule-body">
-                                    Metindeki her karakter soldan saÄŸa sÄ±rasÄ±yla <strong>7, 3, 1, 7, 3, 1, 7, 3, 1...</strong> katsayÄ±larÄ±yla Ã§arpÄ±lÄ±r. Dizi alan boyunca kesintisiz dÃ¶ner.
+                                    Metindeki her karakter soldan sağa sırasıyla <strong>7, 3, 1, 7, 3, 1, 7, 3, 1...</strong> katsayılarıyla çarpılır. Dizi alan boyunca kesintisiz döner.
                                 </p>
                             </div>
                         </div>
@@ -1097,7 +1107,7 @@
                                     <span>Modulo 10 (Kalan Alma)</span>
                                 </div>
                                 <p class="icao-rule-body">
-                                    TÃ¼m Ã§arpÄ±mlarÄ±n toplamÄ± alÄ±nÄ±r (<code>Toplam Î£</code>). ToplamÄ±n 10'a bÃ¶lÃ¼mÃ¼nden kalan (<code>Toplam mod 10</code>) kontrol hanesini (0-9) verir.
+                                    Tüm çarpımların toplamı alınır (<code>Toplam Σ</code>). Toplamın 10'a bölümünden kalan (<code>Toplam mod 10</code>) kontrol hanesini (0-9) verir.
                                 </p>
                             </div>
                         </div>
@@ -1105,48 +1115,48 @@
                             <div class="icao-rule-card">
                                 <div class="icao-rule-title">
                                     <span class="badge bg-info text-white">3</span>
-                                    <span>BirleÅŸik Kontrol Hanesi</span>
+                                    <span>Birleşik Kontrol Hanesi</span>
                                 </div>
                                 <p class="icao-rule-body">
-                                    TD3 pasaportlarda 2. satÄ±rÄ±n sonundaki kontrol hanesi; Belge No + DoÄŸum Tarihi + Son Kullanma + KiÅŸisel No bloklarÄ±nÄ±n tek bir zincir halinde 7-3-1 ile taranmasÄ±dÄ±r.
+                                    TD3 pasaportlarda 2. satırın sonundaki kontrol hanesi; Belge No + Doğum Tarihi + Son Kullanma + Kişisel No bloklarının tek bir zincir halinde 7-3-1 ile taranmasıdır.
                                 </p>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <!-- ETKÄ°LEÅÄ°MLÄ° CANLI SÄ°MÃœLATÃ–R -->
+                <!-- ETKİLEŞİMLİ CANLI SİMÜLATÖR -->
                 <div class="icao-sandbox-card">
                     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                         <div>
                             <h4 class="fw-bold text-dark m-0">
-                                <i class="bi bi-cpu-fill text-primary me-2"></i>EtkileÅŸimli ICAO CanlÄ± SimÃ¼latÃ¶rÃ¼
+                                <i class="bi bi-cpu-fill text-primary me-2"></i>Etkileşimli ICAO Canlı Simülatörü
                             </h4>
-                            <span class="text-muted small">AÅŸaÄŸÄ±daki kutuya herhangi bir metin, isim veya numara yazÄ±n; harflerin sayÄ±lara dÃ¶nÃ¼ÅŸÃ¼mÃ¼nÃ¼ ve 7-3-1 Ã§arpÄ±mlarÄ±nÄ± canlÄ± izleyin.</span>
+                            <span class="text-muted small">Aşağıdaki kutuya herhangi bir metin, isim veya numara yazın; harflerin sayılara dönüşümünü ve 7-3-1 çarpımlarını canlı izleyin.</span>
                         </div>
                         <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-3 py-1.5 rounded-pill small fw-semibold">
-                            AnlÄ±k 0ms Tepki
+                            Anlık 0ms Tepki
                         </span>
                     </div>
 
                     <div class="input-group mb-3">
                         <span class="input-group-text bg-light fw-bold text-muted"><i class="bi bi-pencil-fill me-1"></i>Denenecek Metin:</span>
-                        <input type="text" id="icao-sandbox-input" class="form-control form-control-lg font-monospace fw-bold" value="JODIE" placeholder="Ã–r: JODIE veya 107185697 veya GBR" />
+                        <input type="text" id="icao-sandbox-input" class="form-control form-control-lg font-monospace fw-bold" value="JODIE" placeholder="Ör: JODIE veya 107185697 veya GBR" />
                         <button class="btn btn-outline-secondary" type="button" id="btn-sandbox-clear">Temizle</button>
                     </div>
 
-                    <!-- CanlÄ± Karakter KutularÄ± -->
+                    <!-- Canlı Karakter Kutuları -->
                     <div class="p-3 bg-light rounded-3 border mb-3">
                         <div class="small fw-bold text-muted mb-2 text-uppercase">
-                            <i class="bi bi-layers-fill me-1 text-primary"></i> Karakter DÃ¶nÃ¼ÅŸÃ¼m ve AÄŸÄ±rlÄ±k Ã‡arpÄ±m KartlarÄ±:
+                            <i class="bi bi-layers-fill me-1 text-primary"></i> Karakter Dönüşüm ve Ağırlık Çarpım Kartları:
                         </div>
                         <div id="icao-sandbox-tiles" class="d-flex flex-wrap gap-2"></div>
                     </div>
 
-                    <!-- CanlÄ± FormÃ¼l ve SonuÃ§ -->
+                    <!-- Canlı Formül ve Sonuç -->
                     <div class="p-3 border rounded-3 bg-white d-flex justify-content-between align-items-center flex-wrap gap-3">
                         <div>
-                            <span class="small fw-bold text-muted d-block mb-1">AÄŸÄ±rlÄ±klÄ± Toplam &amp; Modulo 10 FormÃ¼lÃ¼:</span>
+                            <span class="small fw-bold text-muted d-block mb-1">Ağırlıklı Toplam &amp; Modulo 10 Formülü:</span>
                             <code id="icao-sandbox-formula" class="fs-6 text-dark">-</code>
                         </div>
                         <div class="text-end">
@@ -1156,17 +1166,17 @@
                     </div>
                 </div>
 
-                <!-- FOTOÄRAFTAKÄ° BÄ°RLEÅÄ°K KRALLIK JODIE PIPPA NUMUNE Ã‡Ã–ZÃœMLEMESÄ° -->
+                <!-- FOTOĞRAFTAKİ BİRLEŞİK KRALLIK JODIE PIPPA NUMUNE ÇÖZÜMLEMESİ -->
                 <div class="doc-check-card">
                     <div class="doc-check-card-hd">
                         <div class="doc-hd-title">
                             <span class="doc-hd-icon bg-danger bg-opacity-10 text-danger">
                                 <i class="bi bi-file-earmark-person-fill"></i>
                             </span>
-                            <span>FotoÄŸraftaki Numune Belge Analizi (BirleÅŸik KrallÄ±k Jodie Pippa Pasaportu)</span>
+                            <span>Fotoğraftaki Numune Belge Analizi (Birleşik Krallık Jodie Pippa Pasaportu)</span>
                         </div>
                         <button type="button" class="btn btn-sm btn-primary" id="btn-load-photo-sample">
-                            <i class="bi bi-arrow-up-right-circle me-1"></i>Bu Numuneyi DoÄŸrulama Ä°stasyonuna Aktar &amp; Ã‡alÄ±ÅŸtÄ±r
+                            <i class="bi bi-arrow-up-right-circle me-1"></i>Bu Numuneyi Doğrulama İstasyonuna Aktar &amp; Çalıştır
                         </button>
                     </div>
                     <div class="doc-check-card-bd">
@@ -1177,29 +1187,29 @@
                             <table class="table table-bordered table-sm doc-check-table">
                                 <thead>
                                     <tr>
-                                        <th>Kontrol AlanÄ±</th>
-                                        <th>Kaynak DeÄŸer</th>
-                                        <th>Hesaplama FormÃ¼lÃ¼</th>
-                                        <th>AÄŸÄ±rlÄ±klÄ± Toplam</th>
+                                        <th>Kontrol Alanı</th>
+                                        <th>Kaynak Değer</th>
+                                        <th>Hesaplama Formülü</th>
+                                        <th>Ağırlıklı Toplam</th>
                                         <th>Kontrol Hanesi</th>
-                                        <th>FotoÄŸraftaki DeÄŸer</th>
-                                        <th>SonuÃ§</th>
+                                        <th>Fotoğraftaki Değer</th>
+                                        <th>Sonuç</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     <tr>
-                                        <td class="fw-bold">1. Belge NumarasÄ±</td>
+                                        <td class="fw-bold">1. Belge Numarası</td>
                                         <td><code>107185697</code></td>
-                                        <td class="small"><code>(1Ã—7) + (0Ã—3) + (7Ã—1) + (1Ã—7) + (8Ã—3) + (5Ã—1) + (6Ã—7) + (9Ã—3) + (7Ã—1)</code></td>
+                                        <td class="small"><code>(1×7) + (0×3) + (7×1) + (1×7) + (8×3) + (5×1) + (6×7) + (9×3) + (7×1)</code></td>
                                         <td class="fw-bold">126</td>
                                         <td class="text-success fw-bold fs-6">6</td>
                                         <td><code>6</code></td>
                                         <td><span class="badge bg-success"><i class="bi bi-check-circle-fill me-1"></i>Uyumlu</span></td>
                                     </tr>
                                     <tr>
-                                        <td class="fw-bold">2. DoÄŸum Tarihi</td>
+                                        <td class="fw-bold">2. Doğum Tarihi</td>
                                         <td><code>850117</code> (17.01.1985)</td>
-                                        <td class="small"><code>(8Ã—7) + (5Ã—3) + (0Ã—1) + (1Ã—7) + (1Ã—3) + (7Ã—1)</code></td>
+                                        <td class="small"><code>(8×7) + (5×3) + (0×1) + (1×7) + (1×3) + (7×1)</code></td>
                                         <td class="fw-bold">88</td>
                                         <td class="text-success fw-bold fs-6">8</td>
                                         <td><code>8</code></td>
@@ -1208,25 +1218,25 @@
                                     <tr>
                                         <td class="fw-bold">3. Son Kullanma</td>
                                         <td><code>160131</code> (31.01.2016)</td>
-                                        <td class="small"><code>(1Ã—7) + (6Ã—3) + (0Ã—1) + (1Ã—7) + (3Ã—3) + (1Ã—1)</code></td>
+                                        <td class="small"><code>(1×7) + (6×3) + (0×1) + (1×7) + (3×3) + (1×1)</code></td>
                                         <td class="fw-bold">42</td>
                                         <td class="text-success fw-bold fs-6">2</td>
                                         <td><code>2</code></td>
                                         <td><span class="badge bg-success"><i class="bi bi-check-circle-fill me-1"></i>Uyumlu</span></td>
                                     </tr>
                                     <tr>
-                                        <td class="fw-bold">4. KiÅŸisel No</td>
+                                        <td class="fw-bold">4. Kişisel No</td>
                                         <td><code>&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;</code> (14 dolgu)</td>
-                                        <td class="small">TÃ¼m karakterler dolgu (0Ã—aÄŸÄ±rlÄ±k = 0)</td>
+                                        <td class="small">Tüm karakterler dolgu (0×ağırlık = 0)</td>
                                         <td class="fw-bold">0</td>
                                         <td class="text-success fw-bold fs-6">0</td>
                                         <td><code>0</code></td>
                                         <td><span class="badge bg-success"><i class="bi bi-check-circle-fill me-1"></i>Uyumlu</span></td>
                                     </tr>
                                     <tr class="table-primary">
-                                        <td class="fw-bold">5. BirleÅŸik Kontrol</td>
+                                        <td class="fw-bold">5. Birleşik Kontrol</td>
                                         <td class="small"><code>107185697685011781601312&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;0</code></td>
-                                        <td class="small">39 karakter 7-3-1 periyodik dizisi ile taranÄ±r</td>
+                                        <td class="small">39 karakter 7-3-1 periyodik dizisi ile taranır</td>
                                         <td class="fw-bold">344</td>
                                         <td class="text-primary fw-bold fs-6">4</td>
                                         <td><code>4</code></td>
@@ -1240,7 +1250,7 @@
             </div>
 
             <!-- =================================================== -->
-            <!-- SEKME 3: BELGE GÃ–RSELÄ° & CANLI OCR OKUYUCU          -->
+            <!-- SEKME 3: BELGE GÖRSELİ & CANLI OCR OKUYUCU          -->
             <!-- =================================================== -->
             <div class="tab-pane fade" id="tab-pane-ocr" role="tabpanel">
                 <div class="doc-check-card">
@@ -1249,7 +1259,7 @@
                             <span class="doc-hd-icon bg-info bg-opacity-10 text-info">
                                 <i class="bi bi-camera"></i>
                             </span>
-                            <span>Resimden MRZ AlanÄ± SeÃ§imi &amp; CanlÄ± OCR Okuma</span>
+                            <span>Resimden MRZ Alanı Seçimi &amp; Canlı OCR Okuma</span>
                         </div>
                         <div class="d-flex align-items-center gap-2">
                             @if (currentId > 0)
@@ -1259,7 +1269,7 @@
                                 </span>
                             }
                             <span class="badge bg-light text-dark border small fw-normal">
-                                <i class="bi bi-cpu me-1 text-primary"></i> Ã‡evrimdÄ±ÅŸÄ± Tesseract WASM
+                                <i class="bi bi-cpu me-1 text-primary"></i> Çevrimdışı Tesseract WASM
                             </span>
                         </div>
                     </div>
@@ -1270,10 +1280,10 @@
                             <div class="d-flex align-items-center gap-2">
                                 <i class="bi bi-check-circle-fill text-success fs-5"></i>
                                 <span class="small fw-bold text-dark">
-                                    Aktif Ä°nceleme: #@currentId @(ViewBag.WorkflowDocTitle != null ? "â€“ " + ViewBag.WorkflowDocTitle : "") belgesi otomatik yÃ¼klendi.
+                                    Aktif İnceleme: #@currentId @(ViewBag.WorkflowDocTitle != null ? "– " + ViewBag.WorkflowDocTitle : "") belgesi otomatik yüklendi.
                                 </span>
                             </div>
-                            <button id="btn-reload-active-mrz" class="btn btn-sm btn-outline-primary py-1 px-2 small" type="button" title="GÃ¶rseli ve MRZ alanÄ±nÄ± yeniden tara">
+                            <button id="btn-reload-active-mrz" class="btn btn-sm btn-outline-primary py-1 px-2 small" type="button" title="Görseli ve MRZ alanını yeniden tara">
                                 <i class="bi bi-arrow-repeat me-1"></i>Yeniden Tara &amp; Hesapla
                             </button>
                         </div>
@@ -1282,8 +1292,8 @@
                     <div class="doc-check-card-bd">
                         <div class="doc-mrz-image-tools">
                             <div class="doc-mrz-warning">
-                                <i class="bi bi-exclamation-triangle-fill me-1 text-warning"></i>
-                                <strong>MRZ alanÄ±nÄ± seÃ§in:</strong> Belgenin en altÄ±ndaki 2 veya 3 satÄ±rlÄ±, bÃ¼yÃ¼k harf/rakam ve <code>&lt;</code> karakterlerinden oluÅŸan bÃ¶lÃ¼mÃ¼ tamamen kutu iÃ§ine alÄ±n.
+                                <i class="bi bi-magic me-1 text-warning"></i>
+                                <strong>Akıllı Otomatik Tarama:</strong> Görsel seçildiğinde sistem belgenin en altındaki MRZ satırlarını otomatik tespit eder, çerçeve içine alır ve okumayı başlatır. Gerekirse kutuyu fareyle sürükleyerek daraltabilirsiniz.
                             </div>
                             <div class="doc-mrz-guide">
                                 <div class="doc-mrz-guide-scene" aria-hidden="true">
@@ -1293,16 +1303,16 @@
                                     <div class="doc-mrz-guide-box"></div>
                                 </div>
                                 <div class="doc-mrz-guide-text">
-                                    SeÃ§ime satÄ±rlarÄ±n biraz sol Ã¼stÃ¼nden baÅŸlayÄ±n, en saÄŸ altÄ±na kadar sÃ¼rÃ¼kleyin. FotoÄŸraf, isim alanÄ± veya belge baÅŸlÄ±ÄŸÄ± seÃ§ime dahil edilmemeli.
+                                    Manuel seçim yapacaksanız: Satırların sol üstünden başlayıp en sağ altına kadar fareyle sürükleyin. Fotoğraf veya başlık alanı seçime dahil edilmemelidir.
                                 </div>
                             </div>
                             <div class="doc-mrz-actionbar">
                                 <input id="mrz-image-file" type="file" class="form-control form-control-sm" accept="image/png,image/jpeg,image/jpg" />
                                 <div class="d-flex gap-2">
-                                    <button id="btn-mrz-auto-select" class="btn btn-sm btn-outline-primary" type="button" disabled title="Alt MRZ BÃ¶lgesini Otomatik Bul">
-                                        <i class="bi bi-magic me-1"></i> Alt MRZ AlanÄ±nÄ± Ã–ner
+                                    <button id="btn-mrz-auto-select" class="btn btn-sm btn-outline-primary" type="button" disabled title="Alt MRZ Bölgesini Otomatik Bul">
+                                        <i class="bi bi-magic me-1"></i> Alt MRZ Alanını Bul
                                     </button>
-                                    <button id="btn-mrz-clear-selection" class="btn btn-sm btn-outline-secondary" type="button" disabled title="SeÃ§imi Temizle">
+                                    <button id="btn-mrz-clear-selection" class="btn btn-sm btn-outline-secondary" type="button" disabled title="Seçimi Temizle">
                                         <i class="bi bi-eraser"></i>
                                     </button>
                                 </div>
@@ -1310,33 +1320,33 @@
                             <div class="doc-mrz-pills">
                                 <span class="doc-mrz-pill"><i class="bi bi-passport text-primary"></i> Pasaport: 2 x 44</span>
                                 <span class="doc-mrz-pill"><i class="bi bi-credit-card-2-back text-info"></i> Kimlik: 3 x 30 veya 2 x 36</span>
-                                <span class="doc-mrz-pill"><i class="bi bi-check2-circle text-success"></i> SeÃ§imden sonra OCR otomatik Ã§alÄ±ÅŸÄ±r</span>
+                                <span class="doc-mrz-pill"><i class="bi bi-check2-circle text-success"></i> Görsel yüklenince otomatik alan bulunur</span>
                             </div>
                             <div class="doc-mrz-zoom">
-                                <button id="btn-mrz-zoom-out" class="btn btn-sm btn-outline-secondary" type="button" disabled title="UzaklaÅŸtÄ±r">
+                                <button id="btn-mrz-zoom-out" class="btn btn-sm btn-outline-secondary" type="button" disabled title="Uzaklaştır">
                                     <i class="bi bi-zoom-out"></i>
                                 </button>
                                 <input id="mrz-zoom-range" type="range" class="form-range" min="80" max="700" value="250" disabled />
-                                <button id="btn-mrz-zoom-in" class="btn btn-sm btn-outline-secondary" type="button" disabled title="YakÄ±nlaÅŸtÄ±r">
+                                <button id="btn-mrz-zoom-in" class="btn btn-sm btn-outline-secondary" type="button" disabled title="Yakınlaştır">
                                     <i class="bi bi-zoom-in"></i>
                                 </button>
-                                <button id="btn-mrz-zoom-fit" class="btn btn-sm btn-outline-secondary" type="button" disabled>SÄ±ÄŸdÄ±r</button>
+                                <button id="btn-mrz-zoom-fit" class="btn btn-sm btn-outline-secondary" type="button" disabled>Sığdır</button>
                                 <span id="mrz-zoom-label" class="small fw-semibold text-muted ms-1">120%</span>
                             </div>
                             <div id="mrz-selection-info" class="doc-mrz-selection-info">
-                                <i class="bi bi-info-circle me-1"></i> GÃ¶rsel yÃ¼klenince MRZ bÃ¶lgesi iÃ§in alt alan Ã¶nerisi alabilir veya doÄŸrudan sÃ¼rÃ¼kleyerek seÃ§ebilirsiniz.
+                                <i class="bi bi-info-circle me-1"></i> Görsel seçin veya sürükleyip bırakın. MRZ alanı otomatik bulunup okunacaktır.
                             </div>
                             <div class="doc-mrz-stage mb-2" id="mrz-image-stage">
                                 <div class="doc-mrz-stage-empty" id="mrz-stage-empty">
                                     <i class="bi bi-cloud-arrow-up fs-1 text-primary opacity-75 mb-3"></i>
-                                    <span class="fw-bold fs-6 text-light mb-1">Belge gÃ¶rseli seÃ§in veya buraya yÃ¼kleyin</span>
-                                    <span class="small text-muted">ArdÄ±ndan MRZ satÄ±rlarÄ±nÄ± kapsayan alanÄ± sÃ¼rÃ¼kleyerek seÃ§in</span>
+                                    <span class="fw-bold fs-6 text-light mb-1">Belge görseli seçin veya buraya sürükleyin</span>
+                                    <span class="small text-muted">PNG / JPG formatında belge fotoğrafı yükleyin</span>
                                 </div>
                                 <canvas id="mrz-image-canvas" class="d-none"></canvas>
                             </div>
                             <div class="d-flex gap-2 mb-2">
                                 <button id="btn-mrz-ocr" class="btn btn-sm flex-fill" type="button" disabled>
-                                    <i class="bi bi-upc-scan me-1"></i> SeÃ§ili MRZ AlanÄ±nÄ± Oku &amp; OCR Ã‡alÄ±ÅŸtÄ±r
+                                    <i class="bi bi-upc-scan me-1"></i> Seçili MRZ Alanını Oku &amp; Hesaplamaya Aktar
                                 </button>
                             </div>
                             <div class="doc-check-card mt-2" id="mrz-preview-wrap" style="display:none;">
@@ -1345,18 +1355,18 @@
                                         <span class="doc-hd-icon bg-info bg-opacity-10 text-info">
                                             <i class="bi bi-aspect-ratio"></i>
                                         </span>
-                                        <span>SeÃ§ilen MRZ AlanÄ± BÃ¼yÃ¼tÃ¼lmÃ¼ÅŸ Ã–nizleme</span>
+                                        <span>Seçilen MRZ Alanı Büyütülmüş Önizleme</span>
                                     </div>
                                 </div>
                                 <div class="doc-check-card-bd">
                                     <canvas id="mrz-preview-canvas" style="width:100%; border:1px solid #cbd5e1; background:#fff; border-radius: 6px;"></canvas>
                                     <div class="small text-muted mt-2">
-                                        <i class="bi bi-info-circle me-1"></i> OCR bu seÃ§ilen alan Ã¼zerinden Ã§alÄ±ÅŸÄ±r. YazÄ± net gÃ¶rÃ¼nmÃ¼yorsa resmi yakÄ±nlaÅŸtÄ±rÄ±p MRZ satÄ±rÄ±nÄ± daha dar seÃ§in.
+                                        <i class="bi bi-info-circle me-1"></i> OCR bu seçilen alan üzerinden çalışır. Yazı net görünmüyorsa resmi yakınlaştırıp MRZ satırını fareyle daha dar seçebilirsiniz.
                                     </div>
                                 </div>
                             </div>
                             <div id="ocr-status" class="doc-ocr-status">
-                                <i class="bi bi-arrow-right-short text-primary"></i> OCR sonucu metin alanÄ±na aktarÄ±lÄ±r; gerekirse kullanÄ±cÄ± metni manuel dÃ¼zeltebilir.
+                                <i class="bi bi-arrow-right-short text-primary"></i> OCR sonucu metin alanına aktarılır; gerekirse kullanıcı metni manuel düzeltebilir.
                             </div>
                         </div>
                     </div>
@@ -1399,12 +1409,13 @@
             var lineCounterEl = document.getElementById('mrz-line-counter');
             var trimBtn = document.getElementById('btn-trim-mrz');
 
-            // HÄ±zlÄ± Test Numune ButonlarÄ±
+            // Hızlı Test Numune Butonları
             var presetUkBtn = document.getElementById('preset-uk-passport');
             var presetTrBtn = document.getElementById('preset-tr-passport');
             var presetTrIdBtn = document.getElementById('preset-tr-id');
             var presetSchengenBtn = document.getElementById('preset-schengen-visa');
             var loadPhotoSampleBtn = document.getElementById('btn-load-photo-sample');
+            var quickGotoOcrBtn = document.getElementById('btn-quick-goto-ocr');
 
             // Quick Calculator
             var quickInput = document.getElementById('quick-calc-input');
@@ -1452,19 +1463,19 @@
             var tesseractCdn = tesseractBasePath + 'tesseract.min.js';
 
             var help = {
-                auto: 'Otomatik algÄ±lama 11 haneli saf rakamlarÄ± T.C. kimlik no, MRZ satÄ±rlarÄ±nÄ± ICAO formatÄ±, tek satÄ±rlÄ± tam deÄŸerleri ise 7-3-1 kontrol hanesi olarak doÄŸrular.',
-                mrz: 'MRZ iÃ§in belge Ã¼zerindeki MRZ satÄ±rlarÄ±nÄ± olduÄŸu gibi yapÄ±ÅŸtÄ±rÄ±n. Sistem TD3 pasaport, TD1/TD2 kimlik kartÄ± ve MRV vize formatlarÄ±nÄ± otomatik ayÄ±rÄ±r.',
-                'passport-mrz': 'TÃ¼m Ã¼lke pasaportlarÄ± iÃ§in 2 satÄ±r x 44 karakterlik TD3 MRZ alanÄ±nÄ± yapÄ±ÅŸtÄ±rÄ±n. Belge no, doÄŸum tarihi, son kullanÄ±m tarihi, kiÅŸisel no ve birleÅŸik kontrol hanesi doÄŸrulanÄ±r.',
-                'idcard-mrz': 'TÃ¼m Ã¼lke kimlik kartlarÄ± iÃ§in MRZ satÄ±rlarÄ±nÄ± yapÄ±ÅŸtÄ±rÄ±n. Sistem TD1 (3x30) veya TD2 (2x36) kimlik formatÄ±nÄ± otomatik ayÄ±rÄ±r.',
-                td1: 'Kimlik kartÄ± TD1 formatÄ± iÃ§in 3 satÄ±r x 30 karakterlik MRZ alanÄ±nÄ± yapÄ±ÅŸtÄ±rÄ±n.',
-                td2: 'Kimlik kartÄ± TD2 formatÄ± iÃ§in 2 satÄ±r x 36 karakterlik MRZ alanÄ±nÄ± yapÄ±ÅŸtÄ±rÄ±n.',
-                mrva: 'Vize MRV-A iÃ§in 2 satÄ±r x 44 karakterlik MRZ alanÄ±nÄ± yapÄ±ÅŸtÄ±rÄ±n. Vize no, doÄŸum tarihi ve son kullanÄ±m tarihi kontrol edilir.',
-                mrvb: 'Vize MRV-B iÃ§in 2 satÄ±r x 36 karakterlik MRZ alanÄ±nÄ± yapÄ±ÅŸtÄ±rÄ±n. Vize no, doÄŸum tarihi ve son kullanÄ±m tarihi kontrol edilir.',
-                passport: 'Pasaport numarasÄ± ve kontrol hanesini birlikte yazabilirsiniz. Kontrol hanesini ayrÄ± girmek isterseniz son haneyi alttaki alana yazÄ±n.',
-                visa: 'Vize/pul seri numarasÄ± ve kontrol hanesini birlikte yazabilirsiniz. Harfler A=10, B=11 ÅŸeklinde deÄŸerlendirilir.',
-                date: 'Tarih alanÄ±nÄ± YYMMDD + kontrol hanesi olarak yazabilirsiniz. Ä°sterseniz YYMMDD deÄŸerini Ã¼st alana, kontrol kodunu alttaki alana girin.',
-                tckn: 'T.C. kimlik numarasÄ± 11 haneli olmalÄ±dÄ±r. 10. ve 11. hane standart adli algoritmayla kontrol edilir.',
-                weighted: 'Serbest modda deÄŸeri kontrol hanesiyle birlikte yazabilir veya kontrol hanesini alttaki ayrÄ± alana girebilirsiniz.'
+                auto: 'Otomatik algılama 11 haneli saf rakamları T.C. kimlik no, MRZ satırlarını ICAO formatı, tek satırlı tam değerleri ise 7-3-1 kontrol hanesi olarak doğrular.',
+                mrz: 'MRZ için belge üzerindeki MRZ satırlarını olduğu gibi yapıştırın. Sistem TD3 pasaport, TD1/TD2 kimlik kartı ve MRV vize formatlarını otomatik ayırır.',
+                'passport-mrz': 'Tüm ülke pasaportları için 2 satır x 44 karakterlik TD3 MRZ alanını yapıştırın. Belge no, doğum tarihi, son kullanım tarihi, kişisel no ve birleşik kontrol hanesi doğrulanır.',
+                'idcard-mrz': 'Tüm ülke kimlik kartları için MRZ satırlarını yapıştırın. Sistem TD1 (3x30) veya TD2 (2x36) kimlik formatını otomatik ayırır.',
+                td1: 'Kimlik kartı TD1 formatı için 3 satır x 30 karakterlik MRZ alanını yapıştırın.',
+                td2: 'Kimlik kartı TD2 formatı için 2 satır x 36 karakterlik MRZ alanını yapıştırın.',
+                mrva: 'Vize MRV-A için 2 satır x 44 karakterlik MRZ alanını yapıştırın. Vize no, doğum tarihi ve son kullanım tarihi kontrol edilir.',
+                mrvb: 'Vize MRV-B için 2 satır x 36 karakterlik MRZ alanını yapıştırın. Vize no, doğum tarihi ve son kullanım tarihi kontrol edilir.',
+                passport: 'Pasaport numarası ve kontrol hanesini birlikte yazabilirsiniz. Kontrol hanesini ayrı girmek isterseniz son haneyi alttaki alana yazın.',
+                visa: 'Vize/pul seri numarası ve kontrol hanesini birlikte yazabilirsiniz. Harfler A=10, B=11 şeklinde değerlendirilir.',
+                date: 'Tarih alanını YYMMDD + kontrol hanesi olarak yazabilirsiniz. İsterseniz YYMMDD değerini üst alana, kontrol kodunu alttaki alana girin.',
+                tckn: 'T.C. kimlik numarası 11 haneli olmalıdır. 10. ve 11. hane standart adli algoritmayla kontrol edilir.',
+                weighted: 'Serbest modda değeri kontrol hanesiyle birlikte yazabilir veya kontrol hanesini alttaki ayrı alana girebilirsiniz.'
             };
 
             function esc(value) {
@@ -1488,7 +1499,7 @@
                 ch = ch.toUpperCase();
                 if (ch >= '0' && ch <= '9') return ch.charCodeAt(0) - 48;
                 if (ch >= 'A' && ch <= 'Z') return ch.charCodeAt(0) - 65 + 10;
-                return 0; // '<' dolgu ve diÄŸerleri 0
+                return 0; // '<' dolgu ve diğerleri 0
             }
 
             function updateCheckDigitVisibility() {
@@ -1499,7 +1510,7 @@
                 }
             }
 
-            // CanlÄ± SatÄ±r ve Karakter SayaÃ§ Rozetleri
+            // Canlı Satır ve Karakter Sayaç Rozetleri
             function updateLineCounter() {
                 if (!lineCounterEl) return;
                 var text = (inputEl.value || '').trim();
@@ -1519,34 +1530,34 @@
                     var label = '';
                     if (len === 44) {
                         badge = 'success';
-                        label = ' (TD3 Pasaport / MRV-A Uyumlu - 44 Karakter âœ“)';
+                        label = ' (TD3 Pasaport / MRV-A Uyumlu - 44 Karakter ✓)';
                     } else if (len === 30) {
                         badge = 'info text-dark';
-                        label = ' (TD1 Kimlik Uyumlu - 30 Karakter âœ“)';
+                        label = ' (TD1 Kimlik Uyumlu - 30 Karakter ✓)';
                     } else if (len === 36) {
                         badge = 'warning text-dark';
-                        label = ' (TD2 Kimlik / MRV-B Uyumlu - 36 Karakter âœ“)';
+                        label = ' (TD2 Kimlik / MRV-B Uyumlu - 36 Karakter ✓)';
                     } else if (len > 36 && len < 44) {
                         badge = 'danger';
-                        label = ' (Pasaport iÃ§in ' + (44 - len) + ' karakter eksik!)';
+                        label = ' (Pasaport için ' + (44 - len) + ' karakter eksik!)';
                     } else if (len > 44) {
                         badge = 'danger';
-                        label = ' (Pasaport iÃ§in ' + (len - 44) + ' karakter fazla!)';
+                        label = ' (Pasaport için ' + (len - 44) + ' karakter fazla!)';
                     } else {
                         badge = 'secondary';
                         label = ' karakter';
                     }
-                    html += '<span class="badge bg-' + badge + ' py-1 px-2.5 font-monospace">SatÄ±r ' + (idx + 1) + ': ' + len + label + '</span>';
+                    html += '<span class="badge bg-' + badge + ' py-1 px-2.5 font-monospace">Satır ' + (idx + 1) + ': ' + len + label + '</span>';
                 });
                 html += '</div>';
                 lineCounterEl.innerHTML = html;
             }
 
-            // SonuÃ§larÄ± ve Matematiksel AdÄ±mlarÄ± Tabloya Basma
+            // Sonuçları ve Matematiksel Adımları Tabloya Basma
             function renderEmpty(message) {
                 resultEl.innerHTML = '<div class="doc-check-result-empty"><div>'
                     + '<i class="bi bi-shield-check fs-1 text-secondary opacity-50 d-block mb-2"></i>'
-                    + '<span class="fw-bold text-dark d-block">HenÃ¼z Hesaplama YapÄ±lmadÄ±</span>'
+                    + '<span class="fw-bold text-dark d-block">Henüz Hesaplama Yapılmadı</span>'
                     + '<span class="small text-muted">' + esc(message) + '</span>'
                     + '</div></div>';
             }
@@ -1554,8 +1565,8 @@
             function renderResult(validation) {
                 var score = Number(prop(validation, 'scorePercent', 'ScorePercent', 0)) || 0;
                 var badge = prop(validation, 'badgeClass', 'BadgeClass', 'secondary') || 'secondary';
-                var status = prop(validation, 'statusLabel', 'StatusLabel', 'SonuÃ§') || 'SonuÃ§';
-                var title = prop(validation, 'title', 'Title', 'Belge Metni DoÄŸrulama') || 'Belge Metni DoÄŸrulama';
+                var status = prop(validation, 'statusLabel', 'StatusLabel', 'Sonuç') || 'Sonuç';
+                var title = prop(validation, 'title', 'Title', 'Belge Metni Doğrulama') || 'Belge Metni Doğrulama';
                 var normalized = prop(validation, 'normalizedInput', 'NormalizedInput', '') || '';
                 var checks = prop(validation, 'checks', 'Checks', []) || [];
                 var findings = prop(validation, 'findings', 'Findings', []) || [];
@@ -1575,16 +1586,16 @@
                 }
 
                 if (checks.length) {
-                    html += '<div class="small fw-bold text-muted mb-2"><i class="bi bi-list-check me-1"></i>Kontrol Haneleri DetayÄ± &amp; 7-3-1 Matematiksel AdÄ±mlarÄ±</div>'
+                    html += '<div class="small fw-bold text-muted mb-2"><i class="bi bi-list-check me-1"></i>Kontrol Haneleri Detayı &amp; 7-3-1 Matematiksel Adımları</div>'
                         + '<div class="table-responsive mb-3"><table class="table table-sm table-hover table-bordered doc-check-table">'
-                        + '<thead><tr><th>Kontrol AlanÄ±</th><th>Beklenen</th><th>Okunan</th><th>Durum</th><th>Matematik &amp; FormÃ¼l</th></tr></thead><tbody>';
+                        + '<thead><tr><th>Kontrol Alanı</th><th>Beklenen</th><th>Okunan</th><th>Durum</th><th>Matematik &amp; Formül</th></tr></thead><tbody>';
 
                     checks.forEach(function (item, idx) {
                         var skipped = !!prop(item, 'isSkipped', 'IsSkipped', false);
                         var ok = !!prop(item, 'isValid', 'IsValid', false);
                         var rowBadge = skipped ? 'secondary' : ok ? 'success' : 'danger';
                         var rowIcon = skipped ? '<i class="bi bi-dash-circle me-1"></i>' : ok ? '<i class="bi bi-check-circle-fill me-1"></i>' : '<i class="bi bi-x-circle-fill me-1"></i>';
-                        var rowText = skipped ? 'AtlandÄ±' : ok ? 'Uyumlu' : 'Uyumsuz';
+                        var rowText = skipped ? 'Atlandı' : ok ? 'Uyumlu' : 'Uyumsuz';
                         var steps = prop(item, 'steps', 'Steps', []) || [];
                         var formula = prop(item, 'formulaText', 'FormulaText', '');
                         var totalSum = prop(item, 'totalSum', 'TotalSum', 0);
@@ -1599,35 +1610,35 @@
                             + '<td><span class="badge bg-' + rowBadge + '">' + rowIcon + rowText + '</span></td>'
                             + '<td>';
 
-                        // Matematiksel adÄ±mlarÄ± aÃ§ma butonu
+                        // Matematiksel adımları açma butonu
                         if (steps.length > 0) {
                             html += '<button class="btn btn-sm btn-outline-primary py-0 px-2 fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#step-calc-' + idx + '">'
-                                + '<i class="bi bi-calculator me-1"></i>7-3-1 AdÄ±mlarÄ± (' + steps.length + ' karakter)'
+                                + '<i class="bi bi-calculator me-1"></i>7-3-1 Adımları (' + steps.length + ' karakter)'
                                 + '</button>';
                         } else {
                             html += '<span class="small text-muted">' + esc(prop(item, 'detail', 'Detail', '')) + '</span>';
                         }
 
-                        // EÄŸer uyumsuzsa otomatik tamir Ã¶neri butonu
+                        // Eğer uyumsuzsa otomatik tamir öneri butonu
                         if (!ok && !skipped && expected !== '-' && actual !== expected) {
-                            html += '<button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 ms-2 btn-auto-fix" data-expected="' + expected + '" data-actual="' + actual + '" title="Metin alanÄ±ndaki kontrol hanesini beklenen doÄŸru deÄŸerle deÄŸiÅŸtir"><i class="bi bi-wrench me-1"></i>DÃ¼zelt: ' + expected + '</button>';
+                            html += '<button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 ms-2 btn-auto-fix" data-expected="' + expected + '" data-actual="' + actual + '" title="Metin alanındaki kontrol hanesini beklenen doğru değerle değiştir"><i class="bi bi-wrench me-1"></i>Düzelt: ' + expected + '</button>';
                         }
 
                         html += '</td></tr>';
 
-                        // GeniÅŸleyen AdÄ±m Tablosu (Collapse)
+                        // Genişleyen Adım Tablosu (Collapse)
                         if (steps.length > 0) {
                             html += '<tr class="collapse" id="step-calc-' + idx + '">'
                                 + '<td colspan="5" class="bg-light p-3">'
                                 + '<div class="p-3 border rounded-3 bg-white shadow-xs">'
                                 + '<div class="d-flex justify-content-between align-items-center mb-2">'
-                                + '<span class="small fw-bold text-primary"><i class="bi bi-info-circle me-1"></i>Matematiksel Hesaplama FormÃ¼lÃ¼:</span>'
-                                + '<span class="badge bg-light text-dark border small fw-mono">Toplam: ' + totalSum + ' â” Mod 10: ' + remainder + '</span>'
+                                + '<span class="small fw-bold text-primary"><i class="bi bi-info-circle me-1"></i>Matematiksel Hesaplama Formülü:</span>'
+                                + '<span class="badge bg-light text-dark border small fw-mono">Toplam: ' + totalSum + ' ➔ Mod 10: ' + remainder + '</span>'
                                 + '</div>'
                                 + '<div class="p-2 bg-light rounded border mb-2 font-monospace small text-dark">' + esc(formula) + '</div>'
                                 + '<div class="table-responsive" style="max-height: 240px; overflow-y:auto;">'
                                 + '<table class="table table-sm table-bordered text-center mb-0 calc-steps-table">'
-                                + '<thead><tr><th>#</th><th>Karakter</th><th>ICAO Rakam DeÄŸeri</th><th>AÄŸÄ±rlÄ±k</th><th>Ã‡arpÄ±m (DeÄŸer Ã— AÄŸÄ±rlÄ±k)</th></tr></thead>'
+                                + '<thead><tr><th>#</th><th>Karakter</th><th>ICAO Rakam Değeri</th><th>Ağırlık</th><th>Çarpım (Değer × Ağırlık)</th></tr></thead>'
                                 + '<tbody>';
 
                             steps.forEach(function (s) {
@@ -1641,12 +1652,12 @@
                                     + '<td class="text-muted">' + sPos + '</td>'
                                     + '<td><span class="badge bg-secondary font-monospace fs-6 px-2">' + esc(sChar) + '</span></td>'
                                     + '<td class="fw-bold text-dark">' + sVal + '</td>'
-                                    + '<td class="text-primary fw-bold">Ã— ' + sW + '</td>'
+                                    + '<td class="text-primary fw-bold">× ' + sW + '</td>'
                                     + '<td class="fw-bold text-success">= ' + sProd + '</td>'
                                     + '</tr>';
                             });
 
-                            html += '<tr class="table-active fw-bold"><td colspan="4" class="text-end">AÄŸÄ±rlÄ±klÄ± Toplam:</td><td class="text-success fs-6">' + totalSum + '</td></tr>'
+                            html += '<tr class="table-active fw-bold"><td colspan="4" class="text-end">Ağırlıklı Toplam:</td><td class="text-success fs-6">' + totalSum + '</td></tr>'
                                 + '<tr class="table-primary fw-bold"><td colspan="4" class="text-end">Kontrol Hanesi (' + totalSum + ' mod 10):</td><td class="text-primary fs-6">' + remainder + '</td></tr>'
                                 + '</tbody></table></div>'
                                 + '</div></td></tr>';
@@ -1657,10 +1668,10 @@
                 }
 
                 if (findings.length) {
-                    html += '<div class="small fw-bold text-muted mb-2"><i class="bi bi-search me-1"></i>Adli Bulgular &amp; UyarÄ±lar</div>'
+                    html += '<div class="small fw-bold text-muted mb-2"><i class="bi bi-search me-1"></i>Adli Bulgular &amp; Uyarılar</div>'
                         + '<ul class="doc-check-findings">';
                     findings.forEach(function (finding) {
-                        var fIcon = finding.indexOf('Uyumsuz') >= 0 || finding.indexOf('Hata') >= 0 || finding.indexOf('ÅÃ¼pheli') >= 0
+                        var fIcon = finding.indexOf('Uyumsuz') >= 0 || finding.indexOf('Hata') >= 0 || finding.indexOf('Şüpheli') >= 0
                             ? '<i class="bi bi-exclamation-triangle-fill text-danger me-1"></i>'
                             : '<i class="bi bi-info-circle-fill text-primary me-1"></i>';
                         html += '<li>' + fIcon + esc(finding) + '</li>';
@@ -1670,27 +1681,26 @@
 
                 resultEl.innerHTML = html;
 
-                // Kopyala Butonu OlayÄ±
+                // Kopyala Butonu Olayı
                 var copyBtn = document.getElementById('btn-copy-norm');
                 if (copyBtn) {
                     copyBtn.addEventListener('click', function() {
                         if (navigator.clipboard) {
                             navigator.clipboard.writeText(normalized).then(function() {
-                                copyBtn.innerHTML = '<i class="bi bi-check me-1 text-success"></i>KopyalandÄ±';
+                                copyBtn.innerHTML = '<i class="bi bi-check me-1 text-success"></i>Kopyalandı';
                                 setTimeout(function() { copyBtn.innerHTML = '<i class="bi bi-clipboard me-1"></i>Kopyala'; }, 2000);
                             });
                         }
                     });
                 }
 
-                // Otomatik DÃ¼zeltme ButonlarÄ± OlayÄ±
+                // Otomatik Düzeltme Butonları Olayı
                 document.querySelectorAll('.btn-auto-fix').forEach(function(btn) {
                     btn.addEventListener('click', function() {
                         var exp = btn.getAttribute('data-expected');
                         var act = btn.getAttribute('data-actual');
                         if (!exp || exp === '-') return;
                         var txt = inputEl.value;
-                        // Metindeki actual'Ä± expected ile deÄŸiÅŸtirme denemesi
                         if (act && txt.indexOf(act) >= 0) {
                             txt = txt.replace(act, exp);
                             inputEl.value = txt;
@@ -1705,13 +1715,13 @@
                 var input = inputEl.value || '';
 
                 if (!input.trim()) {
-                    renderEmpty('LÃ¼tfen doÄŸrulanacak MRZ veya metin verisini girin.');
+                    renderEmpty('Lütfen doğrulanacak MRZ veya metin verisini girin.');
                     return;
                 }
 
                 input = input.trim();
                 runBtn.disabled = true;
-                runBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> HesaplanÄ±yor...';
+                runBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Hesaplanıyor...';
 
                 var payload = {
                     inspectionId: preloadedInspectionId || 0,
@@ -1734,11 +1744,11 @@
                             try {
                                 data = JSON.parse(text);
                             } catch (_) {
-                                throw new Error('Sunucu yanÄ±tÄ± okunamadÄ± (' + response.status + ')');
+                                throw new Error('Sunucu yanıtı okunamadı (' + response.status + ')');
                             }
 
                             if (!response.ok || !data.success) {
-                                throw new Error(data.error || data.message || ('Sunucu hatasÄ±: ' + response.status));
+                                throw new Error(data.error || data.message || ('Sunucu hatası: ' + response.status));
                             }
 
                             return data;
@@ -1751,19 +1761,19 @@
                         resultEl.innerHTML =
                             '<div class="alert alert-danger mb-0">' +
                             '<i class="bi bi-exclamation-octagon-fill me-2"></i>' +
-                            esc(error.message || 'Bilinmeyen hata oluÅŸtu.') +
+                            esc(error.message || 'Bilinmeyen hata oluştu.') +
                             '</div>';
                     })
                     .then(function () {
                         runBtn.disabled = false;
-                        runBtn.innerHTML = '<i class="bi bi-play-fill me-1"></i> Hesapla &amp; DoÄŸrula';
+                        runBtn.innerHTML = '<i class="bi bi-play-fill me-1"></i> Hesapla &amp; Doğrula';
                     }, function () {
                         runBtn.disabled = false;
-                        runBtn.innerHTML = '<i class="bi bi-play-fill me-1"></i> Hesapla &amp; DoÄŸrula';
+                        runBtn.innerHTML = '<i class="bi bi-play-fill me-1"></i> Hesapla &amp; Doğrula';
                     });
             }
 
-            // HIZLI TEST NUMUNELERÄ°
+            // HIZLI TEST NUMUNELERİ
             var presets = {
                 ukPassport: {
                     type: 'passport-mrz',
@@ -1804,12 +1814,21 @@
                     if (tab1Btn) bootstrap.Tab.getOrCreateInstance(tab1Btn).show();
                 });
             }
+            if (quickGotoOcrBtn) {
+                quickGotoOcrBtn.addEventListener('click', function() {
+                    var tabOcrBtn = document.getElementById('tab-ocr-btn');
+                    if (tabOcrBtn) bootstrap.Tab.getOrCreateInstance(tabOcrBtn).show();
+                    setTimeout(function() {
+                        if (imageFileEl) imageFileEl.click();
+                    }, 100);
+                });
+            }
 
-            // HIZLI 7-3-1 TEK ALAN HESAPLAYICI (JS TarafÄ±nda AnlÄ±k)
+            // HIZLI 7-3-1 TEK ALAN HESAPLAYICI (JS Tarafında Anlık)
             function runQuickCalc() {
                 var raw = (quickInput.value || '').trim().toUpperCase().replace(/[^A-Z0-9<]/g, '');
                 if (!raw.length) {
-                    quickOutput.innerHTML = 'LÃ¼tfen hesaplanacak bir deÄŸer girin.';
+                    quickOutput.innerHTML = 'Lütfen hesaplanacak bir değer girin.';
                     return;
                 }
                 var weights = [7, 3, 1];
@@ -1821,12 +1840,12 @@
                     var w = weights[i % 3];
                     var prod = val * w;
                     sum += prod;
-                    parts.push(ch + '[' + val + ']Ã—' + w + '=' + prod);
+                    parts.push(ch + '[' + val + ']×' + w + '=' + prod);
                 }
                 var rem = sum % 10;
                 quickOutput.innerHTML = '<div class="fw-bold text-dark mb-1">Hesaplanan Kontrol Hanesi: <span class="badge bg-success fs-6">' + rem + '</span></div>'
                     + '<div class="text-muted small">' + parts.join(' + ') + '</div>'
-                    + '<div class="fw-bold text-primary mt-1">Toplam = ' + sum + ' â” ' + sum + ' mod 10 = ' + rem + '</div>';
+                    + '<div class="fw-bold text-primary mt-1">Toplam = ' + sum + ' ➔ ' + sum + ' mod 10 = ' + rem + '</div>';
             }
 
             if (quickBtn) quickBtn.addEventListener('click', runQuickCalc);
@@ -1836,12 +1855,12 @@
                 });
             }
 
-            // ICAO CANLI SÄ°MÃœLATÃ–R (SEKME 2)
+            // ICAO CANLI SİMÜLATÖR (SEKME 2)
             function runIcaoSandbox() {
                 if (!sandboxInput || !sandboxTiles) return;
                 var raw = (sandboxInput.value || '').toUpperCase().replace(/[^A-Z0-9<]/g, '');
                 if (!raw.length) {
-                    sandboxTiles.innerHTML = '<div class="text-muted small p-3">YukarÄ±daki kutuya herhangi bir metin veya numara yazÄ±n.</div>';
+                    sandboxTiles.innerHTML = '<div class="text-muted small p-3">Yukarıdaki kutuya herhangi bir metin veya numara yazın.</div>';
                     if (sandboxFormula) sandboxFormula.textContent = '-';
                     if (sandboxResult) sandboxResult.textContent = '-';
                     return;
@@ -1861,17 +1880,17 @@
                     tilesHtml += '<div class="icao-char-chip p-2 text-center">'
                         + '<div class="badge bg-primary text-white fs-6 mb-1" style="min-width:32px;">' + esc(ch) + '</div>'
                         + '<div class="small fw-bold text-dark">' + val + '</div>'
-                        + '<div class="small text-muted">Ã—' + w + '</div>'
+                        + '<div class="small text-muted">×' + w + '</div>'
                         + '<div class="small fw-bold text-success border-top mt-1 pt-1">=' + prod + '</div>'
                         + '</div>';
 
-                    formulaParts.push('(' + val + 'Ã—' + w + '=' + prod + ')');
+                    formulaParts.push('(' + val + '×' + w + '=' + prod + ')');
                 }
 
                 var checkDigit = sum % 10;
                 sandboxTiles.innerHTML = tilesHtml;
                 if (sandboxFormula) {
-                    sandboxFormula.textContent = formulaParts.join(' + ') + ' = ' + sum + ' â” ' + sum + ' mod 10 = ' + checkDigit;
+                    sandboxFormula.textContent = formulaParts.join(' + ') + ' = ' + sum + ' ➔ ' + sum + ' mod 10 = ' + checkDigit;
                 }
                 if (sandboxResult) {
                     sandboxResult.textContent = checkDigit;
@@ -1890,7 +1909,7 @@
                 });
             }
 
-            // ICAO Tile TÄ±klama: TÄ±klanan harfi sandbox kutusuna ekle
+            // ICAO Tile Tıklama: Tıklanan harfi sandbox kutusuna ekle
             document.querySelectorAll('.icao-key-tile').forEach(function(tile) {
                 tile.addEventListener('click', function() {
                     var ch = tile.getAttribute('data-char');
@@ -1906,7 +1925,7 @@
                 trimBtn.addEventListener('click', function() {
                     var lines = (inputEl.value || '')
                         .toUpperCase()
-                        .replace(/[Â«â€¹]/g, '<')
+                        .replace(/[«‹]/g, '<')
                         .split(/\r?\n/)
                         .map(function(l) { return l.replace(/\s+/g, '').replace(/[^A-Z0-9<]/g, ''); })
                         .filter(function(l) { return l.length > 0; });
@@ -1916,7 +1935,7 @@
             }
 
             // ==========================================
-            // OCR VE TUVAL YÃ–NETÄ°MÄ°
+            // OCR VE TUVAL YÖNETİMİ
             // ==========================================
             function setOcrStatus(message, cssClass) {
                 if (!ocrStatus) return;
@@ -1982,14 +2001,14 @@
                     });
                     ctx.fillStyle = '#e0f2fe';
                     ctx.font = '700 13px Arial';
-                    ctx.fillText('MRZ alanÄ±', mrzSelection.x + 8, Math.max(18, mrzSelection.y - 8));
+                    ctx.fillText('MRZ alanı (Seçildi)', mrzSelection.x + 8, Math.max(18, mrzSelection.y - 8));
                     ctx.restore();
                 }
             }
 
             function describeSelection() {
                 if (!mrzImage || !mrzSelection) {
-                    setSelectionInfo('GÃ¶rsel yÃ¼klendiÄŸinde resmi yakÄ±nlaÅŸtÄ±rÄ±n, sadece MRZ satÄ±rlarÄ±nÄ± kutu iÃ§ine alÄ±n.');
+                    setSelectionInfo('Görsel yüklendiğinde resmi yakınlaştırın, sadece MRZ satırlarını kutu içine alın.');
                     if (mrzPreviewWrap) mrzPreviewWrap.style.display = 'none';
                     return;
                 }
@@ -1998,14 +2017,14 @@
                 var naturalH = Math.round(mrzSelection.h * mrzImage.naturalHeight / imageCanvas.height);
                 var ratio = naturalW / Math.max(1, naturalH);
 
-                var quality = naturalW >= 700 && naturalH >= 80
-                    ? 'OCR iÃ§in uygun'
-                    : 'Daha yakÄ±n zoom yapÄ±p MRZ alanÄ±nÄ± daha net seÃ§in';
+                var quality = naturalW >= 600 && naturalH >= 60
+                    ? 'OCR için hazır'
+                    : 'Gerekirse kutuyu fareyle satırların üzerine tam oturtun';
 
                 setSelectionInfo(
-                    'SeÃ§im: ' + naturalW + ' x ' + naturalH +
+                    'Seçim: ' + naturalW + ' x ' + naturalH +
                     ' px, oran ' + ratio.toFixed(1) +
-                    ':1. ' + quality + '. Sadece MRZ satÄ±rlarÄ± seÃ§ili olmalÄ±.'
+                    ':1. ' + quality + '.'
                 );
 
                 updateMrzPreview();
@@ -2024,7 +2043,7 @@
                     return;
                 }
 
-                var scale = 5;
+                var scale = 4;
                 mrzPreviewCanvas.width = sw * scale;
                 mrzPreviewCanvas.height = sh * scale;
 
@@ -2051,7 +2070,7 @@
                 var data = imgData.data;
                 var rows = [];
 
-                for (var y = Math.floor(h * 0.15); y < Math.floor(h * 0.90); y++) {
+                for (var y = Math.floor(h * 0.15); y < Math.floor(h * 0.96); y++) {
                     var darkCount = 0;
                     var firstX = w;
                     var lastX = 0;
@@ -2085,8 +2104,18 @@
                 }
 
                 if (!rows.length) {
-                    setOcrStatus('MRZ alanÄ± otomatik bulunamadÄ±. LÃ¼tfen elle seÃ§in.', 'text-warning');
+                    // Güvenli Varsayılan: Belgenin alt %26'lık MRZ bandını otomatik seç
+                    var fallbackPadX = Math.round(w * 0.04);
+                    mrzSelection = {
+                        x: fallbackPadX,
+                        y: Math.round(h * 0.72),
+                        w: Math.round(w - (fallbackPadX * 2)),
+                        h: Math.round(h * 0.26)
+                    };
                     drawMrzImage();
+                    describeSelection();
+                    ocrBtn.disabled = false;
+                    setOcrStatus('MRZ alanı alt bölgeye göre otomatik konumlandırıldı. OCR başlatılabilir.', 'text-info');
                     return;
                 }
 
@@ -2127,8 +2156,17 @@
                     });
 
                 if (!candidates.length) {
-                    setOcrStatus('MRZ alanÄ± otomatik bulunamadÄ±. LÃ¼tfen elle seÃ§in.', 'text-warning');
+                    var fallbackX = Math.round(w * 0.04);
+                    mrzSelection = {
+                        x: fallbackX,
+                        y: Math.round(h * 0.72),
+                        w: Math.round(w - (fallbackX * 2)),
+                        h: Math.round(h * 0.26)
+                    };
                     drawMrzImage();
+                    describeSelection();
+                    ocrBtn.disabled = false;
+                    setOcrStatus('MRZ alanı alt bölgeye göre otomatik konumlandırıldı.', 'text-info');
                     return;
                 }
 
@@ -2147,7 +2185,7 @@
                 drawMrzImage();
                 describeSelection();
                 ocrBtn.disabled = false;
-                setOcrStatus('MRZ alanÄ± otomatik seÃ§ildi. Gerekirse kutuyu fare ile ayarlayabilirsiniz.', 'text-info');
+                setOcrStatus('MRZ alanı otomatik olarak tespit edildi ve çerçevelendi.', 'text-success');
             }
 
             function fitMrzCanvas() {
@@ -2268,10 +2306,10 @@
                     script.async = true;
                     script.onload = function () {
                         if (window.Tesseract) resolve(window.Tesseract);
-                        else reject(new Error('OCR kÃ¼tÃ¼phanesi yÃ¼klenemedi.'));
+                        else reject(new Error('OCR kütüphanesi yüklenemedi.'));
                     };
                     script.onerror = function () {
-                        reject(new Error('OCR kÃ¼tÃ¼phanesi indirilemedi. Ä°nternet baÄŸlantÄ±sÄ±nÄ± kontrol edin veya MRZ metnini manuel yazÄ±n.'));
+                        reject(new Error('OCR kütüphanesi indirilemedi. İnternet bağlantısını kontrol edin veya MRZ metnini manuel yazın.'));
                     };
                     document.head.appendChild(script);
                 });
@@ -2283,9 +2321,9 @@
                 if (!rawText) return '';
                 var rawLines = String(rawText || '')
                     .toUpperCase()
-                    .replace(/[Â«â€¹]/g, '<')
+                    .replace(/[«‹]/g, '<')
                     .replace(/[|!]/g, 'I')
-                    .replace(/[â€™'`]/g, '')
+                    .replace(/[’'`]/g, '')
                     .split(/\r?\n/)
                     .map(function (l) { return l.replace(/\s+/g, '').replace(/[^A-Z0-9<]/g, ''); })
                     .filter(function (l) { return l.length >= 8; });
@@ -2326,17 +2364,17 @@
             function runMrzOcr() {
                 var crop = cropSelectedMrz();
                 if (!crop) {
-                    setOcrStatus('Ã–nce resim Ã¼zerinde MRZ satÄ±rlarÄ±nÄ± kapsayan alanÄ± seÃ§in.', 'text-danger');
+                    setOcrStatus('Önce resim üzerinde MRZ satırlarını kapsayan alanı seçin.', 'text-danger');
                     return;
                 }
 
                 var prepared = preprocessMrzCrop(crop);
                 ocrBtn.disabled = true;
-                setOcrStatus('HÄ±zlÄ± Ã§evrimdÄ±ÅŸÄ± OCR hazÄ±rlanÄ±yor...', 'text-info');
+                setOcrStatus('Hızlı çevrimdışı OCR hazırlanıyor...', 'text-info');
 
                 ensureTesseract()
                     .then(function (Tesseract) {
-                        setOcrStatus('MRZ taranÄ±yor (tek geÃ§iÅŸ, ~1-2 sn)...', 'text-info');
+                        setOcrStatus('MRZ taranıyor (tek geçiş, ~1-2 sn)...', 'text-info');
                         return Tesseract.recognize(prepared, 'eng', {
                             workerPath: tesseractBasePath + 'worker.min.js',
                             corePath: tesseractBasePath + 'tesseract-core.wasm.js',
@@ -2354,7 +2392,7 @@
                         var text = cleaned || (rawText ? rawText.trim() : '');
 
                         if (!text) {
-                            setOcrStatus('GÃ¶rselden metin okunamadÄ±. LÃ¼tfen alanÄ± daha dar ve net seÃ§in.', 'text-warning');
+                            setOcrStatus('Görselden metin okunamadı. Lütfen alanı daha dar ve net seçin.', 'text-warning');
                             return;
                         }
 
@@ -2362,21 +2400,57 @@
                         inputEl.value = text;
                         updateLineCounter();
 
-                        // 1. Sekmeye otomatik geÃ§
+                        // 1. Sekmeye otomatik geç
                         var tab1Btn = document.getElementById('tab-validator-btn');
                         if (tab1Btn) bootstrap.Tab.getOrCreateInstance(tab1Btn).show();
 
-                        setOcrStatus('MRZ baÅŸarÄ±yla aktarÄ±ldÄ±. Kontrol haneleri hesaplanÄ±yor...', 'text-success');
+                        setOcrStatus('MRZ başarıyla aktarıldı. Kontrol haneleri hesaplanıyor...', 'text-success');
                         runValidation();
                     })
                     .catch(function (error) {
-                        setOcrStatus(error.message || 'OCR iÅŸlemi tamamlanamadÄ±.', 'text-danger');
+                        setOcrStatus(error.message || 'OCR işlemi tamamlanamadı.', 'text-danger');
                     })
                     .then(function () {
                         ocrBtn.disabled = !(mrzImage && mrzSelection && mrzSelection.w >= 8 && mrzSelection.h >= 8);
                     }, function () {
                         ocrBtn.disabled = !(mrzImage && mrzSelection && mrzSelection.w >= 8 && mrzSelection.h >= 8);
                     });
+            }
+
+            // Görsel Yükleme Fonksiyonu (Dosya seçici veya Sürükle-Bırak)
+            function loadImageFile(file) {
+                if (!file) return;
+                if (file.type && !/^image\/(png|jpeg|jpg)$/i.test(file.type)) {
+                    setOcrStatus('Sadece PNG veya JPG görsel yüklenebilir.', 'text-danger');
+                    return;
+                }
+                var url = URL.createObjectURL(file);
+                var img = new Image();
+                img.onload = function () {
+                    URL.revokeObjectURL(url);
+                    mrzImage = img;
+                    mrzZoom = 2.5;
+                    imageCanvas.classList.remove('d-none');
+                    imageStageEmpty.classList.add('d-none');
+                    clearSelectionBtn.disabled = false;
+                    fitMrzCanvas();
+
+                    // Alt MRZ alanını otomatik bul ve seç
+                    selectSuggestedBottomMrz();
+
+                    // Otomatik OCR başlat
+                    setTimeout(function () {
+                        if (mrzSelection && mrzSelection.w >= 8 && mrzSelection.h >= 8) {
+                            setOcrStatus('MRZ alanı otomatik bulundu. Karakterler okunuyor...', 'text-info');
+                            runMrzOcr();
+                        }
+                    }, 300);
+                };
+                img.onerror = function () {
+                    URL.revokeObjectURL(url);
+                    setOcrStatus('Görsel yüklenemedi.', 'text-danger');
+                };
+                img.src = url;
             }
 
             // Olay Dinleyicileri
@@ -2407,7 +2481,7 @@
                 inputEl.value = '';
                 checkDigitEl.value = '';
                 updateLineCounter();
-                renderEmpty('Hesaplama sonucu burada gÃ¶sterilecek.');
+                renderEmpty('Hesaplama sonucu burada gösterilecek.');
                 inputEl.focus();
             });
 
@@ -2419,32 +2493,31 @@
 
             imageFileEl.addEventListener('change', function () {
                 var file = imageFileEl.files && imageFileEl.files[0];
-                if (!file) return;
-                if (file.type && !/^image\/(png|jpeg|jpg)$/i.test(file.type)) {
-                    setOcrStatus('Sadece PNG veya JPG gÃ¶rsel yÃ¼klenebilir.', 'text-danger');
-                    imageFileEl.value = '';
-                    return;
-                }
-                var url = URL.createObjectURL(file);
-                var img = new Image();
-                img.onload = function () {
-                    URL.revokeObjectURL(url);
-                    mrzImage = img;
-                    mrzSelection = null;
-                    mrzZoom = 2.5;
-                    imageCanvas.classList.remove('d-none');
-                    imageStageEmpty.classList.add('d-none');
-                    fitMrzCanvas();
-                    ocrBtn.disabled = true;
-                    clearSelectionBtn.disabled = false;
-                    setOcrStatus('GÃ¶rsel yÃ¼klendi. MRZ satÄ±rlarÄ±nÄ± fare ile seÃ§in.', 'text-info');
-                };
-                img.onerror = function () {
-                    URL.revokeObjectURL(url);
-                    setOcrStatus('GÃ¶rsel yÃ¼klenemedi.', 'text-danger');
-                };
-                img.src = url;
+                loadImageFile(file);
             });
+
+            // Sürükle ve Bırak (Drag & Drop) Desteği
+            if (imageStage) {
+                imageStage.addEventListener('dragover', function (e) {
+                    e.preventDefault();
+                    imageStage.classList.add('drag-hover');
+                });
+                imageStage.addEventListener('dragleave', function () {
+                    imageStage.classList.remove('drag-hover');
+                });
+                imageStage.addEventListener('drop', function (e) {
+                    e.preventDefault();
+                    imageStage.classList.remove('drag-hover');
+                    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+                        loadImageFile(e.dataTransfer.files[0]);
+                    }
+                });
+            }
+            if (imageStageEmpty) {
+                imageStageEmpty.addEventListener('click', function() {
+                    if (imageFileEl) imageFileEl.click();
+                });
+            }
 
             mrzZoomRange.addEventListener('input', function () {
                 mrzZoom = Math.max(0.8, Math.min(7, Number(mrzZoomRange.value || 250) / 100));
@@ -2479,13 +2552,13 @@
                 var valid = mrzSelection && mrzSelection.w >= 8 && mrzSelection.h >= 8;
                 ocrBtn.disabled = !valid;
                 if (valid) {
-                    setOcrStatus('SeÃ§im hazÄ±r. OCR ile okumak iÃ§in butona basÄ±n.', 'text-info');
+                    setOcrStatus('Seçim hazır. OCR ile okumak için butona basın.', 'text-info');
                     describeSelection();
                 } else {
                     mrzSelection = null;
                     drawMrzImage();
                     describeSelection();
-                    setOcrStatus('SeÃ§im Ã§ok kÃ¼Ã§Ã¼k. MRZ satÄ±rlarÄ±nÄ± yeniden seÃ§in.', 'text-warning');
+                    setOcrStatus('Seçim çok küçük. MRZ satırlarını yeniden seçin.', 'text-warning');
                 }
                 if (event && imageCanvas.releasePointerCapture && event.pointerId != null) {
                     try { imageCanvas.releasePointerCapture(event.pointerId); } catch (_) { }
@@ -2511,10 +2584,10 @@
                 drawMrzImage();
                 describeSelection();
                 ocrBtn.disabled = true;
-                setOcrStatus('SeÃ§im temizlendi.', 'text-info');
+                setOcrStatus('Seçim temizlendi.', 'text-info');
             });
 
-            // OCR Sekmesine TÄ±klandÄ±ÄŸÄ±nda Tuvali Otomatik Yeniden BoyutlandÄ±r
+            // OCR Sekmesine Tıklandığında Tuvali Otomatik Yeniden Boyutlandır
             var tabOcrBtn = document.getElementById('tab-ocr-btn');
             if (tabOcrBtn) {
                 tabOcrBtn.addEventListener('shown.bs.tab', function () {
@@ -2530,11 +2603,11 @@
                     typeEl.value = 'auto';
                     updateCheckDigitVisibility();
                     updateLineCounter();
-                    setOcrStatus('KayÄ±tlÄ± inceleme dosyasÄ±ndan MRZ metni aktarÄ±ldÄ±. Kontrol haneleri hesaplanÄ±yor...', 'text-success');
+                    setOcrStatus('Kayıtlı inceleme dosyasından MRZ metni aktarıldı. Kontrol haneleri hesaplanıyor...', 'text-success');
                     runValidation();
                 }
 
-                setOcrStatus('Vaka #' + preloadedInspectionId + ' belge gÃ¶rseli yÃ¼kleniyor...', 'text-info');
+                setOcrStatus('Vaka #' + preloadedInspectionId + ' belge görseli yükleniyor...', 'text-info');
                 var img = new Image();
                 img.onload = function () {
                     mrzImage = img;
@@ -2565,12 +2638,12 @@
                     }
 
                     if (!inputEl.value || !inputEl.value.trim()) {
-                        setOcrStatus('Belge MRZ alanÄ± belirlendi. Otomatik OCR taranÄ±yor...', 'text-info');
+                        setOcrStatus('Belge MRZ alanı belirlendi. Otomatik OCR taranıyor...', 'text-info');
                         setTimeout(runMrzOcr, 250);
                     }
                 };
                 img.onerror = function () {
-                    setOcrStatus('Ä°nceleme gÃ¶rseli yÃ¼klenemedi.', 'text-danger');
+                    setOcrStatus('İnceleme görseli yüklenemedi.', 'text-danger');
                 };
                 img.src = preloadedImageUrl;
             }
