@@ -264,6 +264,9 @@
                     <input type="radio" class="btn-check" name="forensic-filter" id="filter-uvboost" value="uvboost" autocomplete="off">
                     <label class="btn btn-outline-secondary py-0 px-2" for="filter-uvboost" title="UV Güçlendirici - UV spektrumundaki sönük emisyonları parlatır">UV Vurgusu</label>
                 </div>
+                <button type="button" class="btn btn-sm btn-outline-info py-0 px-2" id="btn-open-compare" onclick="openDualLayerCompare();" title="İki katmanı yan yana senkronize karşılaştır">
+                    <i class="bi bi-layout-split me-1"></i>Yan Yana Kıyasla
+                </button>
                 <button type="button" class="btn btn-sm btn-outline-dark py-0 px-2" id="btn-fullscreen-toggle" title="Tam Ekran Görüntüle">
                     <i class="bi bi-arrows-fullscreen"></i>
                 </button>
@@ -462,30 +465,39 @@
                         Görsel üzerinde fare ile kutu çizerek veya hızlı şablon butonlarına basarak otomatik adli kıyaslama alanı belirleyin.
                     </p>
 
-                    <!-- Hızlı Şablon Butonları -->
+                    <!-- Hızlı Şablon Butonları (Spektruma Göre Gruplu) -->
                     <div class="mb-3">
-                        <label class="form-label small fw-semibold text-muted mb-1">Hızlı Bölge Şablonları:</label>
-                        <div class="d-flex flex-wrap gap-1">
-                            <button type="button" class="btn btn-outline-secondary region-preset-btn" data-preset="5" data-name="MRZ Satırı">
+                        <div class="d-flex align-items-center justify-content-between mb-1">
+                            <label class="form-label small fw-semibold text-muted mb-0">Hızlı Adli Şablonlar:</label>
+                            <span class="small text-muted" style="font-size: 0.72rem;">Spektruma göre etiketler</span>
+                        </div>
+                        <div class="d-flex flex-wrap gap-1 mb-2">
+                            <button type="button" class="btn btn-sm btn-outline-secondary region-preset-btn" data-preset="5" data-name="MRZ Satırı">
                                 <i class="bi bi-upc-scan text-success me-1"></i>MRZ
                             </button>
-                            <button type="button" class="btn btn-outline-secondary region-preset-btn" data-preset="0" data-name="Fotoğraf">
+                            <button type="button" class="btn btn-sm btn-outline-secondary region-preset-btn" data-preset="0" data-name="Fotoğraf">
                                 <i class="bi bi-person-bounding-box text-primary me-1"></i>Fotoğraf
                             </button>
-                            <button type="button" class="btn btn-outline-secondary region-preset-btn" data-preset="1" data-name="Pasaport No">
+                            <button type="button" class="btn btn-sm btn-outline-secondary region-preset-btn" data-preset="1" data-name="Belge No">
                                 <i class="bi bi-hash text-danger me-1"></i>Belge No
                             </button>
-                            <button type="button" class="btn btn-outline-secondary region-preset-btn" data-preset="2" data-name="Doğum Tarihi">
+                            <button type="button" class="btn btn-sm btn-outline-secondary region-preset-btn" data-preset="2" data-name="Doğum Tarihi">
                                 <i class="bi bi-calendar-event me-1"></i>Doğum
                             </button>
-                            <button type="button" class="btn btn-outline-secondary region-preset-btn" data-preset="3" data-name="Son Kullanma">
+                            <button type="button" class="btn btn-sm btn-outline-secondary region-preset-btn" data-preset="3" data-name="Geçerlilik">
                                 <i class="bi bi-calendar-check me-1"></i>Geçerlilik
                             </button>
-                            <button type="button" class="btn btn-outline-secondary region-preset-btn" data-preset="4" data-name="Dikiş İpliği">
-                                <i class="bi bi-activity text-warning me-1"></i>Dikiş
+                            <button type="button" class="btn btn-sm btn-outline-warning text-dark region-preset-btn" data-preset="7" data-name="[UV] Floresan Lifler">
+                                <i class="bi bi-lightbulb me-1"></i>UV Lif
                             </button>
-                            <button type="button" class="btn btn-outline-secondary region-preset-btn" data-preset="7" data-name="Özel Bölge">
-                                <i class="bi bi-tag me-1"></i>Manuel
+                            <button type="button" class="btn btn-sm btn-outline-danger region-preset-btn" data-preset="7" data-name="[IR] Mürekkep Silintisi">
+                                <i class="bi bi-eye-slash me-1"></i>IR Mürekkep
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-info region-preset-btn" data-preset="7" data-name="[Filigran] Portre Deseni">
+                                <i class="bi bi-water me-1"></i>Filigran
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-dark region-preset-btn" data-preset="7" data-name="[Mikro] Mikrometin Hattı">
+                                <i class="bi bi-zoom-in me-1"></i>Mikrobaskı
                             </button>
                         </div>
                     </div>
@@ -518,9 +530,9 @@
                                    id="inp-custom-region-name"
                                    class="form-control form-control-sm"
                                    maxlength="100"
-                                   placeholder="Örn: OVI Mürekkep, Hologram Şeridi, Gizli Desen" />
+                                   placeholder="Örn: [UV] Floresan Lif, [IR] Güvenlik Şeridi, OVI Mürekkep" />
                             <div class="form-text small">
-                                Bu ad analiz ve otomatik adli kıyaslama raporunda gösterilir.
+                                İlgili spektrumu belirtmek için [UV], [IR], [Filigran] veya [Mikro] ön eki kullanabilirsiniz.
                             </div>
                         </div>
 
@@ -561,9 +573,22 @@
 
         <div class="col-lg-7">
             <div class="card shadow-sm border-0 h-100">
-                <div class="card-header bg-dark text-white d-flex align-items-center justify-content-between">
+                <div class="card-header bg-dark text-white d-flex align-items-center justify-content-between flex-wrap gap-2">
                     <span><i class="bi bi-list-check me-2"></i>Tanımlı Güvenlik Bölgeleri (@Model.Regions.Count())</span>
                     <span class="badge bg-secondary">Adli Kıyaslama Noktaları</span>
+                </div>
+
+                <!-- Katman Filtreleme Butonları (Pills) -->
+                <div class="p-2 bg-light border-bottom d-flex align-items-center justify-content-between flex-wrap gap-1">
+                    <div class="btn-group btn-group-sm" id="region-layer-filter-bar">
+                        <button type="button" class="btn btn-outline-secondary active py-0 px-2" data-layer-filter="all">Tümü (@Model.Regions.Count())</button>
+                        <button type="button" class="btn btn-outline-primary py-0 px-2" data-layer-filter="vis">VIS</button>
+                        <button type="button" class="btn btn-outline-warning text-dark py-0 px-2" data-layer-filter="uv">UV</button>
+                        <button type="button" class="btn btn-outline-danger py-0 px-2" data-layer-filter="ir">IR</button>
+                        <button type="button" class="btn btn-outline-info py-0 px-2" data-layer-filter="watermark">Filigran</button>
+                        <button type="button" class="btn btn-outline-dark py-0 px-2" data-layer-filter="micro">Mikrobaskı</button>
+                    </div>
+                    <small class="text-muted" id="region-filter-count-badge">Filtrelendi: @Model.Regions.Count()</small>
                 </div>
 
                 <div class="card-body p-0">
@@ -598,17 +623,34 @@
                                                          region.RegionType == RegionType.PassportNumber ? "bg-danger" :
                                                          region.RegionType == RegionType.SewingThread ? "bg-warning text-dark" : "bg-secondary";
 
-                                        <tr class="region-row" data-region-id="@region.Id" data-rx="@region.X" data-ry="@region.Y" data-rw="@region.Width" data-rh="@region.Height" style="cursor: pointer;">
+                                        // Katman tespiti (İsim veya tip üzerinden)
+                                        var nameLower = (region.CustomRegionName ?? "").ToLowerInvariant();
+                                        var layerTag = nameLower.Contains("[uv]") ? "uv" :
+                                                       nameLower.Contains("[ir]") ? "ir" :
+                                                       nameLower.Contains("[filigran]") || nameLower.Contains("watermark") ? "watermark" :
+                                                       nameLower.Contains("[mikro]") || nameLower.Contains("micro") ? "micro" : "vis";
+
+                                        <tr class="region-row" data-region-id="@region.Id" data-rx="@region.X" data-ry="@region.Y" data-rw="@region.Width" data-rh="@region.Height" data-layer="@layerTag" data-type-int="@((int)region.RegionType)" data-custom-name="@(region.CustomRegionName ?? "")" style="cursor: pointer;">
                                             <td>
                                                 <span class="badge @badgeColor me-1">@region.RegionType</span>
                                                 <span class="fw-semibold">@region.DisplayName</span>
+                                                @if (layerTag != "vis")
+                                                {
+                                                    <span class="badge bg-light text-dark border ms-1" style="font-size:0.7rem;">@layerTag.ToUpper()</span>
+                                                }
                                             </td>
                                             <td><code>@region.X, @region.Y</code></td>
                                             <td><code>@(region.Width)×@(region.Height)</code></td>
-                                            <td class="text-end">
+                                            <td class="text-end text-nowrap">
                                                 <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2 btn-highlight-region" title="Görselde Vurgula">
                                                     <i class="bi bi-eye"></i>
                                                 </button>
+
+                                                <!-- Düzenle Butonu -->
+                                                <button type="button" class="btn btn-outline-warning text-dark btn-sm py-0 px-2 btn-edit-region me-1" title="Bölge Koordinatlarını ve Bilgilerini Düzenle" onclick="openEditRegionModal(@region.Id, @((int)region.RegionType), '@(region.CustomRegionName ?? "")', @region.X, @region.Y, @region.Width, @region.Height);">
+                                                    <i class="bi bi-pencil"></i>
+                                                </button>
+
                                                 @using (Html.BeginForm("DeleteRegion", "ReferenceDocument", FormMethod.Post, new { @class = "d-inline" }))
                                                 {
                                                     @Html.AntiForgeryToken()
@@ -684,6 +726,136 @@
             </div>
         </div>
     }
+</div>
+
+<!-- ========================================================================= -->
+<!-- BÖLGE DÜZENLEME MODALI (IN-PLACE COORDINATE & NAME EDIT)                 -->
+<!-- ========================================================================= -->
+<div class="modal fade" id="modal-edit-region" tabindex="-1" aria-labelledby="modalEditRegionTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shadow-lg border-0 rounded-4">
+            @using (Html.BeginForm("EditRegion", "ReferenceDocument", FormMethod.Post, new { id = "form-edit-region" }))
+            {
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="Id" id="edit-reg-id" />
+                <input type="hidden" name="ReferenceDocumentId" value="@Model.Document.Id" />
+
+                <div class="modal-header bg-dark text-white py-3">
+                    <h5 class="modal-title fw-bold mb-0" id="modalEditRegionTitle">
+                        <i class="bi bi-pencil-square text-warning me-2"></i>Güvenlik Bölgesini Düzenle
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+                </div>
+                <div class="modal-body p-4 bg-light">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small">Bölge Tipi</label>
+                        <select name="RegionType" id="edit-reg-type" class="form-select form-select-sm" onchange="toggleEditCustomWrap(this.value)">
+                            <option value="0">Fotoğraf (Portre)</option>
+                            <option value="1">Pasaport No</option>
+                            <option value="2">Doğum Tarihi</option>
+                            <option value="3">Son Kullanma Tarihi</option>
+                            <option value="4">Dikiş İpliği (Güvenlik Dikişi)</option>
+                            <option value="5">MRZ Satırı (Optik Okuma Alanı)</option>
+                            <option value="6">Tüm Sayfa</option>
+                            <option value="7">Manuel Giriş (Özel Adli Bölge)</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-3" id="edit-reg-custom-wrap">
+                        <label class="form-label fw-semibold small">Manuel Bölge Adı</label>
+                        <input type="text" name="CustomRegionName" id="edit-reg-custom-name" class="form-control form-control-sm" maxlength="100" />
+                        <div class="form-text small">İlgili katmanı belirtmek için [UV], [IR], [Filigran] veya [Mikro] ön eki yazabilirsiniz.</div>
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label small text-muted mb-1">X Koordinatı (px)</label>
+                            <input type="number" name="X" id="edit-reg-x" class="form-control form-control-sm" min="0" required />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small text-muted mb-1">Y Koordinatı (px)</label>
+                            <input type="number" name="Y" id="edit-reg-y" class="form-control form-control-sm" min="0" required />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small text-muted mb-1">Genişlik (px)</label>
+                            <input type="number" name="Width" id="edit-reg-w" class="form-control form-control-sm" min="1" required />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small text-muted mb-1">Yükseklik (px)</label>
+                            <input type="number" name="Height" id="edit-reg-h" class="form-control form-control-sm" min="1" required />
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer py-2 bg-white">
+                    <button type="button" class="btn btn-outline-secondary btn-sm px-3" data-bs-dismiss="modal">İptal</button>
+                    <button type="submit" class="btn btn-warning text-dark btn-sm fw-bold px-4 shadow-sm">
+                        <i class="bi bi-check-circle me-1"></i>Değişiklikleri Kaydet
+                    </button>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- ÇİFT KATMAN YAN YANA SENKRONİZE KIYASLAMA MODALI                         -->
+<!-- ========================================================================= -->
+<div class="modal fade" id="modal-dual-compare" tabindex="-1" aria-labelledby="modalDualCompareTitle" aria-hidden="true">
+    <div class="modal-dialog modal-fullscreen">
+        <div class="modal-content border-0">
+            <div class="modal-header bg-dark text-white py-2 px-3">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-layout-split text-info fs-5"></i>
+                    <h6 class="modal-title fw-bold mb-0" id="modalDualCompareTitle">Adli Spektral Çift Katman Karşılaştırma</h6>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <div class="d-flex align-items-center gap-1 bg-secondary bg-opacity-25 rounded px-2 py-1">
+                        <span class="small text-light">Sol:</span>
+                        <select id="sel-compare-layer-left" class="form-select form-select-sm py-0 bg-dark text-white border-secondary" style="width:auto;" onchange="updateCompareViewports()">
+                            <option value="vis" selected>VIS (Beyaz Işık)</option>
+                            <option value="uv">UV 365nm</option>
+                            <option value="ir">IR B900</option>
+                            <option value="watermark">Filigran</option>
+                            <option value="micro">Mikrobaskı</option>
+                        </select>
+                    </div>
+                    <div class="d-flex align-items-center gap-1 bg-secondary bg-opacity-25 rounded px-2 py-1">
+                        <span class="small text-light">Sağ:</span>
+                        <select id="sel-compare-layer-right" class="form-select form-select-sm py-0 bg-dark text-white border-secondary" style="width:auto;" onchange="updateCompareViewports()">
+                            <option value="vis">VIS (Beyaz Işık)</option>
+                            <option value="uv" selected>UV 365nm</option>
+                            <option value="ir">IR B900</option>
+                            <option value="watermark">Filigran</option>
+                            <option value="micro">Mikrobaskı</option>
+                        </select>
+                    </div>
+                    <div class="btn-group btn-group-sm">
+                        <button type="button" class="btn btn-outline-light" onclick="setCompareZoom(compareZoom - 0.25)"><i class="bi bi-zoom-out"></i></button>
+                        <span class="btn btn-outline-light disabled" id="compare-zoom-label">1.0×</span>
+                        <button type="button" class="btn btn-outline-light" onclick="setCompareZoom(compareZoom + 0.25)"><i class="bi bi-zoom-in"></i></button>
+                        <button type="button" class="btn btn-outline-light" onclick="setCompareZoom(1.0)">1:1</button>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+                </div>
+            </div>
+            <div class="modal-body p-0 bg-dark" style="overflow: hidden;">
+                <div class="row g-0 h-100">
+                    <div class="col-6 border-end border-secondary position-relative text-center p-2" id="compare-container-left" style="overflow: hidden; height: 92vh; user-select: none;">
+                        <span class="badge bg-primary position-absolute top-0 start-0 m-3 z-3 shadow" id="compare-badge-left">VIS</span>
+                        <div class="compare-pan-wrap h-100 d-flex align-items-center justify-content-center" id="compare-wrap-left">
+                            <img id="compare-img-left" src="@Url.Action("Image", "ReferenceDocument", new { id = Model.Document.Id, layer = "vis" })" style="max-height: 90vh; max-width: 95%; object-fit: contain;" class="protected-reference-image" />
+                        </div>
+                    </div>
+                    <div class="col-6 position-relative text-center p-2" id="compare-container-right" style="overflow: hidden; height: 92vh; user-select: none;">
+                        <span class="badge bg-warning text-dark position-absolute top-0 start-0 m-3 z-3 shadow" id="compare-badge-right">UV</span>
+                        <div class="compare-pan-wrap h-100 d-flex align-items-center justify-content-center" id="compare-wrap-right">
+                            <img id="compare-img-right" src="@Url.Action("Image", "ReferenceDocument", new { id = Model.Document.Id, layer = "uv" })" style="max-height: 90vh; max-width: 95%; object-fit: contain;" class="protected-reference-image" />
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
 
 <!-- Mevcut Bölgeler JSON -->
@@ -1148,10 +1320,105 @@
                 });
             }
 
+            // Katman Filtresi Dinleyicisi
+            $('#region-layer-filter-bar button[data-layer-filter]').on('click', function () {
+                var filter = $(this).data('layer-filter');
+                $('#region-layer-filter-bar button').removeClass('active');
+                $(this).addClass('active');
+
+                var count = 0;
+                $('.region-row').each(function () {
+                    var row = $(this);
+                    var rowLayer = row.data('layer') || 'vis';
+                    if (filter === 'all' || rowLayer === filter) {
+                        row.show();
+                        count++;
+                    } else {
+                        row.hide();
+                    }
+                });
+                $('#region-filter-count-badge').text('Filtrelendi: ' + count);
+            });
+
+            // Letterbox Senkronizasyonu için ResizeObserver
+            if (window.ResizeObserver) {
+                var ro = new ResizeObserver(function () {
+                    syncAllCanvases();
+                });
+                document.querySelectorAll('.forensic-viewport-container').forEach(function (container) {
+                    ro.observe(container);
+                });
+            }
+
             // İlk açılışta canvasları senkronize et
             setTimeout(syncAllCanvases, 250);
             setTimeout(syncAllCanvases, 750);
         })();
+
+        /* ==========================================================================
+           BÖLGE DÜZENLEME MODAL FONKSİYONLARI
+           ========================================================================== */
+        function openEditRegionModal(id, type, name, x, y, w, h) {
+            $('#edit-reg-id').val(id);
+            $('#edit-reg-type').val(type);
+            $('#edit-reg-custom-name').val(name || '');
+            $('#edit-reg-x').val(x);
+            $('#edit-reg-y').val(y);
+            $('#edit-reg-w').val(w);
+            $('#edit-reg-h').val(h);
+
+            toggleEditCustomWrap(type);
+
+            var modalEl = document.getElementById('modal-edit-region');
+            if (modalEl) {
+                var modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+                modal.show();
+            }
+        }
+
+        function toggleEditCustomWrap(val) {
+            var isCustom = (val === '7' || val === 7);
+            $('#edit-reg-custom-wrap').toggleClass('d-none', !isCustom);
+            $('#edit-reg-custom-name').prop('required', isCustom);
+        }
+
+        /* ==========================================================================
+           ÇİFT KATMAN YAN YANA SENKRONİZE KIYASLAMA
+           ========================================================================== */
+        var compareZoom = 1.0;
+
+        function openDualLayerCompare() {
+            var modalEl = document.getElementById('modal-dual-compare');
+            if (!modalEl) return;
+            var modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+            modal.show();
+            updateCompareViewports();
+        }
+
+        function updateCompareViewports() {
+            var layerLeft = $('#sel-compare-layer-left').val() || 'vis';
+            var layerRight = $('#sel-compare-layer-right').val() || 'uv';
+
+            var baseImgUrl = '@Url.Action("Image", "ReferenceDocument", new { id = Model.Document.Id })';
+
+            $('#compare-img-left').attr('src', baseImgUrl + (baseImgUrl.indexOf('?') >= 0 ? '&' : '?') + 'layer=' + layerLeft + '&_t=' + new Date().getTime());
+            $('#compare-img-right').attr('src', baseImgUrl + (baseImgUrl.indexOf('?') >= 0 ? '&' : '?') + 'layer=' + layerRight + '&_t=' + new Date().getTime());
+
+            $('#compare-badge-left').text(layerLeft.toUpperCase());
+            $('#compare-badge-right').text(layerRight.toUpperCase());
+
+            var badgeColor = function(l) {
+                return l === 'uv' ? 'bg-warning text-dark' : (l === 'ir' ? 'bg-danger text-white' : (l === 'vis' ? 'bg-primary text-white' : 'bg-secondary text-white'));
+            };
+            $('#compare-badge-left').attr('class', 'badge position-absolute top-0 start-0 m-3 z-3 shadow ' + badgeColor(layerLeft));
+            $('#compare-badge-right').attr('class', 'badge position-absolute top-0 start-0 m-3 z-3 shadow ' + badgeColor(layerRight));
+        }
+
+        function setCompareZoom(z) {
+            compareZoom = Math.max(0.5, Math.min(4.0, z));
+            $('#compare-zoom-label').text(compareZoom.toFixed(1) + '×');
+            $('.compare-pan-wrap').css('transform', 'scale(' + compareZoom + ')');
+        }
 
         function toggleImageWatermark() {
             var btn = $('#btn-toggle-watermark');

@@ -74,6 +74,12 @@ namespace Sahtecilik.ViewModels
         public string ExistingIrImagePath { get; set; }
         public string ExistingWatermarkImagePath { get; set; }
         public string ExistingMicroPrintImagePath { get; set; }
+
+        public bool RemoveVisibleImage { get; set; }
+        public bool RemoveUvImage { get; set; }
+        public bool RemoveIrImage { get; set; }
+        public bool RemoveWatermarkImage { get; set; }
+        public bool RemoveMicroPrintImage { get; set; }
     }
 
     public class ReferenceDocumentDetailsViewModel

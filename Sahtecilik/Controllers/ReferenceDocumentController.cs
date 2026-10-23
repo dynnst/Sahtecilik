@@ -674,36 +674,86 @@ namespace Sahtecilik.Controllers
             doc.Country = vm.Country;
             doc.Description = vm.Description;
 
+            int selectedPage = Math.Max(1, vm.PdfSelectedPage);
+            string err;
+
+            // VIS (Visible)
             if (vm.VisibleImage != null && vm.VisibleImage.ContentLength > 0)
-                doc.VisibleImagePath = SaveUploadedFile(vm.VisibleImage, "visible");
+                doc.VisibleImagePath = SaveUploadedFile(vm.VisibleImage, "visible", selectedPage);
+            else if (!string.IsNullOrWhiteSpace(vm.VisibleImageBase64))
+                doc.VisibleImagePath = SaveBase64Image(vm.VisibleImageBase64, "visible");
             else if (!string.IsNullOrWhiteSpace(vm.VisibleImageUrl))
-                doc.VisibleImagePath = SaveFileFromUrl(vm.VisibleImageUrl, "visible");
+                doc.VisibleImagePath = SaveFileFromUrl(vm.VisibleImageUrl, "visible", out err, selectedPage);
+            else if (vm.RemoveVisibleImage)
+                doc.VisibleImagePath = null;
 
+            // UV (Ultraviolet)
             if (vm.UvImage != null && vm.UvImage.ContentLength > 0)
-                doc.UvImagePath = SaveUploadedFile(vm.UvImage, "uv");
+                doc.UvImagePath = SaveUploadedFile(vm.UvImage, "uv", selectedPage);
+            else if (!string.IsNullOrWhiteSpace(vm.UvImageBase64))
+                doc.UvImagePath = SaveBase64Image(vm.UvImageBase64, "uv");
             else if (!string.IsNullOrWhiteSpace(vm.UvImageUrl))
-                doc.UvImagePath = SaveFileFromUrl(vm.UvImageUrl, "uv");
+                doc.UvImagePath = SaveFileFromUrl(vm.UvImageUrl, "uv", out err, selectedPage);
+            else if (vm.RemoveUvImage)
+                doc.UvImagePath = null;
 
+            // IR (Infrared)
             if (vm.IrImage != null && vm.IrImage.ContentLength > 0)
-                doc.IrImagePath = SaveUploadedFile(vm.IrImage, "ir");
+                doc.IrImagePath = SaveUploadedFile(vm.IrImage, "ir", selectedPage);
+            else if (!string.IsNullOrWhiteSpace(vm.IrImageBase64))
+                doc.IrImagePath = SaveBase64Image(vm.IrImageBase64, "ir");
             else if (!string.IsNullOrWhiteSpace(vm.IrImageUrl))
-                doc.IrImagePath = SaveFileFromUrl(vm.IrImageUrl, "ir");
+                doc.IrImagePath = SaveFileFromUrl(vm.IrImageUrl, "ir", out err, selectedPage);
+            else if (vm.RemoveIrImage)
+                doc.IrImagePath = null;
 
+            // Watermark (Filigran)
             if (vm.WatermarkImage != null && vm.WatermarkImage.ContentLength > 0)
-                doc.WatermarkImagePath = SaveUploadedFile(vm.WatermarkImage, "watermark");
+                doc.WatermarkImagePath = SaveUploadedFile(vm.WatermarkImage, "watermark", selectedPage);
             else if (!string.IsNullOrWhiteSpace(vm.WatermarkImageBase64))
                 doc.WatermarkImagePath = SaveBase64Image(vm.WatermarkImageBase64, "watermark");
             else if (!string.IsNullOrWhiteSpace(vm.WatermarkImageUrl))
-                doc.WatermarkImagePath = SaveFileFromUrl(vm.WatermarkImageUrl, "watermark");
+                doc.WatermarkImagePath = SaveFileFromUrl(vm.WatermarkImageUrl, "watermark", out err, selectedPage);
+            else if (vm.RemoveWatermarkImage)
+                doc.WatermarkImagePath = null;
 
+            // MicroPrint (Mikrobaskı)
             if (vm.MicroPrintImage != null && vm.MicroPrintImage.ContentLength > 0)
-                doc.MicroPrintImagePath = SaveUploadedFile(vm.MicroPrintImage, "microprint");
+                doc.MicroPrintImagePath = SaveUploadedFile(vm.MicroPrintImage, "microprint", selectedPage);
             else if (!string.IsNullOrWhiteSpace(vm.MicroPrintImageBase64))
                 doc.MicroPrintImagePath = SaveBase64Image(vm.MicroPrintImageBase64, "microprint");
             else if (!string.IsNullOrWhiteSpace(vm.MicroPrintImageUrl))
-                doc.MicroPrintImagePath = SaveFileFromUrl(vm.MicroPrintImageUrl, "microprint");
+                doc.MicroPrintImagePath = SaveFileFromUrl(vm.MicroPrintImageUrl, "microprint", out err, selectedPage);
+            else if (vm.RemoveMicroPrintImage)
+                doc.MicroPrintImagePath = null;
+
+            // Eğer paketten yüklenen bölgeler varsa
+            if (!string.IsNullOrWhiteSpace(vm.PackageRegionsJson))
+            {
+                try
+                {
+                    var regionsArray = Newtonsoft.Json.Linq.JArray.Parse(vm.PackageRegionsJson);
+                    foreach (var rObj in regionsArray)
+                    {
+                        var reg = new DocumentRegion
+                        {
+                            ReferenceDocumentId = doc.Id,
+                            RegionType = (RegionType)(int)rObj["regionType"],
+                            CustomRegionName = (string)rObj["customRegionName"],
+                            X = (int)rObj["x"],
+                            Y = (int)rObj["y"],
+                            Width = (int)rObj["width"],
+                            Height = (int)rObj["height"]
+                        };
+                        _dbContext.DocumentRegions.Add(reg);
+                    }
+                    _dbContext.SaveChanges();
+                }
+                catch { }
+            }
 
             _service.Update(doc);
+            TempData["SuccessMessage"] = "Referans belge başarıyla güncellendi.";
             return RedirectToAction("Details", new { id = doc.Id });
         }
 
@@ -784,6 +834,88 @@ namespace Sahtecilik.Controllers
 
             _service.DeleteRegion(regionId);
             return RedirectToAction("Details", new { id = referenceDocumentId });
+        }
+
+        // POST: ReferenceDocument/EditRegion
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Admin,Teacher")]
+        public ActionResult EditRegion(DocumentRegionViewModel vm)
+        {
+            if (vm == null || vm.Id <= 0 || vm.ReferenceDocumentId <= 0)
+                return RedirectToAction("Index");
+
+            if (!ModelState.IsValid)
+            {
+                TempData["ErrorMessage"] = "Geçersiz bölge koordinatları veya veri girişi.";
+                return RedirectToAction("Details", new { id = vm.ReferenceDocumentId });
+            }
+
+            if (vm.RegionType == RegionType.Custom && string.IsNullOrWhiteSpace(vm.CustomRegionName))
+            {
+                TempData["ErrorMessage"] = "Manuel bölge tipi seçildiğinde bölge adı yazılmalıdır.";
+                return RedirectToAction("Details", new { id = vm.ReferenceDocumentId });
+            }
+
+            var doc = _service.GetById(vm.ReferenceDocumentId);
+            if (doc == null) return HttpNotFound();
+
+            if (!CanEditDocument(doc))
+            {
+                TempData["ErrorMessage"] = "Bu belgenin bölgelerini güncelleme yetkiniz yok.";
+                return RedirectToAction("Details", new { id = vm.ReferenceDocumentId });
+            }
+
+            var region = _service.GetRegionById(vm.Id);
+            if (region == null || region.ReferenceDocumentId != vm.ReferenceDocumentId)
+            {
+                TempData["ErrorMessage"] = "Güncellenecek bölge bulunamadı.";
+                return RedirectToAction("Details", new { id = vm.ReferenceDocumentId });
+            }
+
+            region.RegionType = vm.RegionType;
+            region.CustomRegionName = vm.RegionType == RegionType.Custom ? vm.CustomRegionName?.Trim() : null;
+            region.X = Math.Max(0, vm.X);
+            region.Y = Math.Max(0, vm.Y);
+            region.Width = Math.Max(1, vm.Width);
+            region.Height = Math.Max(1, vm.Height);
+
+            _service.UpdateRegion(region);
+            TempData["SuccessMessage"] = $"{region.DisplayName} bölgesi başarıyla güncellendi.";
+            return RedirectToAction("Details", new { id = vm.ReferenceDocumentId });
+        }
+
+        // POST: ReferenceDocument/UpdateRegionAjax
+        [HttpPost]
+        [Authorize(Roles = "Admin,Teacher")]
+        public JsonResult UpdateRegionAjax(int id, int referenceDocumentId, int x, int y, int width, int height, int? regionType = null, string customName = null)
+        {
+            var doc = _service.GetById(referenceDocumentId);
+            if (doc == null || !CanEditDocument(doc))
+                return Json(new { success = false, message = "Yetkisiz işlem veya belge bulunamadı." });
+
+            var region = _service.GetRegionById(id);
+            if (region == null || region.ReferenceDocumentId != referenceDocumentId)
+                return Json(new { success = false, message = "Bölge bulunamadı." });
+
+            region.X = Math.Max(0, x);
+            region.Y = Math.Max(0, y);
+            region.Width = Math.Max(1, width);
+            region.Height = Math.Max(1, height);
+            if (regionType.HasValue) region.RegionType = (RegionType)regionType.Value;
+            if (customName != null) region.CustomRegionName = customName.Trim();
+
+            _service.UpdateRegion(region);
+            return Json(new { 
+                success = true, 
+                regionId = id, 
+                x = region.X, 
+                y = region.Y, 
+                width = region.Width, 
+                height = region.Height, 
+                name = region.DisplayName,
+                type = region.RegionType.ToString()
+            });
         }
 
         private List<OfflineReferencePackageViewModel> LoadOfflinePackages()
