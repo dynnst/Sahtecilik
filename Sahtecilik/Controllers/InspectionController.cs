@@ -913,10 +913,10 @@ namespace Sahtecilik.Controllers
             return RedirectToAction("Compare", new { id = id });
         }
 
-        // LIVE PDF VIEWER
+        // LIVE PDF VIEWER (Kaldırıldı - Ana Sayfaya Yönlendirilir)
         public ActionResult LivePdfViewer()
         {
-            return View();
+            return RedirectToActionPermanent("Index");
         }
 
         [Authorize]

@@ -1,4 +1,4 @@
-@using Sahtecilik.Models
+﻿@using Sahtecilik.Models
 @using System.Collections.Generic
 @{
     int inspectionId = ViewBag.WorkflowInspectionId != null ? (int)ViewBag.WorkflowInspectionId : 0;
@@ -226,31 +226,23 @@
             <span class="step-sub">Giyoş, Filigran, OVI</span>
         </a>
 
-        <!-- Adım 4: Canlı PDF & Spektral Analiz -->
-        <a href="@Url.Action("LivePdfViewer", "Inspection")"
-           class="workflow-step @(activeStep == "pdf" ? "active" : "")"
-           title="4. Adım: RAM'de canlı PDF görselleştirici, spektral renk ayrımı ve adli büyüteç">
-            <i class="bi bi-file-earmark-pdf step-icon text-danger"></i>
-            <span class="step-title">4. PDF Adli Analiz</span>
-            <span class="step-sub">Spektral & Renk Ayrımı</span>
-        </a>
 
-        <!-- Adım 5: Metin & MRZ Doğrulama -->
+        <!-- Adım 4: Metin & MRZ Doğrulama -->
         <a href="@(inspectionId > 0 ? Url.Action("DocumentTextValidation", "Inspection", new { id = inspectionId }) : Url.Action("DocumentTextValidation", "Inspection"))"
            class="workflow-step @(activeStep == "text-validation" ? "active" : "")"
-           title="5. Adım: ICAO Doc 9303 pasaport sağlama haneleri ve TCKN algoritması">
+           title="4. Adım: ICAO Doc 9303 pasaport sağlama haneleri ve TCKN algoritması">
             <i class="bi bi-calculator step-icon text-success"></i>
-            <span class="step-title">5. Metin & MRZ Kontrol</span>
+            <span class="step-title">4. Metin & MRZ Kontrol</span>
             <span class="step-sub">Doc 9303 & TCKN</span>
         </a>
 
-        <!-- Adım 6: Karar & Resmi Adli Rapor -->
+        <!-- Adım 5: Karar & Resmi Adli Rapor -->
         <a href="@Url.Action("OfficialReport", "Inspection", new { id = inspectionId })"
            target="_blank"
            class="workflow-step"
-           title="6. Adım: Resmi adli inceleme raporunu oluştur ve yazdır / PDF olarak indir">
+           title="5. Adım: Resmi adli inceleme raporunu oluştur ve yazdır / PDF olarak indir">
             <i class="bi bi-printer step-icon text-primary"></i>
-            <span class="step-title">6. Resmi Adli Rapor</span>
+            <span class="step-title">5. Resmi Adli Rapor</span>
             <span class="step-sub">Yazdır / İndir</span>
         </a>
     </div>
