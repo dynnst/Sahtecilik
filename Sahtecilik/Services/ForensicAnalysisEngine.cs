@@ -29,8 +29,8 @@ namespace Sahtecilik.Services
             Bitmap refBmp = null, subBmp = null;
             try
             {
-                refBmp = new Bitmap(refPath);
-                subBmp = new Bitmap(subPath);
+                refBmp = ProtectedReferenceImageService.LoadBitmapSafe(refPath);
+                subBmp = ProtectedReferenceImageService.LoadBitmapSafe(subPath);
                 return AnalyzeBitmapPair(refBmp, subBmp, channel);
             }
             finally
@@ -48,8 +48,8 @@ namespace Sahtecilik.Services
             if (refBmp == null || subBmp == null)
                 return new List<ForensicTechniqueResult>();
 
-            using (var refW = NormalizePreservingAspect(refBmp, WorkSize))
-            using (var subW = NormalizePreservingAspect(subBmp, WorkSize))
+            using (var refW = NormalizeSquare(refBmp, WorkSize))
+            using (var subW = NormalizeSquare(subBmp, WorkSize))
             {
                 return RunAllTechniques(refW, subW, channel);
             }
@@ -106,7 +106,15 @@ namespace Sahtecilik.Services
 
         private static Bitmap NormalizeSquare(Bitmap src, int size)
         {
-            return NormalizePreservingAspect(src, size);
+            var bmp = new Bitmap(size, size, PixelFormat.Format24bppRgb);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.SmoothingMode = SmoothingMode.HighQuality;
+                g.DrawImage(src, 0, 0, size, size);
+            }
+            return bmp;
         }
 
         #region Teknik Metodlar

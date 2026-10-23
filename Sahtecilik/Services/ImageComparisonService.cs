@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -367,7 +367,7 @@ namespace Sahtecilik.Services
         private static bool Exists(string path) => !string.IsNullOrEmpty(path) && File.Exists(path);
         private static Bitmap SafeLoad(string path)
         {
-            try { return new Bitmap(path); }
+            try { return ProtectedReferenceImageService.LoadBitmapSafe(path); }
             catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Resim yüklenemedi: {path} - {ex.Message}"); return null; }
         }
 

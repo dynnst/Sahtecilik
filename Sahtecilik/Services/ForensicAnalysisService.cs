@@ -205,7 +205,7 @@ namespace Sahtecilik.Services
         {
             try
             {
-                return string.IsNullOrEmpty(path) || !File.Exists(path) ? null : new Bitmap(path);
+                return ProtectedReferenceImageService.LoadBitmapSafe(path);
             }
             catch { return null; }
         }

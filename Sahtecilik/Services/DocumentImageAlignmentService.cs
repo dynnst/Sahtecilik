@@ -133,10 +133,10 @@ namespace Sahtecilik.Services
             width = 0;
             height = 0;
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
-            using (var bmp = new Bitmap(path))
+            using (var bmp = ProtectedReferenceImageService.LoadBitmapSafe(path))
             {
-                width = bmp.Width;
-                height = bmp.Height;
+                if (bmp != null) width = bmp.Width;
+                if (bmp != null) height = bmp.Height;
             }
         }
 
@@ -151,8 +151,9 @@ namespace Sahtecilik.Services
             Bitmap refBmp = null, subBmp = null;
             try
             {
-                refBmp = new Bitmap(refPath);
-                subBmp = new Bitmap(subPath);
+                refBmp = ProtectedReferenceImageService.LoadBitmapSafe(refPath);
+                subBmp = ProtectedReferenceImageService.LoadBitmapSafe(subPath);
+                if (refBmp == null || subBmp == null) return subPath;
 
                 if (refBmp.Width == subBmp.Width && refBmp.Height == subBmp.Height)
                     return subPath;

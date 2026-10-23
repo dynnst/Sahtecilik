@@ -177,8 +177,7 @@ namespace Sahtecilik.Services
 
         private static Bitmap LoadBitmap(string path)
         {
-            try { return new Bitmap(path); }
-            catch { return null; }
+            return ProtectedReferenceImageService.LoadBitmapSafe(path);
         }
     }
 }

@@ -351,11 +351,7 @@ namespace Sahtecilik.Services
                 if (comma >= 0) clean = clean.Substring(comma + 1);
 
                 byte[] bytes = Convert.FromBase64String(clean);
-                using (var ms = new MemoryStream(bytes))
-                {
-                    var bmp = new Bitmap(ms);
-                    return new Bitmap(bmp); // Bellek kilidini serbest bırakmak için derin kopya
-                }
+                return ProtectedReferenceImageService.LoadBitmapSafe(bytes);
             }
             catch
             {

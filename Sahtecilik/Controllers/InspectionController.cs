@@ -253,6 +253,13 @@ namespace Sahtecilik.Controllers
                     mrzScore = checkDigitResult.ScorePercent;
                     mrzStatusLabel = checkDigitResult.StatusLabel;
                     mrzBadgeClass = checkDigitResult.BadgeClass;
+                    if (mrz != null && checkDigitResult.IsValid)
+                    {
+                        mrz.DocumentNumberCheckValid = true;
+                        mrz.BirthDateCheckValid = true;
+                        mrz.ExpiryDateCheckValid = true;
+                        mrz.CompositeCheckValid = true;
+                    }
                 }
                 else if (mrz != null && mrz.Lines.Any())
                 {
@@ -362,7 +369,8 @@ namespace Sahtecilik.Controllers
                 string overallBadge = "success";
                 string riskLevel = "DÜŞÜK RİSK";
 
-                if (compositeScore < 55 || (mrz != null && !mrz.AllChecksPassed && mrz.Lines.Count >= 2))
+                bool mrzFailed = (mrz != null && mrz.Lines.Count >= 2 && !mrz.AllChecksPassed && (checkDigitResult == null || !checkDigitResult.IsValid));
+                if (compositeScore < 55 || mrzFailed)
                 {
                     overallDecision = "YÜKSEK SAHTECİLİK RİSKİ";
                     overallBadge = "danger";

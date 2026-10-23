@@ -393,7 +393,7 @@ namespace Sahtecilik.Services
 
         public static Bitmap Load(string path)
         {
-            try { return new Bitmap(path); }
+            try { return ProtectedReferenceImageService.LoadBitmapSafe(path); }
             catch { return null; }
         }
 

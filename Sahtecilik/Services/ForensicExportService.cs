@@ -18,21 +18,21 @@ namespace Sahtecilik.Services
         public string       ExportedBy      { get; set; }
         public string       DocumentRef     { get; set; }
 
-        // Analiz sonuçlarý
+        // Analiz sonuï¿½larï¿½
         public PageAnalysisResult       PageAnalysis      { get; set; }
         public PdfForensicReport        PdfForensics      { get; set; }
         public IReadOnlyList<AnnotationRecord> Annotations { get; set; }
         public IReadOnlyList<AuditEvent> Timeline         { get; set; }
 
-        // Özet
+        // ï¿½zet
         public double  OverallRisk          { get; set; }
         public string  Verdict              { get; set; }
         public string  Notes                { get; set; }
     }
 
     /// <summary>
-    /// Adli inceleme export paketi üretir (JSON rapor).
-    /// PDF raporu için isteðe baðlý geniþletilir.
+    /// Adli inceleme export paketi ï¿½retir (JSON rapor).
+    /// PDF raporu iï¿½in isteï¿½e baï¿½lï¿½ geniï¿½letilir.
     /// </summary>
     public class ForensicExportService
     {
@@ -40,13 +40,13 @@ namespace Sahtecilik.Services
         {
             if (pkg == null) throw new ArgumentNullException(nameof(pkg));
 
-            // Newtonsoft.Json zaten projede var (mevcut kodda kullanýlýyor)
+            // Newtonsoft.Json zaten projede var (mevcut kodda kullanï¿½lï¿½yor)
             return Newtonsoft.Json.JsonConvert.SerializeObject(pkg,
                 Newtonsoft.Json.Formatting.Indented);
         }
 
         /// <summary>
-        /// Annotated Base64 görsel üretir: görsel üzerine annotation kutularýný çizer.
+        /// Annotated Base64 gï¿½rsel ï¿½retir: gï¿½rsel ï¿½zerine annotation kutularï¿½nï¿½ ï¿½izer.
         /// </summary>
         public string BuildAnnotatedImage(string base64Jpeg,
                                           IEnumerable<AnnotationRecord> annotations,
@@ -57,10 +57,11 @@ namespace Sahtecilik.Services
             byte[] imgBytes = Convert.FromBase64String(
                 base64Jpeg.Replace("data:image/jpeg;base64,", ""));
 
-            using (var ms = new MemoryStream(imgBytes))
-            using (var bmp = new Bitmap(ms))
-            using (var g = Graphics.FromImage(bmp))
+            using (var bmp = ProtectedReferenceImageService.LoadBitmapSafe(imgBytes))
             {
+                if (bmp == null) return base64Jpeg;
+                using (var g = Graphics.FromImage(bmp))
+                {
                 var riskColors = new Dictionary<string, Color>
                 {
                     ["high"]   = Color.FromArgb(200, 239, 68, 68),
@@ -99,6 +100,7 @@ namespace Sahtecilik.Services
                     return "data:image/jpeg;base64," + Convert.ToBase64String(outMs.ToArray());
                 }
             }
+        }
         }
     }
 }

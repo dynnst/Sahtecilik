@@ -31,6 +31,14 @@ namespace Sahtecilik.Services
         public string ExpiryDate { get; set; }
         public string PersonalNumber { get; set; }
 
+        // Ham MRZ tarih ve kontrol hanesi alanlarÄ± (e-Pasaport BAC ve kriptografik doÄŸruluk iÃ§in)
+        public string RawBirthDate { get; set; }
+        public char BirthDateCheckDigit { get; set; } = '0';
+        public string RawExpiryDate { get; set; }
+        public char ExpiryDateCheckDigit { get; set; } = '0';
+        public char DocumentNumberCheckDigit { get; set; } = '0';
+        public char CompositeCheckDigit { get; set; } = '0';
+
         public string Surname { get; set; }
         public string GivenNames { get; set; }
         public string FullName { get; set; }
@@ -104,18 +112,21 @@ namespace Sahtecilik.Services
                 }
 
                 // 2. Fallback: Standart kırpma ve metin tespiti
-                using (var src = new Bitmap(imagePath))
+                using (var src = ProtectedReferenceImageService.LoadBitmapSafe(imagePath))
                 {
-                    int mrzH = (int)(src.Height * 0.28);
-                    int mrzY = src.Height - mrzH;
-                    using (var mrzArea = Crop(src, new Rectangle(0, mrzY, src.Width, mrzH)))
+                    if (src != null)
                     {
-                        var candidateLines = ExtractMrzLinesFromImage(mrzArea);
-                        if (candidateLines.Count >= 2)
+                        int mrzH = (int)(src.Height * 0.28);
+                        int mrzY = src.Height - mrzH;
+                        using (var mrzArea = Crop(src, new Rectangle(0, mrzY, src.Width, mrzH)))
                         {
-                            result.Lines = candidateLines;
-                            result.RawMrzText = string.Join("\n", candidateLines);
-                            ParseMrzLines(result, candidateLines);
+                            var candidateLines = ExtractMrzLinesFromImage(mrzArea);
+                            if (candidateLines.Count >= 2)
+                            {
+                                result.Lines = candidateLines;
+                                result.RawMrzText = string.Join("\n", candidateLines);
+                                ParseMrzLines(result, candidateLines);
+                            }
                         }
                     }
                 }
@@ -374,11 +385,15 @@ namespace Sahtecilik.Services
                 result.Nationality = ResolveCountry(line2.Length >= 13 ? line2.Substring(10, 3) : "");
                 result.IssuingCountry = result.Nationality;
 
+                result.DocumentNumberCheckDigit = docNumCheck;
+
                 if (line2.Length >= 20)
                 {
                     string birth = line2.Substring(13, 6);
                     char birthCheck = line2[19];
-                    result.BirthDate = FormatMrzDate(birth);
+                    result.RawBirthDate = birth;
+                    result.BirthDateCheckDigit = birthCheck;
+                    result.BirthDate = FormatMrzBirthDate(birth);
                     result.BirthDateCheckValid = ValidateCheckDigit(birth, birthCheck);
                 }
 
@@ -391,7 +406,9 @@ namespace Sahtecilik.Services
                 {
                     string expiry = line2.Substring(21, 6);
                     char expiryCheck = line2[27];
-                    result.ExpiryDate = FormatMrzDate(expiry);
+                    result.RawExpiryDate = expiry;
+                    result.ExpiryDateCheckDigit = expiryCheck;
+                    result.ExpiryDate = FormatMrzExpiryDate(expiry);
                     result.ExpiryDateCheckValid = ValidateCheckDigit(expiry, expiryCheck);
                 }
 
@@ -456,11 +473,15 @@ namespace Sahtecilik.Services
 
                 result.Nationality = ResolveCountry(line2.Length >= 13 ? line2.Substring(10, 3) : "");
 
+                result.DocumentNumberCheckDigit = docNumCheck;
+
                 if (line2.Length >= 20)
                 {
                     string birth = line2.Substring(13, 6);
                     char birthCheck = line2[19];
-                    result.BirthDate = FormatMrzDate(birth);
+                    result.RawBirthDate = birth;
+                    result.BirthDateCheckDigit = birthCheck;
+                    result.BirthDate = FormatMrzBirthDate(birth);
                     result.BirthDateCheckValid = ValidateCheckDigit(birth, birthCheck);
                 }
 
@@ -473,7 +494,9 @@ namespace Sahtecilik.Services
                 {
                     string expiry = line2.Substring(21, 6);
                     char expiryCheck = line2[27];
-                    result.ExpiryDate = FormatMrzDate(expiry);
+                    result.RawExpiryDate = expiry;
+                    result.ExpiryDateCheckDigit = expiryCheck;
+                    result.ExpiryDate = FormatMrzExpiryDate(expiry);
                     result.ExpiryDateCheckValid = ValidateCheckDigit(expiry, expiryCheck);
                 }
 
@@ -516,6 +539,7 @@ namespace Sahtecilik.Services
                 string docNum = line1.Length >= 14 ? line1.Substring(5, 9).Replace("<", "") : "";
                 char docNumCheck = line1.Length >= 15 ? line1[14] : '0';
                 result.DocumentNumber = docNum;
+                result.DocumentNumberCheckDigit = docNumCheck;
                 result.DocumentNumberCheckValid = ValidateCheckDigit(line1.Length >= 14 ? line1.Substring(5, 9) : "", docNumCheck);
 
                 // Line 1 Opsiyonel / TC Kimlik No
@@ -530,7 +554,9 @@ namespace Sahtecilik.Services
                 {
                     string birth = line2.Substring(0, 6);
                     char birthCheck = line2[6];
-                    result.BirthDate = FormatMrzDate(birth);
+                    result.RawBirthDate = birth;
+                    result.BirthDateCheckDigit = birthCheck;
+                    result.BirthDate = FormatMrzBirthDate(birth);
                     result.BirthDateCheckValid = ValidateCheckDigit(birth, birthCheck);
                 }
 
@@ -543,8 +569,19 @@ namespace Sahtecilik.Services
                 {
                     string expiry = line2.Substring(8, 6);
                     char expiryCheck = line2[14];
-                    result.ExpiryDate = FormatMrzDate(expiry);
+                    result.RawExpiryDate = expiry;
+                    result.ExpiryDateCheckDigit = expiryCheck;
+                    result.ExpiryDate = FormatMrzExpiryDate(expiry);
                     result.ExpiryDateCheckValid = ValidateCheckDigit(expiry, expiryCheck);
+                }
+
+                if (line2.Length >= 18)
+                {
+                    result.Nationality = ResolveCountry(line2.Substring(15, 3));
+                }
+                else
+                {
+                    result.Nationality = result.IssuingCountry;
                 }
 
                 // Line 3 İsim: SOYAD<<ADLAR<<<<
@@ -555,14 +592,32 @@ namespace Sahtecilik.Services
                     result.GivenNames = nameParts[1].Replace("<", " ").Trim();
                 result.FullName = $"{result.Surname} {result.GivenNames}".Trim();
 
-                result.CompositeCheckValid = result.DocumentNumberCheckValid && result.BirthDateCheckValid && result.ExpiryDateCheckValid;
+                // ICAO Doc 9303 Part 5: TD1 Composite Check Digit
+                if (line1.Length >= 30 && line2.Length >= 30)
+                {
+                    char compositeCheck = line2[29];
+                    result.CompositeCheckDigit = compositeCheck;
+                    // Composite data = Line1[5..29] (25 chars) + Line2[0..6] (7 chars) + Line2[8..14] (7 chars) + Line2[18..28] (11 chars) = 50 chars
+                    string compositeData = line1.Substring(5, 25) + line2.Substring(0, 7) + line2.Substring(8, 7) + line2.Substring(18, 11);
+                    result.CompositeCheckValid = ValidateCheckDigit(compositeData, compositeCheck);
+                }
+                else
+                {
+                    result.CompositeCheckValid = result.DocumentNumberCheckValid && result.BirthDateCheckValid && result.ExpiryDateCheckValid;
+                }
+
                 result.Success = true;
                 result.Summary = $"{result.IssuingCountry} {result.DocumentType} (No: {result.DocumentNumber}) - {result.FullName}";
 
                 if (result.AllChecksPassed)
                     result.Findings.Add("Kimlik kartı ICAO 9303 TD1 kontrol haneleri doğrulandı.");
                 else
-                    result.Findings.Add("Kimlik kartı kontrol hanelerinde uyumsuzluk tespit edildi.");
+                {
+                    if (!result.DocumentNumberCheckValid) result.Findings.Add("Belge numarası kontrol hanesi HATALI! Sahtecilik şüphesi.");
+                    if (!result.BirthDateCheckValid) result.Findings.Add("Doğum tarihi kontrol hanesi HATALI!");
+                    if (!result.ExpiryDateCheckValid) result.Findings.Add("Son geçerlilik tarihi kontrol hanesi HATALI!");
+                    if (!result.CompositeCheckValid) result.Findings.Add("Genel kontrol hanesi (Composite Check Digit) HATALI! Veri bütünlüğü bozulmuş.");
+                }
             }
             catch (Exception ex)
             {
@@ -574,14 +629,80 @@ namespace Sahtecilik.Services
         {
             try
             {
-                result.DocumentType = line1.StartsWith("V") ? "Vize" : "Belge";
+                result.DocumentType = line1.StartsWith("V") ? "Vize" : "Kimlik / Seyahat Belgesi";
                 result.IssuingCountry = ResolveCountry(line1.Length >= 5 ? line1.Substring(2, 3) : "");
+
+                // Line 1: İsim Ayrıştırma
+                string namePart = line1.Length > 5 ? line1.Substring(5) : "";
+                var nameParts = namePart.Split(new[] { "<<" }, StringSplitOptions.RemoveEmptyEntries);
+                if (nameParts.Length >= 1)
+                    result.Surname = nameParts[0].Replace("<", " ").Trim();
+                if (nameParts.Length >= 2)
+                    result.GivenNames = nameParts[1].Replace("<", " ").Trim();
+                result.FullName = $"{result.Surname} {result.GivenNames}".Trim();
+
+                // Line 2: Belge No, Uyruk, D.Tarihi, Cinsiyet, S.Geçerlilik
                 string docNum = line2.Length >= 9 ? line2.Substring(0, 9).Replace("<", "") : "";
                 char docNumCheck = line2.Length > 9 ? line2[9] : '0';
                 result.DocumentNumber = docNum;
-                result.DocumentNumberCheckValid = ValidateCheckDigit(docNum, docNumCheck);
+                result.DocumentNumberCheckDigit = docNumCheck;
+                result.DocumentNumberCheckValid = ValidateCheckDigit(line2.Substring(0, 9), docNumCheck);
+
+                if (line2.Length >= 13)
+                    result.Nationality = ResolveCountry(line2.Substring(10, 3));
+                else
+                    result.Nationality = result.IssuingCountry;
+
+                if (line2.Length >= 20)
+                {
+                    string birth = line2.Substring(13, 6);
+                    char birthCheck = line2[19];
+                    result.RawBirthDate = birth;
+                    result.BirthDateCheckDigit = birthCheck;
+                    result.BirthDate = FormatMrzBirthDate(birth);
+                    result.BirthDateCheckValid = ValidateCheckDigit(birth, birthCheck);
+                }
+
+                if (line2.Length >= 21)
+                {
+                    result.Sex = ParseSex(line2.Substring(20, 1));
+                }
+
+                if (line2.Length >= 28)
+                {
+                    string expiry = line2.Substring(21, 6);
+                    char expiryCheck = line2[27];
+                    result.RawExpiryDate = expiry;
+                    result.ExpiryDateCheckDigit = expiryCheck;
+                    result.ExpiryDate = FormatMrzExpiryDate(expiry);
+                    result.ExpiryDateCheckValid = ValidateCheckDigit(expiry, expiryCheck);
+                }
+
+                // ICAO Doc 9303 Part 6: TD2 Composite Check Digit at line2[35] over 0..9 + 13..19 + 21..34
+                if (line2.Length >= 36)
+                {
+                    char compositeCheck = line2[35];
+                    result.CompositeCheckDigit = compositeCheck;
+                    string compositeData = line2.Substring(0, 10) + line2.Substring(13, 7) + line2.Substring(21, 14);
+                    result.CompositeCheckValid = ValidateCheckDigit(compositeData, compositeCheck);
+                }
+                else
+                {
+                    result.CompositeCheckValid = result.DocumentNumberCheckValid && result.BirthDateCheckValid && result.ExpiryDateCheckValid;
+                }
+
                 result.Success = true;
-                result.Summary = $"{result.IssuingCountry} {result.DocumentType} (No: {result.DocumentNumber})";
+                result.Summary = $"{result.IssuingCountry} {result.DocumentType} (No: {result.DocumentNumber}) - {result.FullName}".Trim();
+
+                if (result.AllChecksPassed)
+                    result.Findings.Add("ICAO 9303 TD2 kontrol haneleri doğrulandı.");
+                else
+                {
+                    if (!result.DocumentNumberCheckValid) result.Findings.Add("Belge numarası kontrol hanesi HATALI! Sahtecilik şüphesi.");
+                    if (!result.BirthDateCheckValid) result.Findings.Add("Doğum tarihi kontrol hanesi HATALI!");
+                    if (!result.ExpiryDateCheckValid) result.Findings.Add("Son geçerlilik tarihi kontrol hanesi HATALI!");
+                    if (!result.CompositeCheckValid) result.Findings.Add("Genel kontrol hanesi (Composite Check Digit) HATALI! Veri bütünlüğü bozulmuş.");
+                }
             }
             catch (Exception ex)
             {
@@ -643,7 +764,7 @@ namespace Sahtecilik.Services
             return calc == exp;
         }
 
-        private static string FormatMrzDate(string yymmdd)
+        private static string FormatMrzBirthDate(string yymmdd)
         {
             if (string.IsNullOrEmpty(yymmdd) || yymmdd.Length < 6) return yymmdd;
             if (int.TryParse(yymmdd.Substring(0, 2), out int yy))
@@ -653,6 +774,22 @@ namespace Sahtecilik.Services
                 return $"{yymmdd.Substring(4, 2)}.{yymmdd.Substring(2, 2)}.{fullYear}";
             }
             return $"{yymmdd.Substring(4, 2)}.{yymmdd.Substring(2, 2)}.{yymmdd.Substring(0, 2)}";
+        }
+
+        private static string FormatMrzExpiryDate(string yymmdd)
+        {
+            if (string.IsNullOrEmpty(yymmdd) || yymmdd.Length < 6) return yymmdd;
+            if (int.TryParse(yymmdd.Substring(0, 2), out int yy))
+            {
+                int fullYear = 2000 + yy;
+                return $"{yymmdd.Substring(4, 2)}.{yymmdd.Substring(2, 2)}.{fullYear}";
+            }
+            return $"{yymmdd.Substring(4, 2)}.{yymmdd.Substring(2, 2)}.{yymmdd.Substring(0, 2)}";
+        }
+
+        private static string FormatMrzDate(string yymmdd)
+        {
+            return FormatMrzBirthDate(yymmdd);
         }
 
         private static string ParseDateString(string str)

@@ -94,7 +94,7 @@ namespace Sahtecilik.Services
                 var scaledSub = DocumentImageAlignmentService.MapRegionToReferenceSpace(
                     subRegion, origSubW, origSubH, refW, refH);
 
-                using (var refBmp = new Bitmap(refVis))
+                using (var refBmp = ProtectedReferenceImageService.LoadBitmapSafe(refVis))
                 {
                     item.RefCropBase64 = CropToBase64(refBmp, refRegion);
                 }
@@ -104,7 +104,7 @@ namespace Sahtecilik.Services
                     string alignedSub = aligned.SubVis ?? subVis;
                     if (File.Exists(alignedSub))
                     {
-                        using (var subBmp = new Bitmap(alignedSub))
+                        using (var subBmp = ProtectedReferenceImageService.LoadBitmapSafe(alignedSub))
                             item.SubCropBase64 = CropToBase64(subBmp, scaledSub);
                     }
                 }
@@ -117,6 +117,7 @@ namespace Sahtecilik.Services
 
         private static string CropToBase64(Bitmap src, DocumentRegion r)
         {
+            if (src == null || r == null) return null;
             int x = Math.Max(0, r.X);
             int y = Math.Max(0, r.Y);
             int w = Math.Min(r.Width, src.Width - x);

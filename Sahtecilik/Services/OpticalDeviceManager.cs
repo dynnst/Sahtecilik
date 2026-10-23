@@ -224,10 +224,13 @@ namespace Sahtecilik.Services
                 string kEnc = "", kMac = "";
                 if (parsed.Success && !string.IsNullOrEmpty(parsed.DocumentNumber))
                 {
+                    char docCd = parsed.DocumentNumberCheckDigit != '\0' ? parsed.DocumentNumberCheckDigit : '\0';
+                    char dobCd = parsed.BirthDateCheckDigit != '\0' ? parsed.BirthDateCheckDigit : '\0';
+                    char expCd = parsed.ExpiryDateCheckDigit != '\0' ? parsed.ExpiryDateCheckDigit : '\0';
                     var (ke, km, _) = EPassportVerificationService.DeriveBacKeys(
-                        parsed.DocumentNumber, '0',
-                        parsed.BirthDate ?? "000000", '0',
-                        parsed.ExpiryDate ?? "000000", '0');
+                        parsed.DocumentNumber, docCd,
+                        parsed.RawBirthDate ?? parsed.BirthDate ?? "000000", dobCd,
+                        parsed.RawExpiryDate ?? parsed.ExpiryDate ?? "000000", expCd);
                     kEnc = ke;
                     kMac = km;
                 }
@@ -412,9 +415,9 @@ namespace Sahtecilik.Services
 
                         // e-Pasaport Ã§ip doÄŸrulamasÄ± (BAC & DG2 YÃ¼z KarÅŸÄ±laÅŸtÄ±rma)
                         var epassportResult = EPassportVerificationService.VerifyEPassport(
-                            parsed.DocumentNumber ?? "", '0',
-                            parsed.BirthDate ?? "", '0',
-                            parsed.ExpiryDate ?? "", '0',
+                            parsed.DocumentNumber ?? "", parsed.DocumentNumberCheckDigit,
+                            parsed.RawBirthDate ?? parsed.BirthDate ?? "", parsed.BirthDateCheckDigit,
+                            parsed.RawExpiryDate ?? parsed.ExpiryDate ?? "", parsed.ExpiryDateCheckDigit,
                             photoBase64,
                             parsed.IssuingCountry);
 

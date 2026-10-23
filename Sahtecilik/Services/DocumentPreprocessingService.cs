@@ -25,8 +25,9 @@ namespace Sahtecilik.Services
 
             try
             {
-                using (var src = new Bitmap(inputPath))
+                using (var src = ProtectedReferenceImageService.LoadBitmapSafe(inputPath))
                 {
+                    if (src == null) return inputPath;
                     // 1. Eğiklik açısını hesapla (-8 ile +8 derece arası)
                     double skewAngle = DetectSkewAngle(src);
 
@@ -37,6 +38,7 @@ namespace Sahtecilik.Services
 
                     using (deskewed)
                     {
+                    
                         // 3. Siyah/beyaz dış kenar boşluklarını tespit et ve kırp
                         var cropRect = DetectDocumentBounds(deskewed);
                         Bitmap cropped = cropRect.Width > 100 && cropRect.Height > 100
@@ -46,10 +48,12 @@ namespace Sahtecilik.Services
 
                         using (cropped)
                         {
+                    
                             // 4. Işık ve kontrast normalizasyonu
                             var normalized = NormalizeIllumination(cropped);
                             using (normalized)
                             {
+                    
                                 if (!Directory.Exists(outputDir))
                                     Directory.CreateDirectory(outputDir);
 
@@ -82,6 +86,7 @@ namespace Sahtecilik.Services
             {
                 using (var g = Graphics.FromImage(thumb))
                 {
+                    
                     g.InterpolationMode = InterpolationMode.Bilinear;
                     g.DrawImage(src, 0, 0, targetWidth, targetHeight);
                 }
@@ -91,15 +96,19 @@ namespace Sahtecilik.Services
                 var d = thumb.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
                 try
                 {
+                    
                     unsafe
                     {
+                    
                         byte* p0 = (byte*)d.Scan0;
                         int idx = 0;
                         for (int y = 0; y < h; y++)
                         {
+                    
                             byte* row = p0 + y * d.Stride;
                             for (int x = 0; x < w; x++)
                             {
+                    
                                 byte* p = row + x * 3;
                                 gray[idx++] = (byte)((p[2] * 299 + p[1] * 587 + p[0] * 114) / 1000);
                             }
@@ -108,6 +117,7 @@ namespace Sahtecilik.Services
                 }
                 finally
                 {
+                    
                     thumb.UnlockBits(d);
                 }
 
@@ -115,9 +125,11 @@ namespace Sahtecilik.Services
                 byte[] edges = new byte[w * h];
                 for (int y = 1; y < h - 1; y++)
                 {
+                    
                     int yw = y * w;
                     for (int x = 1; x < w - 1; x++)
                     {
+                    
                         int gy = (gray[(y + 1) * w + x - 1] + 2 * gray[(y + 1) * w + x] + gray[(y + 1) * w + x + 1])
                                - (gray[(y - 1) * w + x - 1] + 2 * gray[(y - 1) * w + x] + gray[(y - 1) * w + x + 1]);
                         edges[yw + x] = Math.Abs(gy) > 40 ? (byte)255 : (byte)0;
@@ -130,6 +142,7 @@ namespace Sahtecilik.Services
                 // -8 ile +8 derece arasında 0.5 derece adımlarla ara
                 for (double angle = -8.0; angle <= 8.0; angle += 0.5)
                 {
+                    
                     double rad = angle * Math.PI / 180.0;
                     double cos = Math.Cos(rad);
                     double sin = Math.Sin(rad);
@@ -140,11 +153,14 @@ namespace Sahtecilik.Services
 
                     for (int y = 10; y < h - 10; y += 2)
                     {
+                    
                         int yw = y * w;
                         for (int x = 10; x < w - 10; x += 2)
                         {
+                    
                             if (edges[yw + x] == 255)
                             {
+                    
                                 int rotY = (int)(-(x - cx) * sin + (y - cy) * cos + cy);
                                 if (rotY >= 0 && rotY < h)
                                     proj[rotY]++;
@@ -160,12 +176,14 @@ namespace Sahtecilik.Services
                     double variance = 0;
                     for (int i = 0; i < h; i++)
                     {
+                    
                         double diff = proj[i] - mean;
                         variance += diff * diff;
                     }
 
                     if (variance > maxVariance)
                     {
+                    
                         maxVariance = variance;
                         bestAngle = angle;
                     }
@@ -219,15 +237,18 @@ namespace Sahtecilik.Services
             {
                 unsafe
                 {
+                    
                     byte* p0 = (byte*)d.Scan0;
 
                     // Üstten tara
                     for (int y = 0; y < h / 3; y += stepY)
                     {
+                    
                         byte* row = p0 + y * d.Stride;
                         int contentPixels = 0;
                         for (int x = 0; x < w; x += stepX)
                         {
+                    
                             byte* p = row + x * 3;
                             int b = p[0], g = p[1], r = p[2];
                             int lum = (r * 299 + g * 587 + b * 114) / 1000;
@@ -235,6 +256,7 @@ namespace Sahtecilik.Services
                         }
                         if (contentPixels > (w / stepX) * 0.4)
                         {
+                    
                             minY = Math.Max(0, y - stepY);
                             break;
                         }
@@ -243,10 +265,12 @@ namespace Sahtecilik.Services
                     // Alttan tara
                     for (int y = h - 1; y > h * 2 / 3; y -= stepY)
                     {
+                    
                         byte* row = p0 + y * d.Stride;
                         int contentPixels = 0;
                         for (int x = 0; x < w; x += stepX)
                         {
+                    
                             byte* p = row + x * 3;
                             int b = p[0], g = p[1], r = p[2];
                             int lum = (r * 299 + g * 587 + b * 114) / 1000;
@@ -254,6 +278,7 @@ namespace Sahtecilik.Services
                         }
                         if (contentPixels > (w / stepX) * 0.4)
                         {
+                    
                             maxY = Math.Min(h - 1, y + stepY);
                             break;
                         }
@@ -262,9 +287,11 @@ namespace Sahtecilik.Services
                     // Soldan tara
                     for (int x = 0; x < w / 3; x += stepX)
                     {
+                    
                         int contentPixels = 0;
                         for (int y = minY; y < maxY; y += stepY)
                         {
+                    
                             byte* p = p0 + y * d.Stride + x * 3;
                             int b = p[0], g = p[1], r = p[2];
                             int lum = (r * 299 + g * 587 + b * 114) / 1000;
@@ -272,6 +299,7 @@ namespace Sahtecilik.Services
                         }
                         if (contentPixels > ((maxY - minY) / stepY) * 0.4)
                         {
+                    
                             minX = Math.Max(0, x - stepX);
                             break;
                         }
@@ -280,9 +308,11 @@ namespace Sahtecilik.Services
                     // Sağdan tara
                     for (int x = w - 1; x > w * 2 / 3; x -= stepX)
                     {
+                    
                         int contentPixels = 0;
                         for (int y = minY; y < maxY; y += stepY)
                         {
+                    
                             byte* p = p0 + y * d.Stride + x * 3;
                             int b = p[0], g = p[1], r = p[2];
                             int lum = (r * 299 + g * 587 + b * 114) / 1000;
@@ -290,6 +320,7 @@ namespace Sahtecilik.Services
                         }
                         if (contentPixels > ((maxY - minY) / stepY) * 0.4)
                         {
+                    
                             maxX = Math.Min(w - 1, x + stepX);
                             break;
                         }
@@ -324,6 +355,7 @@ namespace Sahtecilik.Services
             {
                 unsafe
                 {
+                    
                     byte* sP0 = (byte*)sData.Scan0;
                     byte* dP0 = (byte*)dData.Scan0;
 
@@ -334,9 +366,11 @@ namespace Sahtecilik.Services
 
                     for (int y = 0; y < h; y += 3)
                     {
+                    
                         byte* row = sP0 + y * sData.Stride;
                         for (int x = 0; x < w; x += 3)
                         {
+                    
                             byte* p = row + x * 3;
                             sumB += p[0];
                             sumG += p[1];
@@ -362,11 +396,13 @@ namespace Sahtecilik.Services
                     // 2. Beyaz dengesini ve kontrastı uygula
                     for (int y = 0; y < h; y++)
                     {
+                    
                         byte* sRow = sP0 + y * sData.Stride;
                         byte* dRow = dP0 + y * dData.Stride;
 
                         for (int x = 0; x < w; x++)
                         {
+                    
                             byte* sp = sRow + x * 3;
                             byte* dp = dRow + x * 3;
 
