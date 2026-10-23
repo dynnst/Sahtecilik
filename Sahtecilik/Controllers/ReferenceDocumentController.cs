@@ -173,7 +173,7 @@ namespace Sahtecilik.Controllers
         }
 
         [Authorize(Roles = "Admin,Teacher")]
-        public ActionResult OfflinePackageImage(string packageKey, string file)
+        public ActionResult OfflinePackageImage(string packageKey, string file, bool? watermark = null)
         {
             var packageDir = ResolveOfflinePackageDir(packageKey);
             if (packageDir == null || string.IsNullOrWhiteSpace(file))
@@ -190,11 +190,23 @@ namespace Sahtecilik.Controllers
 
             ApplyProtectedImageHeaders();
             ProtectedReferenceImageService.LogAccess(GetWatermarkUserLabel(), "Offline Paket", file, path);
-            var bytes = ProtectedReferenceImageService.BuildWatermarkedJpeg(
-                path,
-                GetWatermarkUserLabel(),
-                "Offline Paket",
-                file);
+
+            bool canUseWatermark = IsAdmin || IsTeacher;
+            bool applyWatermark = false;
+            if (canUseWatermark)
+            {
+                if (watermark.HasValue) applyWatermark = watermark.Value;
+                else if (Session != null && Session["ShowWatermarkOnImages"] != null) applyWatermark = (bool)Session["ShowWatermarkOnImages"];
+            }
+
+            var bytes = applyWatermark
+                ? ProtectedReferenceImageService.BuildWatermarkedJpeg(
+                    path,
+                    GetWatermarkUserLabel(),
+                    "Offline Paket",
+                    file)
+                : ProtectedReferenceImageService.BuildCleanJpeg(path);
+
             return File(bytes, "image/jpeg");
         }
 
@@ -387,7 +399,7 @@ namespace Sahtecilik.Controllers
         }
 
         [Authorize(Roles = "Admin,Teacher,Student")]
-        public ActionResult Image(int? id, string layer, string path)
+        public ActionResult Image(int? id, string layer, string path, bool? watermark = null)
         {
             var doc = id.HasValue
                 ? _service.GetById(id.Value)
@@ -407,13 +419,57 @@ namespace Sahtecilik.Controllers
             ApplyProtectedImageHeaders();
             ProtectedReferenceImageService.LogAccess(GetWatermarkUserLabel(), documentLabel, layerLabel, physicalPath);
 
-            var bytes = ProtectedReferenceImageService.BuildWatermarkedJpeg(
-                physicalPath,
-                GetWatermarkUserLabel(),
-                documentLabel,
-                layerLabel);
+            bool canUseWatermark = IsAdmin || IsTeacher;
+            bool applyWatermark = false;
+            if (canUseWatermark)
+            {
+                if (watermark.HasValue)
+                {
+                    applyWatermark = watermark.Value;
+                }
+                else if (Session != null && Session["ShowWatermarkOnImages"] != null)
+                {
+                    applyWatermark = (bool)Session["ShowWatermarkOnImages"];
+                }
+            }
+
+            var bytes = applyWatermark
+                ? ProtectedReferenceImageService.BuildWatermarkedJpeg(
+                    physicalPath,
+                    GetWatermarkUserLabel(),
+                    documentLabel,
+                    layerLabel)
+                : ProtectedReferenceImageService.BuildCleanJpeg(physicalPath);
 
             return File(bytes, "image/jpeg");
+        }
+
+        [HttpPost]
+        [Authorize(Roles = "Admin,Teacher")]
+        public JsonResult ToggleWatermark(bool? enabled = null)
+        {
+            bool current = Session != null && Session["ShowWatermarkOnImages"] != null && (bool)Session["ShowWatermarkOnImages"];
+            bool next = enabled.HasValue ? enabled.Value : !current;
+            if (Session != null)
+            {
+                Session["ShowWatermarkOnImages"] = next;
+            }
+            return Json(new
+            {
+                success = true,
+                watermarkEnabled = next,
+                message = next
+                    ? "Güvenlik filigranı aktif edildi. Resimlerin üzerine kullanıcı ve adli sicil bilgisi yansıtılıyor."
+                    : "Güvenlik filigranı kapatıldı. Orijinal temiz referans görselleri gösteriliyor."
+            });
+        }
+
+        [HttpGet]
+        public JsonResult GetWatermarkStatus()
+        {
+            bool canUse = IsAdmin || IsTeacher;
+            bool current = canUse && Session != null && Session["ShowWatermarkOnImages"] != null && (bool)Session["ShowWatermarkOnImages"];
+            return Json(new { canToggle = canUse, watermarkEnabled = current }, JsonRequestBehavior.AllowGet);
         }
 
         // GET: ReferenceDocument/Create

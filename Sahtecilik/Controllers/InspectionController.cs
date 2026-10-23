@@ -2308,11 +2308,16 @@ namespace Sahtecilik.Controllers
             var documentLabel = refDoc.DocumentType + " - " + refDoc.Country + " #" + refDoc.Id;
             var layerLabel = GetReferenceLayerLabel(layer);
             ProtectedReferenceImageService.LogAccess(GetWatermarkUserLabel(), documentLabel, layerLabel, physicalPath);
-            var bytes = ProtectedReferenceImageService.BuildWatermarkedJpeg(
-                physicalPath,
-                GetWatermarkUserLabel(),
-                documentLabel,
-                layerLabel);
+            bool canUseWatermark = User.IsInRole(AppRoles.Admin) || User.IsInRole(AppRoles.Teacher);
+            bool applyWatermark = canUseWatermark && Session != null && Session["ShowWatermarkOnImages"] != null && (bool)Session["ShowWatermarkOnImages"];
+
+            var bytes = applyWatermark
+                ? ProtectedReferenceImageService.BuildWatermarkedJpeg(
+                    physicalPath,
+                    GetWatermarkUserLabel(),
+                    documentLabel,
+                    layerLabel)
+                : ProtectedReferenceImageService.BuildCleanJpeg(physicalPath);
 
             return "data:image/jpeg;base64," + Convert.ToBase64String(bytes);
         }

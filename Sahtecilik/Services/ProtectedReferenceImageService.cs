@@ -135,6 +135,50 @@ namespace Sahtecilik.Services
             }
         }
 
+        public static byte[] BuildCleanJpeg(string physicalPath)
+        {
+            if (string.IsNullOrWhiteSpace(physicalPath) || !File.Exists(physicalPath))
+                throw new FileNotFoundException("Görsel yüklenemedi veya bozuk: " + physicalPath);
+
+            using (var source = LoadBitmapSafe(physicalPath))
+            {
+                if (source == null)
+                {
+                    byte[] raw = File.ReadAllBytes(physicalPath);
+                    return ConvertToJpegBytes(raw, 95L) ?? raw;
+                }
+
+                using (var canvas = new Bitmap(source.Width, source.Height, PixelFormat.Format24bppRgb))
+                using (var graphics = Graphics.FromImage(canvas))
+                {
+                    graphics.CompositingQuality = CompositingQuality.HighQuality;
+                    graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                    graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                    graphics.DrawImage(source, 0, 0, source.Width, source.Height);
+
+                    using (var ms = new MemoryStream())
+                    {
+                        var encoder = ImageCodecInfo.GetImageDecoders().FirstOrDefault(c => c.FormatID == ImageFormat.Jpeg.Guid);
+                        if (encoder == null)
+                        {
+                            canvas.Save(ms, ImageFormat.Jpeg);
+                        }
+                        else
+                        {
+                            using (var parameters = new EncoderParameters(1))
+                            {
+                                parameters.Param[0] = new EncoderParameter(Encoder.Quality, 95L);
+                                canvas.Save(ms, encoder, parameters);
+                            }
+                        }
+
+                        return ms.ToArray();
+                    }
+                }
+            }
+        }
+
         public static byte[] BuildWatermarkedJpeg(string physicalPath, string userLabel, string documentLabel, string layerLabel)
         {
             using (var source = LoadBitmapSafe(physicalPath))

@@ -161,6 +161,15 @@
                     <i class="bi bi-box-arrow-down me-1"></i> Paket İndir
                 </a>
 
+                @if (User.IsInRole("Admin") || User.IsInRole("Teacher"))
+                {
+                    var isWmActive = Session != null && Session["ShowWatermarkOnImages"] != null && (bool)Session["ShowWatermarkOnImages"];
+                    <button type="button" class="btn btn-sm @(isWmActive ? "btn-warning text-dark fw-bold" : "btn-outline-secondary") shadow-sm" id="btn-toggle-watermark" onclick="toggleImageWatermark()" title="Resimlerin üzerine adli kullanıcı filigranını bas veya kaldır">
+                        <i class="bi @(isWmActive ? "bi-shield-shaded" : "bi-shield") me-1" id="icon-toggle-watermark"></i>
+                        <span id="text-toggle-watermark">@(isWmActive ? "Filigran Aktif" : "Filigranı Resimlere Yansıt")</span>
+                    </button>
+                }
+
                 @if (Model.CanEdit)
                 {
                     <a href="@Url.Action("Edit", new { id = Model.Document.Id })" class="btn btn-outline-secondary shadow-sm">
@@ -258,6 +267,13 @@
                 <button type="button" class="btn btn-sm btn-outline-dark py-0 px-2" id="btn-fullscreen-toggle" title="Tam Ekran Görüntüle">
                     <i class="bi bi-arrows-fullscreen"></i>
                 </button>
+                @if (User.IsInRole("Admin") || User.IsInRole("Teacher"))
+                {
+                    var isWmActive = Session != null && Session["ShowWatermarkOnImages"] != null && (bool)Session["ShowWatermarkOnImages"];
+                    <button type="button" class="btn btn-sm @(isWmActive ? "btn-warning text-dark fw-bold" : "btn-outline-secondary") py-0 px-2 btn-viewer-wm-toggle" onclick="toggleImageWatermark()" title="Resimlerin üzerine kullanıcı ve adli sicil filigranını bas veya kaldır">
+                        <i class="bi @(isWmActive ? "bi-shield-shaded" : "bi-shield") me-1"></i> Filigran
+                    </button>
+                }
             </div>
         </div>
     </div>
@@ -1136,5 +1152,50 @@
             setTimeout(syncAllCanvases, 250);
             setTimeout(syncAllCanvases, 750);
         })();
+
+        function toggleImageWatermark() {
+            var btn = $('#btn-toggle-watermark');
+            var icon = $('#icon-toggle-watermark');
+            var text = $('#text-toggle-watermark');
+
+            $.post('@Url.Action("ToggleWatermark", "ReferenceDocument")')
+                .done(function (res) {
+                    if (res && res.success) {
+                        var active = res.watermarkEnabled;
+                        if (active) {
+                            btn.removeClass('btn-outline-secondary').addClass('btn-warning text-dark fw-bold');
+                            icon.removeClass('bi-shield').addClass('bi-shield-shaded');
+                            text.text('Filigran Aktif');
+                            $('.btn-viewer-wm-toggle').addClass('btn-warning text-dark fw-bold').removeClass('btn-outline-secondary');
+                        } else {
+                            btn.removeClass('btn-warning text-dark fw-bold').addClass('btn-outline-secondary');
+                            icon.removeClass('bi-shield-shaded').addClass('bi-shield');
+                            text.text('Filigranı Resimlere Yansıt');
+                            $('.btn-viewer-wm-toggle').removeClass('btn-warning text-dark fw-bold').addClass('btn-outline-secondary');
+                        }
+
+                        // Tüm açık referans görsellerini anında yenile
+                        refreshAllReferenceImages(active);
+                    }
+                })
+                .fail(function () {
+                    alert('Filigran durumu değiştirilirken bir hata oluştu.');
+                });
+        }
+
+        function refreshAllReferenceImages(isWatermarkActive) {
+            $('.forensic-img, .protected-reference-image').each(function () {
+                var img = $(this);
+                var src = img.attr('src');
+                if (src && src.indexOf('Image') >= 0) {
+                    var baseUrl = src.split('?')[0];
+                    var search = src.indexOf('?') >= 0 ? src.split('?')[1] : '';
+                    var params = new URLSearchParams(search);
+                    params.set('watermark', isWatermarkActive ? 'true' : 'false');
+                    params.set('_t', new Date().getTime());
+                    img.attr('src', baseUrl + '?' + params.toString());
+                }
+            });
+        }
     </script>
 }

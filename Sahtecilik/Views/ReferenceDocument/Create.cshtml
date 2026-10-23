@@ -471,7 +471,7 @@
                         <div class="card border-0 shadow-sm h-100">
                             <div class="card-header bg-white py-2 d-flex align-items-center justify-content-between flex-wrap gap-2">
                                 <span class="small fw-bold text-secondary">
-                                    <i class="bi bi-bounding-box-circles me-1 text-primary"></i> Belge Üzerinde Alan Seçin (Tıklayıp Sürükleyin)
+                                    <i class="bi bi-bounding-box-circles me-1 text-primary"></i> Belge Üzerinde Alan Seçin (Kutuyu taşıyabilir veya kenar/köşe noktalarından boyutlandırabilirsiniz)
                                 </span>
                                 <div class="d-flex align-items-center gap-2">
                                     <span class="badge bg-light text-dark border" id="mag-selection-coords">Seçim: Yok</span>
@@ -480,18 +480,12 @@
                                     </button>
                                 </div>
                             </div>
-                            <!-- Hızlı Alan Şablonları Barı -->
-                            <div class="px-3 py-1 bg-light border-bottom d-flex align-items-center gap-2 flex-wrap">
+                            <!-- Hızlı Alan Şablonları Barı (Hedefe Göre Dinamik) -->
+                            <div class="px-3 py-1 bg-light border-bottom d-flex align-items-center gap-2 flex-wrap" id="mag-presets-bar">
                                 <span class="small text-muted fw-bold" style="font-size:0.75rem;"><i class="bi bi-magic me-1"></i>Hızlı Şablon:</span>
-                                <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 rounded-pill" style="font-size:0.75rem;" onclick="setPresetSelection('watermark_center')">
-                                    <i class="bi bi-water me-1 text-primary"></i> Filigran Alanı (Orta)
-                                </button>
-                                <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 rounded-pill" style="font-size:0.75rem;" onclick="setPresetSelection('micro_bottom')">
-                                    <i class="bi bi-search me-1 text-warning"></i> Mikrobaskı Bandı (Alt)
-                                </button>
-                                <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 rounded-pill" style="font-size:0.75rem;" onclick="setPresetSelection('photo_edge')">
-                                    <i class="bi bi-person-bounding-box me-1 text-success"></i> Fotoğraf Kenarı
-                                </button>
+                                <div id="mag-presets-buttons" class="d-inline-flex align-items-center gap-1 flex-wrap">
+                                    <!-- Dinamik olarak JS tarafından doldurulur -->
+                                </div>
                             </div>
                             <div class="card-body p-2 text-center" style="background:#1e293b; overflow:auto; max-height:540px; border-radius: 0 0 8px 8px;">
                                 <canvas id="forensic-main-canvas" style="max-width:100%; height:auto; cursor:crosshair; box-shadow:0 4px 16px rgba(0,0,0,0.4); user-select:none;"></canvas>
@@ -515,29 +509,24 @@
                             </div>
                         </div>
 
-                        <!-- Seçim Eylem Butonları (Hedefe Göre Dinamik) -->
+                        <!-- Seçim Eylem Kartı -->
                         <div class="card border-0 shadow-sm">
                             <div class="card-body p-3">
-                                <label class="form-label small fw-bold text-muted mb-2">Hedef Katman Seçimi:</label>
+                                <label class="form-label small fw-bold text-muted mb-2">Hedef Katman:</label>
                                 <div class="btn-group w-100 mb-3" role="group">
-                                    <button type="button" class="btn btn-outline-secondary fw-semibold py-1" id="tab-target-watermark" onclick="setMagnifierTarget('watermark')">
+                                    <button type="button" class="btn btn-outline-primary fw-semibold py-2" id="tab-target-watermark" onclick="setMagnifierTarget('watermark', true)">
                                         <i class="bi bi-water me-1"></i> Filigran
                                     </button>
-                                    <button type="button" class="btn btn-outline-dark fw-semibold py-1" id="tab-target-micro" onclick="setMagnifierTarget('micro')">
+                                    <button type="button" class="btn btn-outline-dark fw-semibold py-2" id="tab-target-micro" onclick="setMagnifierTarget('micro', true)">
                                         <i class="bi bi-search me-1"></i> Mikrobaskı
                                     </button>
                                 </div>
 
                                 <div class="d-grid gap-2">
                                     <!-- Dinamik Ana Eylem Butonu -->
-                                    <button type="button" class="btn btn-primary btn-lg fw-bold py-2 shadow-sm text-white" id="btn-crop-primary" onclick="applyForensicSelection(magState.target)">
+                                    <button type="button" class="btn btn-primary btn-lg fw-bold py-2 shadow-sm text-white" id="btn-crop-primary" onclick="applyForensicSelection()">
                                         <i class="bi bi-check2-circle me-1" id="btn-crop-primary-icon"></i>
-                                        <span id="btn-crop-primary-text">Seçilen Alanı Filigran Olarak Ata</span>
-                                    </button>
-
-                                    <!-- Alternatif Hedef Butonu -->
-                                    <button type="button" class="btn btn-outline-secondary btn-sm py-1" id="btn-crop-secondary" onclick="applyForensicSelection(magState.target === 'watermark' ? 'micro' : 'watermark')">
-                                        <span id="btn-crop-secondary-text"><i class="bi bi-arrow-right-circle me-1"></i> Mikrobaskı Olarak Ata</span>
+                                        <span id="btn-crop-primary-text">Seçilen Alanı FİLİGRAN Olarak Ata</span>
                                     </button>
                                 </div>
 
@@ -545,8 +534,8 @@
                                     <i class="bi bi-info-circle-fill me-1 text-primary"></i>
                                     <strong>İpucu:</strong>
                                     <ul class="mb-0 ps-3 mt-1 text-muted" style="font-size:0.78rem;">
-                                        <li><strong>Filigran:</strong> IR veya VIS katmanında kağıt hamurundaki tepe/desen alanını seçiniz.</li>
-                                        <li><strong>Mikrobaskı:</strong> MRZ üstü veya fotoğraf çerçevesi kenarlarındaki mikroyazı bandını seçiniz.</li>
+                                        <li><strong>Filigran:</strong> Belgedeki filigran veya güvenlik desenini çevreleyin. Temiz ve yüksek çözünürlüklü olarak doğrudan Filigran katmanına atanır.</li>
+                                        <li><strong>Mikrobaskı:</strong> MRZ üstü veya fotoğraf çevresindeki mikroyazı hattını çevreleyin. 4x süper çözünürlük ile netleştirilerek Mikrobaskı katmanına atanır.</li>
                                     </ul>
                                 </div>
                             </div>
@@ -1484,12 +1473,9 @@
            ADLİ DİJİTAL BÜYÜTEÇ VE GÜVENLİK UNSURU SEÇİCİ (MİKROSKOP)
            ========================================================================== */
         var magState = {
-            target: 'watermark', // 'watermark' or 'micro'
-            activeLayer: 'vis',   // 'vis', 'ir', 'uv'
+            target: 'watermark',     // 'watermark' veya 'micro'
+            activeLayer: 'vis',      // 'vis', 'ir', 'uv'
             zoomLevel: 4,
-            isDragging: false,
-            startX: 0,
-            startY: 0,
             rectX: 0,
             rectY: 0,
             rectW: 0,
@@ -1498,24 +1484,36 @@
             imgElement: null,
             imgNaturalW: 0,
             imgNaturalH: 0,
-            lastMouseX: 0,
-            lastMouseY: 0
+            isInteracting: false,
+            dragAction: 'none',      // 'create', 'move', 'nw', 'ne', 'sw', 'se', 'n', 's', 'w', 'e'
+            dragStartMouseX: 0,
+            dragStartMouseY: 0,
+            dragStartRect: { x: 0, y: 0, w: 0, h: 0 }
         };
 
         function openForensicMagnifier(targetType) {
-            targetType = targetType || 'watermark';
+            targetType = (targetType === 'micro') ? 'micro' : 'watermark';
             magState.target = targetType;
-            magState.hasSelection = false; // HER SEFERİNDE SEÇİMİ SIFIRLA Kİ DOĞRU HEDEF ALANINA GELSİN!
+            window.activeTargetLayer = targetType;
 
-            // Katman Tercihi: Filigran için IR varsa IR ile aç, yoksa VIS. Mikrobaskı için VIS ile aç.
-            var hasIr = !!$('#inp-base64-ir').val() || ($('#img-preview-ir').length && !!$('#img-preview-ir').attr('src'));
-            if (targetType === 'watermark' && hasIr) {
+            // Katman Tercihi:
+            var hasVis = !!$('#inp-base64-vis').val() || ($('#img-preview-vis').length && !!$('#img-preview-vis').attr('src'));
+            var hasIr  = !!$('#inp-base64-ir').val()  || ($('#img-preview-ir').length  && !!$('#img-preview-ir').attr('src'));
+            var hasUv  = !!$('#inp-base64-uv').val()  || ($('#img-preview-uv').length  && !!$('#img-preview-uv').attr('src'));
+
+            if (targetType === 'watermark' && hasIr && !hasVis) {
                 magState.activeLayer = 'ir';
+            } else if (hasVis) {
+                magState.activeLayer = 'vis';
+            } else if (hasIr) {
+                magState.activeLayer = 'ir';
+            } else if (hasUv) {
+                magState.activeLayer = 'uv';
             } else {
                 magState.activeLayer = 'vis';
             }
 
-            setMagnifierTarget(targetType, false);
+            setMagnifierTarget(targetType, true);
 
             $('#btn-mag-layer-vis, #btn-mag-layer-ir, #btn-mag-layer-uv').removeClass('active');
             $('#btn-mag-layer-' + magState.activeLayer).addClass('active');
@@ -1524,20 +1522,24 @@
             var modalInst = bootstrap.Modal.getOrCreateInstance(modalEl);
             modalInst.show();
 
+            $(modalEl).off('shown.bs.modal.forensic').on('shown.bs.modal.forensic', function () {
+                initForensicCanvas();
+            });
+
             setTimeout(function () {
                 initForensicCanvas();
-            }, 250);
+            }, 260);
         }
 
-        function setMagnifierTarget(targetType, reInitCanvas) {
+        function setMagnifierTarget(targetType, reInitCoords) {
+            targetType = (targetType === 'micro') ? 'micro' : 'watermark';
             magState.target = targetType;
             window.activeTargetLayer = targetType;
 
-            // UI Güncellemeleri
             if (targetType === 'watermark') {
-                $('#mag-modal-title-target').text('Filigran Katmanı').removeClass('text-warning text-dark').addClass('text-primary');
-                $('#mag-target-badge').text('Hedef: Filigran').removeClass('bg-dark bg-warning').addClass('bg-primary text-white');
-                $('#tab-target-watermark').addClass('active btn-primary text-white').removeClass('btn-outline-secondary');
+                $('#mag-modal-title-target').text('Filigran Katmanı (Watermark)').removeClass('text-warning text-dark').addClass('text-primary');
+                $('#mag-target-badge').text('Hedef: FİLİGRAN').removeClass('bg-dark text-warning').addClass('bg-primary text-white');
+                $('#tab-target-watermark').addClass('active btn-primary text-white').removeClass('btn-outline-primary');
                 $('#tab-target-micro').removeClass('active btn-dark text-white').addClass('btn-outline-dark');
 
                 $('#btn-crop-primary')
@@ -1545,24 +1547,22 @@
                     .addClass('btn-primary')
                     .html('<i class="bi bi-water me-2 fs-5"></i> Seçilen Alanı FİLİGRAN Olarak Ata');
 
-                $('#btn-crop-secondary')
-                    .html('<i class="bi bi-search me-1 text-warning"></i> veya Mikrobaskı Olarak Ata (4x)');
+                renderPresetsBar('watermark');
             } else {
-                $('#mag-modal-title-target').text('Mikrobaskı Katmanı (4x)').removeClass('text-primary').addClass('text-warning');
-                $('#mag-target-badge').text('Hedef: Mikrobaskı').removeClass('bg-primary').addClass('bg-dark text-warning');
+                $('#mag-modal-title-target').text('Mikrobaskı Katmanı (4x Süper Çözünürlük)').removeClass('text-primary').addClass('text-warning');
+                $('#mag-target-badge').text('Hedef: MİKROBASKI (4x)').removeClass('bg-primary text-white').addClass('bg-dark text-warning');
                 $('#tab-target-micro').addClass('active btn-dark text-white').removeClass('btn-outline-dark');
-                $('#tab-target-watermark').removeClass('active btn-primary text-white').addClass('btn-outline-secondary');
+                $('#tab-target-watermark').removeClass('active btn-primary text-white').addClass('btn-outline-primary');
 
                 $('#btn-crop-primary')
                     .removeClass('btn-primary')
                     .addClass('btn-dark')
                     .html('<i class="bi bi-zoom-in me-2 text-warning fs-5"></i> Seçilen Alanı MİKROBASKI Olarak Ata (4x)');
 
-                $('#btn-crop-secondary')
-                    .html('<i class="bi bi-water me-1 text-primary"></i> veya Filigran Olarak Ata');
+                renderPresetsBar('micro');
             }
 
-            if (reInitCanvas && magState.imgElement) {
+            if (reInitCoords && magState.imgElement) {
                 applyDefaultCoordinatesForTarget();
                 drawMainCanvas();
                 updateSelectionLabel();
@@ -1570,48 +1570,78 @@
             }
         }
 
+        function renderPresetsBar(targetType) {
+            var container = $('#mag-presets-buttons');
+            if (!container.length) return;
+            container.empty();
+
+            if (targetType === 'watermark') {
+                container.append('<button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 rounded-pill" style="font-size:0.75rem;" onclick="applyPreset(\'wm_center\')"><i class="bi bi-water me-1"></i> Filigran Alanı (Orta/Sol)</button>');
+                container.append('<button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 rounded-pill" style="font-size:0.75rem;" onclick="applyPreset(\'wm_left\')"><i class="bi bi-layout-sidebar-inset me-1"></i> Sol Sayfa Filigranı</button>');
+                container.append('<button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 rounded-pill" style="font-size:0.75rem;" onclick="applyPreset(\'wm_full\')"><i class="bi bi-bounding-box me-1"></i> Tüm Belge Sayfası</button>');
+            } else {
+                container.append('<button type="button" class="btn btn-xs btn-outline-warning text-dark py-0 px-2 rounded-pill" style="font-size:0.75rem;" onclick="applyPreset(\'micro_mrz\')"><i class="bi bi-search me-1 text-warning"></i> Mikrobaskı Bandı (MRZ Üstü)</button>');
+                container.append('<button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 rounded-pill" style="font-size:0.75rem;" onclick="applyPreset(\'micro_photo\')"><i class="bi bi-person-bounding-box me-1 text-success"></i> Fotoğraf Kenar Çerçevesi</button>');
+                container.append('<button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 rounded-pill" style="font-size:0.75rem;" onclick="applyPreset(\'micro_data\')"><i class="bi bi-card-text me-1 text-info"></i> Kişisel Veri Çizgileri</button>');
+            }
+        }
+
         function applyDefaultCoordinatesForTarget() {
             if (!magState.imgNaturalW || !magState.imgNaturalH) return;
+            var W = magState.imgNaturalW;
+            var H = magState.imgNaturalH;
+
             if (magState.target === 'watermark') {
-                // Filigran: Genelde belgenin orta / sol bölgesinde bulunur
-                magState.rectX = Math.round(magState.imgNaturalW * 0.15);
-                magState.rectY = Math.round(magState.imgNaturalH * 0.18);
-                magState.rectW = Math.round(magState.imgNaturalW * 0.52);
-                magState.rectH = Math.round(magState.imgNaturalH * 0.50);
+                magState.rectX = Math.round(W * 0.15);
+                magState.rectY = Math.round(H * 0.18);
+                magState.rectW = Math.round(W * 0.52);
+                magState.rectH = Math.round(H * 0.50);
             } else {
-                // Mikrobaskı: Genelde MRZ hattı üstü veya fotoğraf çevresi (belgenin alt çizgisi)
-                magState.rectX = Math.round(magState.imgNaturalW * 0.15);
-                magState.rectY = Math.round(magState.imgNaturalH * 0.70);
-                magState.rectW = Math.round(magState.imgNaturalW * 0.70);
-                magState.rectH = Math.round(magState.imgNaturalH * 0.11);
+                magState.rectX = Math.round(W * 0.12);
+                magState.rectY = Math.round(H * 0.68);
+                magState.rectW = Math.round(W * 0.76);
+                magState.rectH = Math.round(H * 0.12);
             }
             magState.hasSelection = true;
         }
 
-        function setPresetSelection(preset) {
+        function applyPreset(presetKey) {
             if (!magState.imgNaturalW || !magState.imgNaturalH) return;
-            if (preset === 'watermark_center') {
-                magState.target = 'watermark';
-                setMagnifierTarget('watermark', false);
-                magState.rectX = Math.round(magState.imgNaturalW * 0.15);
-                magState.rectY = Math.round(magState.imgNaturalH * 0.18);
-                magState.rectW = Math.round(magState.imgNaturalW * 0.55);
-                magState.rectH = Math.round(magState.imgNaturalH * 0.52);
-            } else if (preset === 'micro_bottom') {
-                magState.target = 'micro';
-                setMagnifierTarget('micro', false);
-                magState.rectX = Math.round(magState.imgNaturalW * 0.15);
-                magState.rectY = Math.round(magState.imgNaturalH * 0.70);
-                magState.rectW = Math.round(magState.imgNaturalW * 0.70);
-                magState.rectH = Math.round(magState.imgNaturalH * 0.11);
-            } else if (preset === 'photo_edge') {
-                magState.target = 'micro';
-                setMagnifierTarget('micro', false);
-                magState.rectX = Math.round(magState.imgNaturalW * 0.05);
-                magState.rectY = Math.round(magState.imgNaturalH * 0.18);
-                magState.rectW = Math.round(magState.imgNaturalW * 0.38);
-                magState.rectH = Math.round(magState.imgNaturalH * 0.48);
+            var W = magState.imgNaturalW;
+            var H = magState.imgNaturalH;
+
+            if (presetKey === 'wm_center') {
+                magState.rectX = Math.round(W * 0.15);
+                magState.rectY = Math.round(H * 0.18);
+                magState.rectW = Math.round(W * 0.55);
+                magState.rectH = Math.round(H * 0.52);
+            } else if (presetKey === 'wm_left') {
+                magState.rectX = Math.round(W * 0.08);
+                magState.rectY = Math.round(H * 0.15);
+                magState.rectW = Math.round(W * 0.42);
+                magState.rectH = Math.round(H * 0.65);
+            } else if (presetKey === 'wm_full') {
+                magState.rectX = Math.round(W * 0.04);
+                magState.rectY = Math.round(H * 0.04);
+                magState.rectW = Math.round(W * 0.92);
+                magState.rectH = Math.round(H * 0.92);
+            } else if (presetKey === 'micro_mrz') {
+                magState.rectX = Math.round(W * 0.12);
+                magState.rectY = Math.round(H * 0.68);
+                magState.rectW = Math.round(W * 0.76);
+                magState.rectH = Math.round(H * 0.12);
+            } else if (presetKey === 'micro_photo') {
+                magState.rectX = Math.round(W * 0.05);
+                magState.rectY = Math.round(H * 0.18);
+                magState.rectW = Math.round(W * 0.38);
+                magState.rectH = Math.round(H * 0.48);
+            } else if (presetKey === 'micro_data') {
+                magState.rectX = Math.round(W * 0.42);
+                magState.rectY = Math.round(H * 0.22);
+                magState.rectW = Math.round(W * 0.52);
+                magState.rectH = Math.round(H * 0.42);
             }
+
             magState.hasSelection = true;
             drawMainCanvas();
             updateSelectionLabel();
@@ -1632,10 +1662,29 @@
         }
 
         function switchMagnifierLayer(layer) {
+            if (!layer) layer = 'vis';
+            var prevW = magState.imgNaturalW || 1;
+            var prevH = magState.imgNaturalH || 1;
+            var relX = magState.hasSelection ? (magState.rectX / prevW) : 0.15;
+            var relY = magState.hasSelection ? (magState.rectY / prevH) : 0.18;
+            var relW = magState.hasSelection ? (magState.rectW / prevW) : 0.50;
+            var relH = magState.hasSelection ? (magState.rectH / prevH) : 0.50;
+
             magState.activeLayer = layer;
             $('#btn-mag-layer-vis, #btn-mag-layer-ir, #btn-mag-layer-uv').removeClass('active');
             $('#btn-mag-layer-' + layer).addClass('active');
-            initForensicCanvas();
+
+            initForensicCanvas(function () {
+                if (magState.hasSelection && magState.imgNaturalW && magState.imgNaturalH) {
+                    magState.rectX = Math.round(relX * magState.imgNaturalW);
+                    magState.rectY = Math.round(relY * magState.imgNaturalH);
+                    magState.rectW = Math.round(relW * magState.imgNaturalW);
+                    magState.rectH = Math.round(relH * magState.imgNaturalH);
+                    drawMainCanvas();
+                    updateSelectionLabel();
+                    renderZoomFromSelection();
+                }
+            });
         }
 
         function setMagnifierZoom(zoom) {
@@ -1648,7 +1697,7 @@
             }
         }
 
-        function initForensicCanvas() {
+        function initForensicCanvas(callback) {
             var layer = magState.activeLayer;
             var src = '';
             var b64Val = $('#inp-base64-' + layer).val();
@@ -1664,6 +1713,11 @@
             if (!src) {
                 if (layer !== 'vis') {
                     switchMagnifierLayer('vis');
+                    return;
+                }
+                var altLayer = ($('#inp-base64-ir').val() || $('#img-preview-ir').attr('src')) ? 'ir' : (($('#inp-base64-uv').val() || $('#img-preview-uv').attr('src')) ? 'uv' : null);
+                if (altLayer) {
+                    switchMagnifierLayer(altLayer);
                     return;
                 }
                 alert('Büyüteci kullanabilmek için önce cihazdan tarama yapınız veya bir görsel yükleyiniz.');
@@ -1683,17 +1737,64 @@
                 canvas.width = magState.imgNaturalW;
                 canvas.height = magState.imgNaturalH;
 
+                if (!magState.hasSelection || magState.rectW < 10 || magState.rectH < 10) {
+                    applyDefaultCoordinatesForTarget();
+                }
+
                 drawMainCanvas();
                 setupCanvasEvents(canvas);
+                updateSelectionLabel();
+                renderZoomFromSelection();
 
-                if (!magState.hasSelection) {
-                    applyDefaultCoordinatesForTarget();
-                    drawMainCanvas();
-                    updateSelectionLabel();
-                    renderZoomFromSelection();
+                if (typeof callback === 'function') {
+                    callback();
                 }
             };
             img.src = src;
+        }
+
+        function getHandleRadius(canvas) {
+            var rect = canvas.getBoundingClientRect();
+            var scale = canvas.width / Math.max(1, rect.width);
+            return Math.max(6, Math.min(24, Math.round(7 * scale)));
+        }
+
+        function getHandleCoordinates(rx, ry, rw, rh) {
+            return {
+                nw: { x: rx,          y: ry },
+                n:  { x: rx + rw / 2, y: ry },
+                ne: { x: rx + rw,      y: ry },
+                e:  { x: rx + rw,      y: ry + rh / 2 },
+                se: { x: rx + rw,      y: ry + rh },
+                s:  { x: rx + rw / 2, y: ry + rh },
+                sw: { x: rx,          y: ry + rh },
+                w:  { x: rx,          y: ry + rh / 2 }
+            };
+        }
+
+        function getHitAction(pos, canvas) {
+            if (!magState.hasSelection || magState.rectW < 10 || magState.rectH < 10) {
+                return 'create';
+            }
+
+            var hr = getHandleRadius(canvas) * 1.6;
+            var handles = getHandleCoordinates(magState.rectX, magState.rectY, magState.rectW, magState.rectH);
+
+            for (var k in handles) {
+                var h = handles[k];
+                var dist = Math.hypot(pos.x - h.x, pos.y - h.y);
+                if (dist <= hr) {
+                    return k;
+                }
+            }
+
+            // Kutu içi taşıma kontrolü
+            if (pos.x >= magState.rectX && pos.x <= (magState.rectX + magState.rectW) &&
+                pos.y >= magState.rectY && pos.y <= (magState.rectY + magState.rectH)) {
+                return 'move';
+            }
+
+            return 'create';
         }
 
         function drawMainCanvas() {
@@ -1704,28 +1805,67 @@
             ctx.drawImage(magState.imgElement, 0, 0, canvas.width, canvas.height);
 
             if (magState.hasSelection && magState.rectW > 5 && magState.rectH > 5) {
+                var rx = magState.rectX;
+                var ry = magState.rectY;
+                var rw = magState.rectW;
+                var rh = magState.rectH;
+                var isWm = (magState.target === 'watermark');
+                var themeColor = isWm ? '#0d6efd' : '#f59e0b';
+                var fillColor = isWm ? 'rgba(13, 110, 253, 0.16)' : 'rgba(245, 158, 11, 0.16)';
+
+                // 1. Seçim İçi Dolgu
+                ctx.fillStyle = fillColor;
+                ctx.fillRect(rx, ry, rw, rh);
+
+                // 2. Seçim Çerçevesi
                 ctx.save();
-                ctx.strokeStyle = magState.target === 'watermark' ? '#0d6efd' : '#f59e0b';
-                ctx.lineWidth = 4;
+                ctx.strokeStyle = themeColor;
+                ctx.lineWidth = Math.max(2, Math.round(3 * (canvas.width / Math.max(1, canvas.getBoundingClientRect().width))));
                 ctx.setLineDash([8, 4]);
-                ctx.strokeRect(magState.rectX, magState.rectY, magState.rectW, magState.rectH);
-                ctx.fillStyle = magState.target === 'watermark' ? 'rgba(13, 110, 253, 0.18)' : 'rgba(245, 158, 11, 0.18)';
-                ctx.fillRect(magState.rectX, magState.rectY, magState.rectW, magState.rectH);
+                ctx.strokeRect(rx, ry, rw, rh);
                 ctx.restore();
+
+                // 3. 8 Adet Tutamaç (Resize Handles)
+                var hr = getHandleRadius(canvas);
+                var handles = getHandleCoordinates(rx, ry, rw, rh);
+                for (var k in handles) {
+                    var h = handles[k];
+                    ctx.beginPath();
+                    ctx.arc(h.x, h.y, hr, 0, Math.PI * 2);
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fill();
+                    ctx.lineWidth = Math.max(2, Math.round(2 * (canvas.width / Math.max(1, canvas.getBoundingClientRect().width))));
+                    ctx.strokeStyle = themeColor;
+                    ctx.stroke();
+                }
             }
         }
 
         function setupCanvasEvents(canvas) {
             canvas.onmousedown = function (e) {
+                e.preventDefault();
                 var pos = getCanvasPos(canvas, e);
-                magState.isDragging = true;
-                magState.startX = pos.x;
-                magState.startY = pos.y;
-                magState.rectX = pos.x;
-                magState.rectY = pos.y;
-                magState.rectW = 0;
-                magState.rectH = 0;
-                magState.hasSelection = true;
+                var action = getHitAction(pos, canvas);
+
+                magState.isInteracting = true;
+                magState.dragAction = action;
+                magState.dragStartMouseX = pos.x;
+                magState.dragStartMouseY = pos.y;
+                magState.dragStartRect = {
+                    x: magState.rectX,
+                    y: magState.rectY,
+                    w: magState.rectW,
+                    h: magState.rectH
+                };
+
+                if (action === 'create') {
+                    magState.rectX = pos.x;
+                    magState.rectY = pos.y;
+                    magState.rectW = 0;
+                    magState.rectH = 0;
+                    magState.hasSelection = true;
+                    drawMainCanvas();
+                }
             };
 
             canvas.onmousemove = function (e) {
@@ -1733,40 +1873,104 @@
                 magState.lastMouseX = pos.x;
                 magState.lastMouseY = pos.y;
 
-                if (magState.isDragging) {
-                    var x = Math.min(magState.startX, pos.x);
-                    var y = Math.min(magState.startY, pos.y);
-                    var w = Math.abs(pos.x - magState.startX);
-                    var h = Math.abs(pos.y - magState.startY);
-                    magState.rectX = Math.round(x);
-                    magState.rectY = Math.round(y);
-                    magState.rectW = Math.round(w);
-                    magState.rectH = Math.round(h);
-                    drawMainCanvas();
-                    updateSelectionLabel();
-                    renderZoomFromSelection();
-                } else if (!magState.hasSelection) {
-                    renderZoomCanvas(pos.x, pos.y);
+                if (!magState.isInteracting) {
+                    var action = getHitAction(pos, canvas);
+                    if (action === 'nw' || action === 'se') canvas.style.cursor = 'nwse-resize';
+                    else if (action === 'ne' || action === 'sw') canvas.style.cursor = 'nesw-resize';
+                    else if (action === 'n' || action === 's') canvas.style.cursor = 'ns-resize';
+                    else if (action === 'e' || action === 'w') canvas.style.cursor = 'ew-resize';
+                    else if (action === 'move') canvas.style.cursor = 'move';
+                    else canvas.style.cursor = 'crosshair';
+
+                    if (!magState.hasSelection) {
+                        renderZoomCanvas(pos.x, pos.y);
+                    }
                 }
             };
 
-            window.onmouseup = function () {
-                if (magState.isDragging) {
-                    magState.isDragging = false;
-                    if (magState.rectW < 10 || magState.rectH < 10) {
+            $(window).off('mousemove.forensic').on('mousemove.forensic', function (e) {
+                if (!magState.isInteracting) return;
+                var pos = getCanvasPos(canvas, e);
+                var dx = pos.x - magState.dragStartMouseX;
+                var dy = pos.y - magState.dragStartMouseY;
+                var start = magState.dragStartRect;
+                var W = magState.imgNaturalW;
+                var H = magState.imgNaturalH;
+
+                if (magState.dragAction === 'create') {
+                    var x = Math.min(magState.dragStartMouseX, pos.x);
+                    var y = Math.min(magState.dragStartMouseY, pos.y);
+                    var w = Math.abs(pos.x - magState.dragStartMouseX);
+                    var h = Math.abs(pos.y - magState.dragStartMouseY);
+                    magState.rectX = Math.max(0, Math.min(Math.round(x), W));
+                    magState.rectY = Math.max(0, Math.min(Math.round(y), H));
+                    magState.rectW = Math.max(0, Math.min(Math.round(w), W - magState.rectX));
+                    magState.rectH = Math.max(0, Math.min(Math.round(h), H - magState.rectY));
+                } else if (magState.dragAction === 'move') {
+                    var newX = Math.max(0, Math.min(start.x + dx, W - start.w));
+                    var newY = Math.max(0, Math.min(start.y + dy, H - start.h));
+                    magState.rectX = Math.round(newX);
+                    magState.rectY = Math.round(newY);
+                } else {
+                    var action = magState.dragAction;
+                    var nx = start.x, ny = start.y, nw = start.w, nh = start.h;
+
+                    if (action.indexOf('e') >= 0) nw = Math.max(15, Math.min(start.w + dx, W - start.x));
+                    if (action.indexOf('s') >= 0) nh = Math.max(15, Math.min(start.h + dy, H - start.y));
+                    if (action.indexOf('w') >= 0) {
+                        var proposedX = start.x + dx;
+                        var rightEdge = start.x + start.w;
+                        if (proposedX < rightEdge - 15) {
+                            nx = Math.max(0, proposedX);
+                            nw = rightEdge - nx;
+                        }
+                    }
+                    if (action.indexOf('n') >= 0) {
+                        var proposedY = start.y + dy;
+                        var bottomEdge = start.y + start.h;
+                        if (proposedY < bottomEdge - 15) {
+                            ny = Math.max(0, proposedY);
+                            nh = bottomEdge - ny;
+                        }
+                    }
+
+                    magState.rectX = Math.round(nx);
+                    magState.rectY = Math.round(ny);
+                    magState.rectW = Math.round(nw);
+                    magState.rectH = Math.round(nh);
+                }
+
+                drawMainCanvas();
+                updateSelectionLabel();
+                renderZoomFromSelection();
+            });
+
+            $(window).off('mouseup.forensic').on('mouseup.forensic', function () {
+                if (!magState.isInteracting) return;
+                magState.isInteracting = false;
+
+                if (magState.dragAction === 'create' && (magState.rectW < 10 || magState.rectH < 10)) {
+                    if (magState.dragStartRect && magState.dragStartRect.w > 10) {
+                        magState.rectX = magState.dragStartRect.x;
+                        magState.rectY = magState.dragStartRect.y;
+                        magState.rectW = magState.dragStartRect.w;
+                        magState.rectH = magState.dragStartRect.h;
+                    } else {
                         applyDefaultCoordinatesForTarget();
                     }
-                    drawMainCanvas();
-                    renderZoomFromSelection();
-                    updateSelectionLabel();
                 }
-            };
+                magState.dragAction = 'none';
+                canvas.style.cursor = 'crosshair';
+                drawMainCanvas();
+                updateSelectionLabel();
+                renderZoomFromSelection();
+            });
         }
 
         function getCanvasPos(canvas, e) {
             var rect = canvas.getBoundingClientRect();
-            var scaleX = canvas.width / rect.width;
-            var scaleY = canvas.height / rect.height;
+            var scaleX = canvas.width / Math.max(1, rect.width);
+            var scaleY = canvas.height / Math.max(1, rect.height);
             var rawX = (e.clientX - rect.left) * scaleX;
             var rawY = (e.clientY - rect.top) * scaleY;
             return {
@@ -1778,7 +1982,8 @@
         function updateSelectionLabel() {
             var el = $('#mag-selection-coords');
             if (magState.hasSelection && magState.rectW > 0) {
-                el.text('Seçim: ' + magState.rectW + ' x ' + magState.rectH + ' px (' + magState.rectX + ',' + magState.rectY + ')');
+                var targetName = (magState.target === 'watermark') ? 'Filigran' : 'Mikrobaskı';
+                el.text(targetName + ': ' + magState.rectW + ' x ' + magState.rectH + ' px');
             } else {
                 el.text('Seçim: Yok');
             }
@@ -1818,72 +2023,87 @@
                 0, 0, zoomCanvas.width, zoomCanvas.height);
         }
 
-        function applyForensicSelection(type) {
-            type = type || magState.target || 'watermark';
+        function applyForensicSelection() {
+            var target = magState.target || 'watermark';
+
             if (!magState.imgElement || !magState.hasSelection || magState.rectW < 10 || magState.rectH < 10) {
                 applyDefaultCoordinatesForTarget();
-                if (!magState.hasSelection) {
-                    alert('Lütfen önce belge üzerinde bir alan seçiniz (tıklayıp sürükleyiniz).');
-                    return;
-                }
-            }
-            var visB64 = $('#inp-base64-vis').val() || '';
-            var irB64 = $('#inp-base64-ir').val() || '';
-
-            if (!visB64 && $('#img-preview-vis').attr('src')) {
-                visB64 = ($('#img-preview-vis').attr('src') || '').replace(/^data:image\/[a-z]+;base64,/, '');
-            }
-            if (!irB64 && $('#img-preview-ir').attr('src')) {
-                irB64 = ($('#img-preview-ir').attr('src') || '').replace(/^data:image\/[a-z]+;base64,/, '');
+                drawMainCanvas();
+                renderZoomFromSelection();
             }
 
-            if (visB64 || irB64) {
-                $.ajax({
-                    url: '@Url.Action("ExtractForensicFeature", "ReferenceDocument")',
-                    type: 'POST',
-                    data: {
-                        visBase64: visB64,
-                        irBase64: irB64,
-                        featureType: type,
-                        x: magState.rectX,
-                        y: magState.rectY,
-                        width: magState.rectW,
-                        height: magState.rectH
-                    }
-                }).done(function (res) {
-                    if (res && res.success && res.imageBase64) {
-                        finalizeMagnifierSelection(type, res.imageBase64);
-                    } else {
-                        extractCanvasCrop(type);
-                    }
-                }).fail(function () {
-                    extractCanvasCrop(type);
-                });
+            var W = magState.imgNaturalW;
+            var H = magState.imgNaturalH;
+            var rx = Math.max(0, Math.min(magState.rectX, W - 5));
+            var ry = Math.max(0, Math.min(magState.rectY, H - 5));
+            var rw = Math.max(5, Math.min(magState.rectW, W - rx));
+            var rh = Math.max(5, Math.min(magState.rectH, H - ry));
+
+            var cropCanvas = document.createElement('canvas');
+
+            if (target === 'micro') {
+                // Mikrobaskı: 4x süper çözünürlük + kenar keskinleştirme
+                var zoom = 4;
+                var outW = Math.min(2400, Math.max(120, rw * zoom));
+                var outH = Math.round(rh * (outW / rw));
+                cropCanvas.width = outW;
+                cropCanvas.height = outH;
+
+                var ctx = cropCanvas.getContext('2d');
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = 'high';
+                ctx.drawImage(magState.imgElement, rx, ry, rw, rh, 0, 0, outW, outH);
+
+                try {
+                    applyQuickSharpen(cropCanvas, ctx);
+                } catch (e) { }
+
+                var b64 = cropCanvas.toDataURL('image/jpeg', 0.94);
+                var clean = b64.replace(/^data:image\/[a-z]+;base64,/, '');
+                finalizeMagnifierSelection('micro', clean);
             } else {
-                extractCanvasCrop(type);
+                // Filigran: Birebir orijinal çözünürlükte temiz ve berrak kırpım
+                cropCanvas.width = rw;
+                cropCanvas.height = rh;
+
+                var ctx = cropCanvas.getContext('2d');
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = 'high';
+                ctx.drawImage(magState.imgElement, rx, ry, rw, rh, 0, 0, rw, rh);
+
+                var b64 = cropCanvas.toDataURL('image/jpeg', 0.95);
+                var clean = b64.replace(/^data:image\/[a-z]+;base64,/, '');
+                finalizeMagnifierSelection('watermark', clean);
             }
         }
 
-        function extractCanvasCrop(type) {
-            type = type || magState.target || 'watermark';
-            var tempCanvas = document.createElement('canvas');
-            var zoom = (type === 'micro') ? 4 : 2;
-            tempCanvas.width = Math.min(2400, Math.max(100, magState.rectW * zoom));
-            tempCanvas.height = Math.round(magState.rectH * (tempCanvas.width / magState.rectW));
-            var tctx = tempCanvas.getContext('2d');
-            tctx.imageSmoothingEnabled = true;
-            tctx.imageSmoothingQuality = 'high';
-            tctx.drawImage(magState.imgElement,
-                magState.rectX, magState.rectY, magState.rectW, magState.rectH,
-                0, 0, tempCanvas.width, tempCanvas.height);
-            var b64 = tempCanvas.toDataURL('image/jpeg', 0.94);
-            var clean = b64.replace(/^data:image\/jpeg;base64,/, '');
+        function applyQuickSharpen(canvas, ctx) {
+            var imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            var d = imgData.data;
+            var w = canvas.width;
+            var h = canvas.height;
+            var buff = new Uint8ClampedArray(d);
 
-            finalizeMagnifierSelection(type, clean);
+            for (var y = 1; y < h - 1; y++) {
+                for (var x = 1; x < w - 1; x++) {
+                    var idx = (y * w + x) * 4;
+                    for (var c = 0; c < 3; c++) {
+                        var val = 3 * buff[idx + c]
+                            - 0.5 * buff[((y - 1) * w + x) * 4 + c]
+                            - 0.5 * buff[((y + 1) * w + x) * 4 + c]
+                            - 0.5 * buff[(y * w + x - 1) * 4 + c]
+                            - 0.5 * buff[(y * w + x + 1) * 4 + c];
+                        d[idx + c] = Math.max(0, Math.min(255, val));
+                    }
+                }
+            }
+            ctx.putImageData(imgData, 0, 0);
         }
 
         function finalizeMagnifierSelection(type, base64Data) {
-            var label = type === 'watermark' ? 'Büyüteç ile Seçildi (Filigran)' : 'Büyüteç ile Seçildi (Mikrobaskı 4x)';
+            type = (type === 'micro') ? 'micro' : 'watermark';
+            var label = (type === 'watermark') ? 'Büyüteç ile Seçildi (Filigran)' : 'Büyüteç ile Seçildi (Mikrobaskı 4x)';
+
             setLayerImage(type, base64Data, label);
 
             var modalEl = document.getElementById('modal-forensic-magnifier');
@@ -1892,16 +2112,17 @@
                     if (window.bootstrap && bootstrap.Modal) {
                         bootstrap.Modal.getOrCreateInstance(modalEl).hide();
                     }
-                } catch (e) {}
+                } catch (e) { }
                 $(modalEl).find('[data-bs-dismiss="modal"]').click();
             }
             playScanBeep(true);
 
-            // Hedeflenen katman önizleme kutusuna kaydır
-            var targetBox = document.getElementById('box-preview-' + type);
-            if (targetBox) {
-                targetBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }
+            setTimeout(function () {
+                var targetBox = document.getElementById('box-preview-' + type);
+                if (targetBox) {
+                    targetBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            }, 200);
         }
 
         /* ==========================================================================

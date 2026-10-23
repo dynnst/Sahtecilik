@@ -43,7 +43,22 @@ namespace Sahtecilik.Services
 
                 try
                 {
-                    using (var irBmp = CropBitmap(rawIr, x, y, width, height))
+                    // Koordinatları kaynak çözünürlüklerine göre orantılı normalize et
+                    int? irX = x, irY = y, irW = width, irH = height;
+                    if (rawIr != null && rawVis != null && x.HasValue && y.HasValue && width.HasValue && height.HasValue)
+                    {
+                        if (rawIr.Width != rawVis.Width || rawIr.Height != rawVis.Height)
+                        {
+                            double sx = (double)rawIr.Width / Math.Max(1, rawVis.Width);
+                            double sy = (double)rawIr.Height / Math.Max(1, rawVis.Height);
+                            irX = (int)Math.Round(x.Value * sx);
+                            irY = (int)Math.Round(y.Value * sy);
+                            irW = (int)Math.Round(width.Value * sx);
+                            irH = (int)Math.Round(height.Value * sy);
+                        }
+                    }
+
+                    using (var irBmp = CropBitmap(rawIr, irX, irY, irW, irH))
                     using (var visBmp = CropBitmap(rawVis, x, y, width, height))
                     {
                         if (irBmp != null)
@@ -55,10 +70,7 @@ namespace Sahtecilik.Services
                         }
                         else if (visBmp != null)
                         {
-                            using (var watermark = EnhanceSubstrateWatermark(visBmp, null))
-                            {
-                                return BitmapToBase64(watermark);
-                            }
+                            return BitmapToBase64(visBmp);
                         }
                     }
                 }
