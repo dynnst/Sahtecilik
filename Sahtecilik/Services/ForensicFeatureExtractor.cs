@@ -17,17 +17,18 @@ namespace Sahtecilik.Services
         /// Yüksek çözünürlüklü VIS ve IR taramalarından veya koaksiyel ışıktan (CD_IMAGECOAXVIS)
         /// kağıt substrat yoğunluğu ve kontrast analiz yöntemiyle Filigran görselini ayıklar.
         /// </summary>
-        public static string ExtractWatermarkBase64(string visBase64, string irBase64, string coaxBase64 = null)
+        public static string ExtractWatermarkBase64(string visBase64, string irBase64, string coaxBase64 = null, int? x = null, int? y = null, int? width = null, int? height = null)
         {
             try
             {
                 // 1) Cihaz donanımından doğrudan koaksiyel ışık (CD_IMAGECOAXVIS) geldiyse
                 if (!string.IsNullOrWhiteSpace(coaxBase64))
                 {
-                    using (var coaxBmp = Base64ToBitmap(coaxBase64))
+                    using (var rawCoax = Base64ToBitmap(coaxBase64))
                     {
-                        if (coaxBmp != null)
+                        if (rawCoax != null)
                         {
+                            using (var coaxBmp = CropBitmap(rawCoax, x, y, width, height))
                             using (var enhancedCoax = EnhanceSubstrateWatermark(coaxBmp, null))
                             {
                                 return BitmapToBase64(enhancedCoax);
@@ -37,30 +38,34 @@ namespace Sahtecilik.Services
                 }
 
                 // 2) IR ve VIS substrat yoğunluk farkı analizi
-                Bitmap irBmp = !string.IsNullOrWhiteSpace(irBase64) ? Base64ToBitmap(irBase64) : null;
-                Bitmap visBmp = !string.IsNullOrWhiteSpace(visBase64) ? Base64ToBitmap(visBase64) : null;
+                Bitmap rawIr = !string.IsNullOrWhiteSpace(irBase64) ? Base64ToBitmap(irBase64) : null;
+                Bitmap rawVis = !string.IsNullOrWhiteSpace(visBase64) ? Base64ToBitmap(visBase64) : null;
 
                 try
                 {
-                    if (irBmp != null)
+                    using (var irBmp = CropBitmap(rawIr, x, y, width, height))
+                    using (var visBmp = CropBitmap(rawVis, x, y, width, height))
                     {
-                        using (var watermark = EnhanceSubstrateWatermark(irBmp, visBmp))
+                        if (irBmp != null)
                         {
-                            return BitmapToBase64(watermark);
+                            using (var watermark = EnhanceSubstrateWatermark(irBmp, visBmp))
+                            {
+                                return BitmapToBase64(watermark);
+                            }
                         }
-                    }
-                    else if (visBmp != null)
-                    {
-                        using (var watermark = EnhanceSubstrateWatermark(visBmp, null))
+                        else if (visBmp != null)
                         {
-                            return BitmapToBase64(watermark);
+                            using (var watermark = EnhanceSubstrateWatermark(visBmp, null))
+                            {
+                                return BitmapToBase64(watermark);
+                            }
                         }
                     }
                 }
                 finally
                 {
-                    if (irBmp != null) irBmp.Dispose();
-                    if (visBmp != null) visBmp.Dispose();
+                    if (rawIr != null) rawIr.Dispose();
+                    if (rawVis != null) rawVis.Dispose();
                 }
             }
             catch
@@ -68,6 +73,30 @@ namespace Sahtecilik.Services
                 // Hata durumunda boş dön
             }
             return null;
+        }
+
+        private static Bitmap CropBitmap(Bitmap src, int? x, int? y, int? width, int? height)
+        {
+            if (src == null) return null;
+            if (!x.HasValue || !y.HasValue || !width.HasValue || !height.HasValue || width.Value <= 5 || height.Value <= 5)
+                return new Bitmap(src);
+
+            int imgW = src.Width;
+            int imgH = src.Height;
+            int cx = Math.Max(0, Math.Min(x.Value, imgW - 5));
+            int cy = Math.Max(0, Math.Min(y.Value, imgH - 5));
+            int cw = Math.Max(5, Math.Min(width.Value, imgW - cx));
+            int ch = Math.Max(5, Math.Min(height.Value, imgH - cy));
+
+            var cropped = new Bitmap(cw, ch, PixelFormat.Format24bppRgb);
+            using (var g = Graphics.FromImage(cropped))
+            {
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.SmoothingMode = SmoothingMode.HighQuality;
+                g.DrawImage(src, new Rectangle(0, 0, cw, ch), new Rectangle(cx, cy, cw, ch), GraphicsUnit.Pixel);
+            }
+            return cropped;
         }
 
         /// <summary>

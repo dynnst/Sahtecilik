@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -1946,7 +1946,7 @@ namespace Sahtecilik.Controllers
             {
                 if (string.Equals(featureType, "watermark", StringComparison.OrdinalIgnoreCase))
                 {
-                    string res = ForensicFeatureExtractor.ExtractWatermarkBase64(visBase64, irBase64);
+                    string res = ForensicFeatureExtractor.ExtractWatermarkBase64(visBase64, irBase64, null, x, y, width, height);
                     return Json(new { success = !string.IsNullOrWhiteSpace(res), imageBase64 = res });
                 }
                 else
