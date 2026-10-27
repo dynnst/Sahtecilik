@@ -1,4 +1,4 @@
-using System.Data.Entity;
+﻿using System.Data.Entity;
 using System.Linq;
 using System.Web.Mvc;
 using Sahtecilik.Data;
@@ -59,6 +59,26 @@ namespace Sahtecilik.Controllers
                 : new System.Collections.Generic.List<InspectionCase>();
 
             return View();
+        }
+        [AllowAnonymous]
+        public ActionResult Error()
+        {
+            Response.StatusCode = 500;
+            return View("~/Views/Shared/Error.cshtml");
+        }
+
+        [AllowAnonymous]
+        public ActionResult NotFound()
+        {
+            Response.StatusCode = 404;
+            return View("~/Views/Shared/NotFound.cshtml");
+        }
+
+        [AllowAnonymous]
+        public ActionResult Unauthorized()
+        {
+            Response.StatusCode = 403;
+            return View("~/Views/Shared/Unauthorized.cshtml");
         }
     }
 }

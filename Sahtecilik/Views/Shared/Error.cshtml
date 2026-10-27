@@ -1,14 +1,97 @@
-﻿<!DOCTYPE html>
-<html>
+@{
+    Layout = null;
+    Response.StatusCode = 500;
+    Response.TrySkipIisCustomErrors = true;
+}
+<!DOCTYPE html>
+<html lang="tr">
 <head>
-<meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
-    <meta name="viewport" content="width=device-width" />
-    <title>Hata</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sistem Hatası (500)</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+            color: #f8fafc;
+        }
+        .error-container {
+            background: #ffffff;
+            color: #1e293b;
+            border-radius: 12px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+            max-width: 520px;
+            padding: 40px;
+            text-align: center;
+        }
+        .error-code {
+            color: #e11d48;
+            font-size: 72px;
+            font-weight: 800;
+            line-height: 1;
+            margin-bottom: 10px;
+        }
+        .error-title {
+            color: #0f172a;
+            font-size: 22px;
+            font-weight: 700;
+            margin-bottom: 15px;
+        }
+        .error-message {
+            color: #64748b;
+            font-size: 15px;
+            line-height: 1.6;
+            margin-bottom: 30px;
+        }
+        .error-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            justify-content: center;
+        }
+        .btn {
+            border: 0;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            padding: 10px 22px;
+            text-decoration: none;
+            transition: all 0.2s ease;
+            font-size: 14px;
+        }
+        .btn-primary {
+            background: #e11d48;
+            color: #fff;
+        }
+        .btn-primary:hover {
+            background: #be123c;
+        }
+        .btn-secondary {
+            background: #e2e8f0;
+            color: #334155;
+        }
+        .btn-secondary:hover {
+            background: #cbd5e1;
+        }
+    </style>
 </head>
 <body>
-    <hgroup>
-        <h1>Hata.</h1>
-        <h2>İsteğiniz işlenirken bir hata oluştu.</h2>
-    </hgroup>
+    <main class="error-container">
+        <div class="error-code">500</div>
+        <h1 class="error-title">İşlem Sırasında Bir Hata Oluştu</h1>
+        <p class="error-message">
+            Talebiniz işlenirken beklenmeyen bir durum meydana geldi. Güvenlik ve sistem bütünlüğü korunmuştur. Lütfen tekrar deneyiniz veya sistem yöneticinize başvurunuz.
+        </p>
+        <div class="error-actions">
+            <a href="@Url.Action("Index", "Home")" class="btn btn-primary">Ana Sayfaya Dön</a>
+            <a href="javascript:history.back();" class="btn btn-secondary">Önceki Sayfa</a>
+        </div>
+    </main>
 </body>
 </html>

@@ -1,4 +1,4 @@
-namespace Sahtecilik.Migrations
+﻿namespace Sahtecilik.Migrations
 {
     using System;
     using System.Data.Entity;
@@ -14,7 +14,7 @@ namespace Sahtecilik.Migrations
             AutomaticMigrationsEnabled = true;
             // Permit automatic migrations that may cause data loss. This is useful
             // during development but should be avoided in production.
-            AutomaticMigrationDataLossAllowed = true;
+            AutomaticMigrationDataLossAllowed = false;
             ContextKey = "Sahtecilik.Data.AppDbContext";
         }
 
