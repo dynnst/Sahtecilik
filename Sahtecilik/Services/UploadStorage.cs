@@ -12,13 +12,15 @@ namespace Sahtecilik.Services
         {
             get
             {
-                var configured = ConfigurationManager.AppSettings["UploadStorageRoot"];
+                // 1. CEZAM projesinde kullanılan ExternalFileStorageRoot öncelikli okunur
+                var configured = ConfigurationManager.AppSettings["ExternalFileStorageRoot"]
+                                 ?? ConfigurationManager.AppSettings["UploadStorageRoot"];
                 if (!string.IsNullOrWhiteSpace(configured))
                 {
                     return Path.GetFullPath(configured.Trim());
                 }
 
-                // Web uygulaması içinde çalışıyorsa varsayılan olarak web kök dizinini kullan
+                // 2. Web uygulaması içinde çalışıyorsa varsayılan olarak web kök dizinini kullan
                 if (System.Web.Hosting.HostingEnvironment.IsHosted)
                 {
                     var appRoot = System.Web.Hosting.HostingEnvironment.MapPath("~/");
@@ -26,7 +28,7 @@ namespace Sahtecilik.Services
                         return Path.GetFullPath(appRoot);
                 }
 
-                // Web dışında veya test ortamında uygulama dizinini kullan
+                // 3. Web dışında veya test ortamında uygulama dizinini kullan
                 var baseDir = AppDomain.CurrentDomain.BaseDirectory;
                 if (!string.IsNullOrWhiteSpace(baseDir) && !baseDir.Contains("System32") && !baseDir.Contains("SysWOW64"))
                 {
@@ -40,12 +42,21 @@ namespace Sahtecilik.Services
                     return Path.GetFullPath(baseDir);
                 }
 
-                // Proje dizini kontrolü
-                var projPath = @"c:\Users\fb\source\repos\Sahtecilik-master\Sahtecilik-master\Sahtecilik";
+                // 4. Masaüstü veri klasörü kontrolü (CEZAM uyumlu: C:\Users\Naşit\Desktop\veri)
+                try
+                {
+                    var desktopVeri = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "veri");
+                    if (Directory.Exists(desktopVeri))
+                        return Path.GetFullPath(desktopVeri);
+                }
+                catch { }
+
+                // 5. Proje dizini kontrolü
+                var projPath = @"c:\Users\Naşit\source\repos\Sahtecilik\Sahtecilik";
                 if (Directory.Exists(projPath))
                     return projPath;
 
-                // Son çare yedek yol
+                // 6. Son çare yedek yol
                 return Path.GetFullPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "sahte"));
             }
         }
@@ -90,19 +101,61 @@ namespace Sahtecilik.Services
 
             var relative = normalized.Substring(UploadsVirtualRoot.Length)
                 .Replace('/', Path.DirectorySeparatorChar);
-            var external = GetSafePath(Path.Combine(RootPath, "Uploads"), relative);
-            if (File.Exists(external))
-                return external;
 
+            // 1. Dış Depolama (ExternalFileStorageRoot / Uploads / relative)
             try
             {
-                var desktopSahte = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "sahte", "Uploads", relative);
-                if (File.Exists(desktopSahte))
-                    return desktopSahte;
+                var external = GetSafePath(Path.Combine(RootPath, "Uploads"), relative);
+                if (File.Exists(external))
+                    return external;
             }
             catch { }
 
-            return legacyMapPath != null ? legacyMapPath(virtualPath) : external;
+            // 2. Dış Depolama doğrudan RootPath altında (Uploads olmadan)
+            try
+            {
+                var directInRoot = GetSafePath(RootPath, relative);
+                if (File.Exists(directInRoot))
+                    return directInRoot;
+            }
+            catch { }
+
+            // 3. CEZAM files klasörü yapısı (RootPath / files / relative veya doğrudan dosya adı)
+            try
+            {
+                var inFiles = Path.Combine(RootPath, "files", relative);
+                if (File.Exists(inFiles))
+                    return inFiles;
+
+                var inFilesFlat = Path.Combine(RootPath, "files", Path.GetFileName(relative));
+                if (File.Exists(inFilesFlat))
+                    return inFilesFlat;
+            }
+            catch { }
+
+            // 4. Proje içi yerel klasör fallback (~/Uploads/...)
+            if (legacyMapPath != null)
+            {
+                try
+                {
+                    var legacy = legacyMapPath(virtualPath);
+                    if (!string.IsNullOrWhiteSpace(legacy) && File.Exists(legacy))
+                        return legacy;
+                }
+                catch { }
+            }
+
+            // 5. Masaüstü veri klasörü Uploads
+            try
+            {
+                var desktopVeri = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "veri", "Uploads", relative);
+                if (File.Exists(desktopVeri))
+                    return desktopVeri;
+            }
+            catch { }
+
+            // 6. Dosya henüz mevcut değilse varsayılan dış yükleme yolunu döndür (yazma işlemleri için)
+            return GetSafePath(Path.Combine(RootPath, "Uploads"), relative);
         }
 
         public static string TryMapUploadsVirtualPath(string virtualPath, Func<string, string> legacyMapPath = null)

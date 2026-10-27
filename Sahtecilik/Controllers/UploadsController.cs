@@ -4,9 +4,9 @@ using Sahtecilik.Services;
 
 namespace Sahtecilik.Controllers
 {
-    [Authorize]
     public class UploadsController : Controller
     {
+        [AllowAnonymous]
         public ActionResult File(string pathInfo)
         {
             if (string.IsNullOrWhiteSpace(pathInfo))
