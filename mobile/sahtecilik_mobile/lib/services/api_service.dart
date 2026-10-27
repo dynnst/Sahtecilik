@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/reference_models.dart';
 import 'forensic_triage_service.dart';
 
 class ApiService {
@@ -22,7 +23,7 @@ class ApiService {
   static Future<bool> testConnection() async {
     try {
       final baseUrl = await getServerUrl();
-      final uri = Uri.parse('$baseUrl/Inspection/Index');
+      final uri = Uri.parse('$baseUrl/Inspection/GetReferenceCatalog');
       final res = await http.get(uri).timeout(const Duration(seconds: 4));
       return res.statusCode >= 200 && res.statusCode < 400;
     } catch (_) {
@@ -30,41 +31,166 @@ class ApiService {
     }
   }
 
-  /// Belge görselini ve MRZ metnini inceler.
-  /// Sunucuya erişilebilirse sunucudaki derin öğrenme modelini kullanır.
-  /// Sunucuya ulaşılamazsa veya internet yoksa cihaz üzerindeki yerel adli motoru (ForensicTriageService) çalıştırır.
+  /// Sunucudaki Altın Standart Referans Belgeleri listeler
+  static Future<List<ReferenceCatalogItem>> fetchReferenceCatalog({
+    String? search,
+    String? country,
+  }) async {
+    try {
+      final baseUrl = await getServerUrl();
+      final queryParams = <String, String>{};
+      if (search != null && search.trim().isNotEmpty) {
+        queryParams['search'] = search.trim();
+      }
+      if (country != null && country.trim().isNotEmpty) {
+        queryParams['country'] = country.trim();
+      }
+
+      final uri = Uri.parse('$baseUrl/Inspection/GetReferenceCatalog')
+          .replace(queryParameters: queryParams.isNotEmpty ? queryParams : null);
+
+      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      if (res.statusCode == 200) {
+        final body = json.decode(res.body) as Map<String, dynamic>;
+        if (body['success'] == true && body['data'] is List) {
+          final list = body['data'] as List;
+          return list.map((item) {
+            final map = item as Map<String, dynamic>;
+            // URL'leri tam sunucu URL'sine normalize et
+            _normalizeUrls(map, baseUrl);
+            return ReferenceCatalogItem.fromJson(map);
+          }).toList();
+        }
+      }
+    } catch (_) {
+      // Ağ hatası durumunda boş liste döner
+    }
+    return [];
+  }
+
+  /// Belirli bir referans belgenin 5 katmanlı spektral görsellerini ve bölgelerini çeker
+  static Future<ReferenceDocumentDetail?> fetchReferenceDetails(int id) async {
+    try {
+      final baseUrl = await getServerUrl();
+      final uri = Uri.parse('$baseUrl/Inspection/GetReferenceDetails?id=$id');
+      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+
+      if (res.statusCode == 200) {
+        final body = json.decode(res.body) as Map<String, dynamic>;
+        if (body['success'] == true) {
+          _normalizeUrls(body, baseUrl);
+          return ReferenceDocumentDetail.fromJson(body);
+        }
+      }
+    } catch (_) {
+      // Ağ hatası
+    }
+    return null;
+  }
+
+  /// Belge görselinden veya MRZ satırından belgeyi otomatik tespit eder
+  static Future<Map<String, dynamic>> autoDetectDocument({
+    File? image,
+    String? rawMrz,
+  }) async {
+    try {
+      final baseUrl = await getServerUrl();
+      final uri = Uri.parse('$baseUrl/Inspection/AutoDetectDocument');
+      final request = http.MultipartRequest('POST', uri);
+
+      if (rawMrz != null && rawMrz.trim().isNotEmpty) {
+        request.fields['rawMrz'] = rawMrz.trim();
+      }
+
+      if (image != null && await image.exists()) {
+        final stream = http.ByteStream(image.openRead());
+        final length = await image.length();
+        request.files.add(http.MultipartFile(
+          'image',
+          stream,
+          length,
+          filename: 'autodetect_doc.jpg',
+        ));
+      }
+
+      final streamedResponse = await request.send().timeout(const Duration(seconds: 12));
+      final response = await http.Response.fromStream(streamedResponse);
+
+      if (response.statusCode == 200) {
+        return json.decode(response.body) as Map<String, dynamic>;
+      }
+    } catch (e) {
+      return {'success': false, 'message': 'Otomatik tespit sunucusuna ulaşılamadı: $e'};
+    }
+    return {'success': false, 'message': 'Tespit başarısız oldu.'};
+  }
+
+  /// Belge görselini (VIS, UV, IR, Filigran, Mikro) ve MRZ metnini inceler.
+  /// Sunucuya erişilebilirse sunucudaki derin öğrenme ve 5 spektral katman motorunu çalıştırır.
+  /// Sunucuya ulaşılamazsa cihaz üzerindeki yerel adli motoru (ForensicTriageService) çalıştırır.
   static Future<Map<String, dynamic>> uploadAndAnalyze({
     File? visImage,
+    File? uvImage,
+    File? irImage,
+    File? watermarkImage,
+    File? microImage,
     String? manualMrz,
+    int? referenceDocumentId,
+    String? operatorName,
+    String? operatorSicil,
   }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final opName = operatorName ?? prefs.getString('operator_name') ?? 'Adli İnceleme Uzmanı';
+    final opSicil = operatorSicil ?? prefs.getString('operator_sicil') ?? '123456';
+
     // 1. Sunucuya Göndermeyi Dene
     try {
       final baseUrl = await getServerUrl();
       final uri = Uri.parse('$baseUrl/Inspection/RunUnifiedAnalysis');
 
       final request = http.MultipartRequest('POST', uri);
+
       if (manualMrz != null && manualMrz.isNotEmpty) {
         request.fields['manualMrz'] = manualMrz;
       }
+      if (referenceDocumentId != null && referenceDocumentId > 0) {
+        request.fields['referenceDocumentId'] = referenceDocumentId.toString();
+      }
+      request.fields['operatorName'] = opName;
+      request.fields['operatorSicil'] = opSicil;
 
+      // Dosyaları ekle
       if (visImage != null && await visImage.exists()) {
-        final stream = http.ByteStream(visImage.openRead());
-        final length = await visImage.length();
-        final multipartFile = http.MultipartFile(
-          'visImage',
-          stream,
-          length,
-          filename: 'mobile_doc.jpg',
-        );
-        request.files.add(multipartFile);
+        request.files.add(await http.MultipartFile.fromPath('visImage', visImage.path));
+      }
+      if (uvImage != null && await uvImage.exists()) {
+        request.files.add(await http.MultipartFile.fromPath('uvImage', uvImage.path));
+      }
+      if (irImage != null && await irImage.exists()) {
+        request.files.add(await http.MultipartFile.fromPath('irImage', irImage.path));
+      }
+      if (watermarkImage != null && await watermarkImage.exists()) {
+        request.files.add(await http.MultipartFile.fromPath('watermarkImage', watermarkImage.path));
+      }
+      if (microImage != null && await microImage.exists()) {
+        request.files.add(await http.MultipartFile.fromPath('microImage', microImage.path));
       }
 
-      final streamedResponse = await request.send().timeout(const Duration(seconds: 15));
+      final streamedResponse = await request.send().timeout(const Duration(seconds: 18));
       final response = await http.Response.fromStream(streamedResponse);
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body) as Map<String, dynamic>;
         data['source'] = 'Server';
+
+        // URL normalizasyonu
+        if (data['reference'] is Map) {
+          _normalizeUrls(data['reference'] as Map<String, dynamic>, baseUrl);
+        }
+        if (data['submitted'] is Map) {
+          _normalizeUrls(data['submitted'] as Map<String, dynamic>, baseUrl);
+        }
+
         return data;
       }
     } catch (_) {
@@ -105,5 +231,17 @@ class ApiService {
       'success': false,
       'message': 'İncelenecek görsel bulunamadı.',
     };
+  }
+
+  static void _normalizeUrls(Map<String, dynamic> map, String baseUrl) {
+    const keys = ['visUrl', 'uvUrl', 'irUrl', 'watermarkUrl', 'microUrl'];
+    for (final k in keys) {
+      if (map[k] is String) {
+        final val = map[k] as String;
+        if (val.startsWith('/')) {
+          map[k] = '$baseUrl$val';
+        }
+      }
+    }
   }
 }

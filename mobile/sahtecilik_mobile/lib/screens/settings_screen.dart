@@ -121,6 +121,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   // Hızlı IP Kısayolları
                   Wrap(
                     spacing: 8,
+                    runSpacing: 6,
                     children: [
                       ActionChip(
                         avatar: const Icon(Icons.computer, size: 16),
@@ -137,6 +138,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         onPressed: () {
                           setState(() {
                             _serverUrlController.text = 'http://10.0.2.2:44324';
+                          });
+                        },
+                      ),
+                      ActionChip(
+                        avatar: const Icon(Icons.laptop, size: 16),
+                        label: const Text('Localhost (44324)'),
+                        onPressed: () {
+                          setState(() {
+                            _serverUrlController.text = 'https://localhost:44324';
                           });
                         },
                       ),

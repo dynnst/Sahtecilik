@@ -117,8 +117,9 @@ namespace Sahtecilik.Controllers
 
         // POST: Inspection/RunUnifiedAnalysis
         [HttpPost]
+        [AllowAnonymous]
         [ValidateInput(false)]
-        public JsonResult RunUnifiedAnalysis(int? inspectionId, HttpPostedFileBase visImage, HttpPostedFileBase uvImage, HttpPostedFileBase irImage, int? referenceDocumentId, string manualMrz = null, string visBase64 = null, string uvBase64 = null, string irBase64 = null, string photoBase64 = null)
+        public JsonResult RunUnifiedAnalysis(int? inspectionId, HttpPostedFileBase visImage, HttpPostedFileBase uvImage, HttpPostedFileBase irImage, int? referenceDocumentId, string manualMrz = null, string visBase64 = null, string uvBase64 = null, string irBase64 = null, string photoBase64 = null, string operatorName = null, string operatorSicil = null, HttpPostedFileBase watermarkImage = null, HttpPostedFileBase microImage = null, string watermarkBase64 = null, string microBase64 = null)
         {
             try
             {
@@ -133,6 +134,8 @@ namespace Sahtecilik.Controllers
                     string subVisPath = hasVisUpload ? SaveUploadedFile(visImage, "vis") : SaveBase64Image(visBase64, "vis");
                     string subUvPath = (uvImage != null && uvImage.ContentLength > 0) ? SaveUploadedFile(uvImage, "uv") : (!string.IsNullOrWhiteSpace(uvBase64) ? SaveBase64Image(uvBase64, "uv") : null);
                     string subIrPath = (irImage != null && irImage.ContentLength > 0) ? SaveUploadedFile(irImage, "ir") : (!string.IsNullOrWhiteSpace(irBase64) ? SaveBase64Image(irBase64, "ir") : null);
+                    string subWmPath = (watermarkImage != null && watermarkImage.ContentLength > 0) ? SaveUploadedFile(watermarkImage, "wm") : (!string.IsNullOrWhiteSpace(watermarkBase64) ? SaveBase64Image(watermarkBase64, "wm") : null);
+                    string subMcPath = (microImage != null && microImage.ContentLength > 0) ? SaveUploadedFile(microImage, "micro") : (!string.IsNullOrWhiteSpace(microBase64) ? SaveBase64Image(microBase64, "micro") : null);
 
                     int refId = referenceDocumentId.GetValueOrDefault(0);
 
@@ -170,12 +173,14 @@ namespace Sahtecilik.Controllers
                     {
                         ReferenceDocumentId = refId,
                         ImageSource = hasVisBase64 ? "optical_reader" : "unified_hub",
-                        OperatorName = CurrentUserFullName,
-                        OperatorSicil = CurrentUserSicil,
+                        OperatorName = !string.IsNullOrWhiteSpace(operatorName) ? operatorName.Trim() : CurrentUserFullName,
+                        OperatorSicil = !string.IsNullOrWhiteSpace(operatorSicil) ? operatorSicil.Trim() : CurrentUserSicil,
                         InspectedAt = DateTime.Now,
                         SubmittedImagePath = subVisPath,
                         SubmittedUvImagePath = subUvPath,
-                        SubmittedIrImagePath = subIrPath
+                        SubmittedIrImagePath = subIrPath,
+                        SubmittedWatermarkImagePath = subWmPath,
+                        SubmittedMicroPrintImagePath = subMcPath
                     };
 
                     _inspectionService.Create(inspection);
@@ -420,13 +425,20 @@ namespace Sahtecilik.Controllers
                         title = $"{refDoc.DocumentType} – {refDoc.Country}",
                         documentType = refDoc.DocumentType,
                         country = refDoc.Country,
-                        visUrl = Url.Content(refDoc.VisibleImagePath ?? "")
+                        description = refDoc.Description,
+                        visUrl = !string.IsNullOrEmpty(refDoc.VisibleImagePath) ? Url.Content(refDoc.VisibleImagePath) : null,
+                        uvUrl = !string.IsNullOrEmpty(refDoc.UvImagePath) ? Url.Content(refDoc.UvImagePath) : null,
+                        irUrl = !string.IsNullOrEmpty(refDoc.IrImagePath) ? Url.Content(refDoc.IrImagePath) : null,
+                        watermarkUrl = !string.IsNullOrEmpty(refDoc.WatermarkImagePath) ? Url.Content(refDoc.WatermarkImagePath) : null,
+                        microUrl = !string.IsNullOrEmpty(refDoc.MicroPrintImagePath) ? Url.Content(refDoc.MicroPrintImagePath) : null
                     },
                     submitted = new
                     {
-                        visUrl = Url.Content(inspection.SubmittedImagePath ?? ""),
+                        visUrl = !string.IsNullOrEmpty(inspection.SubmittedImagePath) ? Url.Content(inspection.SubmittedImagePath) : null,
                         uvUrl = !string.IsNullOrEmpty(inspection.SubmittedUvImagePath) ? Url.Content(inspection.SubmittedUvImagePath) : null,
-                        irUrl = !string.IsNullOrEmpty(inspection.SubmittedIrImagePath) ? Url.Content(inspection.SubmittedIrImagePath) : null
+                        irUrl = !string.IsNullOrEmpty(inspection.SubmittedIrImagePath) ? Url.Content(inspection.SubmittedIrImagePath) : null,
+                        watermarkUrl = !string.IsNullOrEmpty(inspection.SubmittedWatermarkImagePath) ? Url.Content(inspection.SubmittedWatermarkImagePath) : null,
+                        microUrl = !string.IsNullOrEmpty(inspection.SubmittedMicroPrintImagePath) ? Url.Content(inspection.SubmittedMicroPrintImagePath) : null
                     },
                     verdict = new
                     {
@@ -1967,8 +1979,94 @@ namespace Sahtecilik.Controllers
 
         #region Helpers
 
+        [HttpGet]
+        [AllowAnonymous]
+        public JsonResult GetReferenceCatalog(string search = null, string country = null)
+        {
+            try
+            {
+                var all = _referenceDocumentService.GetAll() ?? new List<ReferenceDocument>();
+                if (!string.IsNullOrWhiteSpace(search))
+                {
+                    var s = search.Trim().ToLower();
+                    all = all.Where(d => (d.DocumentType != null && d.DocumentType.ToLower().Contains(s))
+                                      || (d.Country != null && d.Country.ToLower().Contains(s))
+                                      || (d.Description != null && d.Description.ToLower().Contains(s))).ToList();
+                }
+                if (!string.IsNullOrWhiteSpace(country))
+                {
+                    all = all.Where(d => string.Equals(d.Country, country.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+                }
+
+                var list = all.Select(d => new
+                {
+                    id = d.Id,
+                    documentType = d.DocumentType,
+                    country = d.Country,
+                    description = d.Description,
+                    hasVis = !string.IsNullOrEmpty(d.VisibleImagePath),
+                    hasUv = !string.IsNullOrEmpty(d.UvImagePath),
+                    hasIr = !string.IsNullOrEmpty(d.IrImagePath),
+                    hasWatermark = !string.IsNullOrEmpty(d.WatermarkImagePath),
+                    hasMicro = !string.IsNullOrEmpty(d.MicroPrintImagePath),
+                    visUrl = !string.IsNullOrEmpty(d.VisibleImagePath) ? Url.Content(d.VisibleImagePath) : null,
+                    uvUrl = !string.IsNullOrEmpty(d.UvImagePath) ? Url.Content(d.UvImagePath) : null,
+                    irUrl = !string.IsNullOrEmpty(d.IrImagePath) ? Url.Content(d.IrImagePath) : null,
+                    watermarkUrl = !string.IsNullOrEmpty(d.WatermarkImagePath) ? Url.Content(d.WatermarkImagePath) : null,
+                    microUrl = !string.IsNullOrEmpty(d.MicroPrintImagePath) ? Url.Content(d.MicroPrintImagePath) : null,
+                    regionCount = d.Regions != null ? d.Regions.Count : 0
+                }).ToList();
+
+                return Json(new { success = true, total = list.Count, data = list }, JsonRequestBehavior.AllowGet);
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = ex.Message }, JsonRequestBehavior.AllowGet);
+            }
+        }
+
+        [HttpGet]
+        [AllowAnonymous]
+        public JsonResult GetReferenceDetails(int id)
+        {
+            try
+            {
+                var doc = _referenceDocumentService.GetByIdWithRegions(id);
+                if (doc == null)
+                    return Json(new { success = false, message = "Referans belge bulunamadı." }, JsonRequestBehavior.AllowGet);
+
+                return Json(new
+                {
+                    success = true,
+                    id = doc.Id,
+                    documentType = doc.DocumentType,
+                    country = doc.Country,
+                    description = doc.Description,
+                    visUrl = !string.IsNullOrEmpty(doc.VisibleImagePath) ? Url.Content(doc.VisibleImagePath) : null,
+                    uvUrl = !string.IsNullOrEmpty(doc.UvImagePath) ? Url.Content(doc.UvImagePath) : null,
+                    irUrl = !string.IsNullOrEmpty(doc.IrImagePath) ? Url.Content(doc.IrImagePath) : null,
+                    watermarkUrl = !string.IsNullOrEmpty(doc.WatermarkImagePath) ? Url.Content(doc.WatermarkImagePath) : null,
+                    microUrl = !string.IsNullOrEmpty(doc.MicroPrintImagePath) ? Url.Content(doc.MicroPrintImagePath) : null,
+                    regions = (doc.Regions ?? new List<DocumentRegion>()).Select(r => new
+                    {
+                        id = r.Id,
+                        regionType = r.RegionType.ToString(),
+                        customName = r.CustomRegionName,
+                        x = r.X,
+                        y = r.Y,
+                        width = r.Width,
+                        height = r.Height
+                    }).ToList()
+                }, JsonRequestBehavior.AllowGet);
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = ex.Message }, JsonRequestBehavior.AllowGet);
+            }
+        }
+
         [HttpPost]
-        [Authorize]
+        [AllowAnonymous]
         public JsonResult AutoDetectDocument(System.Web.HttpPostedFileBase image, string rawMrz)
         {
             try

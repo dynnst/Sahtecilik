@@ -42,10 +42,10 @@ class SecurityGlossaryService {
       id: 'watermark',
       title: 'Watermark (Filigran)',
       category: 'Kağıt Güvenliği',
-      description: 'Kağıt hamurunun üretimi sırasında lif yoğunluğu değiştirilerek oluşturulan, ışığa tutulduğunda görünen ton geçişli desen.',
+      description: 'Kağıt hamurunun üretimi sırasında lif yoğunluğu değiştirilerek oluşturulan, ışığa tutulduğunda görünen çok kademeli gölgeli desen.',
       howToInspect: 'Belgeyi arkadan gelen güçlü bir ışığa tutun. Açık ve koyu ton geçişlerini kontrol edin.',
-      forgeryIndicators: 'Yüzeye basılmış sahte filigranlar UV ışık altında parlar veya ışığa tutulmadan da yüzeyde iz bırakır.',
-      layer: 'vis',
+      forgeryIndicators: 'Yüzeye baskı veya kimyasal vernikle yapılmış sahte filigranlar UV ışık altında parlar veya ışığa tutulmadan da yüzeyde iz bırakır.',
+      layer: 'watermark',
     ),
     SecurityTerm(
       id: 'uv_fluorescence',
@@ -73,6 +73,24 @@ class SecurityGlossaryService {
       howToInspect: 'Arka plan zeminindeki renk geçişlerinin pürüzsüz ve dalgasız olduğunu kontrol edin.',
       forgeryIndicators: 'Standart CMYK yazıcılarda renk geçişi nokta nokta (tramlı) görünür, pürüzsüz degrade oluşturamaz.',
       layer: 'vis',
+    ),
+    SecurityTerm(
+      id: 'intaglio',
+      title: 'Intaglio (Çukur / Kabartma Baskı)',
+      category: 'Dokunsal Güvenlik',
+      description: 'Yüksek basınç altında metal kalıplarla kağıda aktarılan ve parmak uçlarıyla hissedilebilen kabartmalı mürekkep tabakası.',
+      howToInspect: 'Parmak ucunuzla belge başlığı veya portre çerçevesindeki kabartma dokusunu yoklayın.',
+      forgeryIndicators: 'Fotokopi veya düz ofset baskılarda kabartma hissi oluşmaz, yüzey tamamen kaygan ve düzdür.',
+      layer: 'vis',
+    ),
+    SecurityTerm(
+      id: 'sewing_thread',
+      title: 'Dikiş İpliği & Cilt Güvenliği',
+      category: 'Fiziksel Cilt Güvenliği',
+      description: 'Pasaport formalarını bir arada tutan, UV ışık altında çok renkli parlayan özel sentetik güvenlik ipliği.',
+      howToInspect: 'Pasaportun orta sayfasına giderek dikiş ipliğini UV ışık altında ve büyüteçle kontrol edin.',
+      forgeryIndicators: 'Sayfa ekleme/değiştirme durumlarında dikiş ipliği delikleri genişlemiş, yıpranmış veya farklı renkte iplik kullanılmıştır.',
+      layer: 'uv',
     ),
   ];
 

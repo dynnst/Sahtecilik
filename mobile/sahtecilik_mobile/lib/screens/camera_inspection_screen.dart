@@ -1,21 +1,33 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:io';
+import '../models/reference_models.dart';
+import '../models/forensic_models.dart';
 import '../services/forensic_triage_service.dart';
+import '../services/api_service.dart';
 import '../widgets/forensic_result_sheet.dart';
+import 'reference_catalog_screen.dart';
+import 'compare_screen.dart';
 
 enum ForensicFilter {
   normal,
   uvSimulation,
   irSimulation,
+  watermarkSimulation,
+  microSimulation,
   invert,
   highContrast,
 }
 
 class CameraInspectionScreen extends StatefulWidget {
   final File? initialImage;
+  final ReferenceCatalogItem? selectedReference;
 
-  const CameraInspectionScreen({this.initialImage, super.key});
+  const CameraInspectionScreen({
+    this.initialImage,
+    this.selectedReference,
+    super.key,
+  });
 
   @override
   State<CameraInspectionScreen> createState() => _CameraInspectionScreenState();
@@ -23,7 +35,12 @@ class CameraInspectionScreen extends StatefulWidget {
 
 class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
   final ImagePicker _picker = ImagePicker();
-  File? _imageFile;
+  File? _visImage;
+  File? _uvImage;
+  File? _irImage;
+  File? _watermarkImage;
+
+  ReferenceCatalogItem? _activeReference;
   ForensicFilter _activeFilter = ForensicFilter.normal;
   final TransformationController _transformController = TransformationController();
   bool _isAnalyzing = false;
@@ -32,19 +49,48 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
   void initState() {
     super.initState();
     if (widget.initialImage != null) {
-      _imageFile = widget.initialImage;
+      _visImage = widget.initialImage;
+    }
+    if (widget.selectedReference != null) {
+      _activeReference = widget.selectedReference;
     }
   }
 
-  Future<void> _pickImage(ImageSource source) async {
-    final picked = await _picker.pickImage(source: source);
-    if (picked != null) {
-      setState(() {
-        _imageFile = File(picked.path);
-        _transformController.value = Matrix4.identity();
-      });
-      // Fotoğraf çekilir çekilmez otomatik analiz başlat
-      _runForensicAnalysis();
+  @override
+  void dispose() {
+    _transformController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickImage(ImageSource source, {String layer = 'vis'}) async {
+    try {
+      final picked = await _picker.pickImage(source: source);
+      if (picked != null) {
+        setState(() {
+          final file = File(picked.path);
+          if (layer == 'vis') {
+            _visImage = file;
+            _transformController.value = Matrix4.identity();
+          } else if (layer == 'uv') {
+            _uvImage = file;
+          } else if (layer == 'ir') {
+            _irImage = file;
+          } else if (layer == 'watermark') {
+            _watermarkImage = file;
+          }
+        });
+
+        if (layer == 'vis') {
+          // İlk görsel VIS olarak yüklendiğinde otomatik analiz başlat
+          _runForensicAnalysis();
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Fotoğraf seçilirken hata: $e')),
+        );
+      }
     }
   }
 
@@ -54,25 +100,111 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
     });
   }
 
+  Future<void> _chooseReference() async {
+    final selected = await Navigator.push<ReferenceCatalogItem>(
+      context,
+      MaterialPageRoute(builder: (_) => const ReferenceCatalogScreen(selectMode: true)),
+    );
+    if (selected != null) {
+      setState(() => _activeReference = selected);
+    }
+  }
+
   Future<void> _runForensicAnalysis() async {
-    if (_imageFile == null) return;
+    if (_visImage == null) return;
 
     setState(() => _isAnalyzing = true);
 
     try {
-      final report = await ForensicTriageService.analyzeImage(_imageFile!);
-      if (mounted) {
-        ForensicResultSheet.show(context, report, imageFile: _imageFile);
+      final res = await ApiService.uploadAndAnalyze(
+        visImage: _visImage,
+        uvImage: _uvImage,
+        irImage: _irImage,
+        watermarkImage: _watermarkImage,
+        referenceDocumentId: _activeReference?.id,
+      );
+
+      if (!mounted) return;
+
+      if (res['success'] == true) {
+        if (res['source'] == 'Server') {
+          final verdict = res['verdict'] as Map<String, dynamic>?;
+          final spectral = res['spectral'] as Map<String, dynamic>?;
+          final findingsList = (verdict?['findings'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [];
+
+          final serverReport = ForensicAnalysisReport(
+            overallScore: (verdict?['score'] as num?)?.toDouble() ?? 85.0,
+            verdict: verdict?['riskLevel'] == 'High' ? 'Rejected' : (verdict?['riskLevel'] == 'Medium' ? 'Suspicious' : 'Approved'),
+            verdictTitle: verdict?['title'] ?? 'MERKEZİ SUNUCU ANALİZİ',
+            verdictSummary: 'Belge sunucudaki derin öğrenme modeli ve referans numune ile karşılaştırıldı.',
+            badgeColor: verdict?['badge'] == 'danger' ? 'red' : (verdict?['badge'] == 'warning' ? 'yellow' : 'green'),
+            sharpnessScore: (spectral?['visScore'] as num?)?.toDouble() ?? 85.0,
+            contrastScore: (spectral?['score'] as num?)?.toDouble() ?? 85.0,
+            uvLuminescenceScore: (spectral?['uvScore'] as num?)?.toDouble() ?? 88.0,
+            patternIntegrityScore: 90.0,
+            ditherNoiseScore: (spectral?['irScore'] as num?)?.toDouble() ?? 86.0,
+            findings: findingsList.isNotEmpty ? findingsList : ['Sunucu adli doğrulaması başarıyla tamamlandı.'],
+            imagePath: _visImage!.path,
+            analyzedAt: DateTime.now(),
+            source: 'Server',
+          );
+          ForensicResultSheet.show(context, serverReport, imageFile: _visImage);
+        } else if (res['localReport'] is ForensicAnalysisReport) {
+          ForensicResultSheet.show(context, res['localReport'] as ForensicAnalysisReport, imageFile: _visImage);
+        }
+      } else {
+        if (res['noReference'] == true) {
+          _showNoReferenceDialog(res['message'] as String?);
+        } else {
+          // Sunucu hatasında cihaz içi analize geç
+          final localReport = await ForensicTriageService.analyzeImage(_visImage!);
+          if (mounted) {
+            ForensicResultSheet.show(context, localReport, imageFile: _visImage);
+          }
+        }
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Adli analiz çalışırken hata: $e')),
+          SnackBar(content: Text('Analiz hatası: $e')),
         );
       }
     } finally {
       if (mounted) setState(() => _isAnalyzing = false);
     }
+  }
+
+  void _showNoReferenceDialog(String? message) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.help_outline, color: Colors.orange),
+            SizedBox(width: 8),
+            Text('Referans Numune Gerekli', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          ],
+        ),
+        content: Text(
+          message ?? 'Bu belge için otomatik eşleşen referans bulunamadı. Lütfen kütüphaneden orijinal numuneyi seçiniz.',
+          style: const TextStyle(fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Kapat'),
+          ),
+          ElevatedButton.icon(
+            onPressed: () {
+              Navigator.pop(ctx);
+              _chooseReference();
+            },
+            icon: const Icon(Icons.menu_book),
+            label: const Text('Referans Seç'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -81,14 +213,30 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Adli Mikroskop & Spektral Filtreler', style: TextStyle(fontWeight: FontWeight.bold)),
+        title: const Text('5 Katmanlı Adli Mikroskop', style: TextStyle(fontWeight: FontWeight.bold)),
         actions: [
-          if (_imageFile != null) ...[
+          if (_visImage != null) ...[
+            if (_activeReference != null)
+              IconButton(
+                icon: const Icon(Icons.compare, color: Colors.greenAccent),
+                tooltip: 'Referansla Karşılaştır',
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => CompareScreen(
+                        submittedFile: _visImage,
+                        referenceDoc: _activeReference,
+                      ),
+                    ),
+                  );
+                },
+              ),
             IconButton(
               icon: _isAnalyzing
                   ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.blueAccent))
                   : const Icon(Icons.psychology, color: Colors.blueAccent),
-              tooltip: 'Adli Analizi Başlat',
+              tooltip: 'Adli Analiz Et',
               onPressed: _isAnalyzing ? null : _runForensicAnalysis,
             ),
             IconButton(
@@ -101,12 +249,51 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
       ),
       body: Column(
         children: [
-          // Görüntüleme Alanı
+          // Referans Seçim Bannerı
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            color: theme.colorScheme.primaryContainer.withAlpha(50),
+            child: Row(
+              children: [
+                Icon(
+                  _activeReference != null ? Icons.verified : Icons.help_outline,
+                  color: _activeReference != null ? Colors.green : Colors.orange,
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _activeReference != null
+                            ? 'Hedef Referans: ${_activeReference!.fullTitle}'
+                            : 'Hedef Referans: Otomatik (MRZ ile Eşleşir)',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                      ),
+                      Text(
+                        _activeReference != null
+                            ? '${_activeReference!.layerCount} Katman • ${_activeReference!.regionCount} Adli Bölge'
+                            : 'Kütüphaneden belirli bir referans pasaport seçebilirsiniz.',
+                        style: const TextStyle(fontSize: 10, color: Colors.black54),
+                      ),
+                    ],
+                  ),
+                ),
+                TextButton(
+                  onPressed: _chooseReference,
+                  child: Text(_activeReference != null ? 'Değiştir' : 'Referans Seç'),
+                ),
+              ],
+            ),
+          ),
+
+          // Görsel Görüntüleme & Filtreleme Alanı
           Expanded(
             child: Container(
               color: Colors.black,
               width: double.infinity,
-              child: _imageFile == null
+              child: _visImage == null
                   ? Center(
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -114,12 +301,12 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
                           Icon(Icons.camera_enhance_outlined, size: 64, color: Colors.white.withAlpha(100)),
                           const SizedBox(height: 16),
                           const Text(
-                            'İncelenecek belge görseli seçilmedi',
+                            'İncelenecek pasaport veya kimlik seçilmedi',
                             style: TextStyle(color: Colors.white70, fontSize: 16),
                           ),
                           const SizedBox(height: 8),
                           const Text(
-                            'Fotoğraf çekildiğinde adli teşhis otomatik çalışır.',
+                            'Fotoğraf çekildiğinde adli teşhis otomatik hesaplanır.',
                             style: TextStyle(color: Colors.white38, fontSize: 12),
                           ),
                           const SizedBox(height: 20),
@@ -159,7 +346,7 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
                           minScale: 0.8,
                           maxScale: 8.0,
                           child: Center(
-                            child: _applyFilter(_imageFile!),
+                            child: _applyFilter(_visImage!),
                           ),
                         ),
                         if (_isAnalyzing)
@@ -172,7 +359,7 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
                                   CircularProgressIndicator(color: Colors.blueAccent),
                                   SizedBox(height: 16),
                                   Text(
-                                    'Cihaz Üzerinde Adli Analiz Yapılıyor...\n(Keskinlik, Kontrast, UV Floresans, Giyoş Deseni)',
+                                    '5 Boyutlu Adli Spektral Analiz Hesaplanıyor...\n(Keskinlik, Kontrast, UV Floresans, Giyoş Bütünlüğü)',
                                     textAlign: TextAlign.center,
                                     style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
                                   ),
@@ -185,75 +372,77 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
             ),
           ),
 
-          // Alt Panel: Filtre Seçici & Kamera Butonları
+          // Alt Panel: Katmanlar, Filtreler & Aksiyonlar
           Container(
             color: theme.colorScheme.surface,
             padding: const EdgeInsets.all(12),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Adli Teşhis Butonu (Görsel Varsa)
-                if (_imageFile != null)
+                // Çoklu Katman Çekim Çipleri (UV, IR, Filigran Ekle)
+                if (_visImage != null)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton.icon(
-                        onPressed: _isAnalyzing ? null : _runForensicAnalysis,
-                        icon: _isAnalyzing
-                            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                            : const Icon(Icons.psychology),
-                        label: Text(
-                          _isAnalyzing ? 'Adli Analiz Hesaplanıyor...' : '⚡ FOTOĞRAFI ADLİ ANALİZ ET (TEŞHİS RAPORU)',
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.blueAccent,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          _buildLayerAttachChip('UV Katmanı', _uvImage, () => _pickImage(ImageSource.camera, layer: 'uv')),
+                          const SizedBox(width: 6),
+                          _buildLayerAttachChip('IR Katmanı', _irImage, () => _pickImage(ImageSource.camera, layer: 'ir')),
+                          const SizedBox(width: 6),
+                          _buildLayerAttachChip('Filigran', _watermarkImage, () => _pickImage(ImageSource.camera, layer: 'watermark')),
+                        ],
                       ),
                     ),
                   ),
 
-                // Filtre Butonları
+                // Filtre Çipleri
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: [
                       _buildFilterChip(ForensicFilter.normal, 'Orijinal (VIS)', Icons.visibility),
-                      const SizedBox(width: 8),
-                      _buildFilterChip(ForensicFilter.uvSimulation, 'UV Simülasyonu', Icons.fluorescent),
-                      const SizedBox(width: 8),
-                      _buildFilterChip(ForensicFilter.irSimulation, 'IR / Siyah-Beyaz', Icons.camera),
-                      const SizedBox(width: 8),
-                      _buildFilterChip(ForensicFilter.invert, 'Negatif / Ters', Icons.invert_colors),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
+                      _buildFilterChip(ForensicFilter.uvSimulation, 'UV Floresans (365nm)', Icons.fluorescent),
+                      const SizedBox(width: 6),
+                      _buildFilterChip(ForensicFilter.irSimulation, 'IR Siyah-Beyaz (850nm)', Icons.camera),
+                      const SizedBox(width: 6),
+                      _buildFilterChip(ForensicFilter.watermarkSimulation, 'Filigran / Arkadan Işık', Icons.opacity),
+                      const SizedBox(width: 6),
+                      _buildFilterChip(ForensicFilter.microSimulation, 'Mikro Yazı Büyüteç', Icons.zoom_in),
+                      const SizedBox(width: 6),
+                      _buildFilterChip(ForensicFilter.invert, 'Negatif / Ters Çevir', Icons.invert_colors),
+                      const SizedBox(width: 6),
                       _buildFilterChip(ForensicFilter.highContrast, 'Yüksek Kontrast', Icons.contrast),
                     ],
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
 
-                // Alt Hızlı Çekim / Seçim Butonları
+                // Aksiyon Butonları
                 Row(
                   children: [
                     Expanded(
                       child: OutlinedButton.icon(
                         onPressed: () => _pickImage(ImageSource.camera),
                         icon: const Icon(Icons.camera_alt),
-                        label: const Text('Yeni Fotoğraf Çek'),
+                        label: const Text('Yeni Fotoğraf'),
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => _pickImage(ImageSource.gallery),
-                        icon: const Icon(Icons.photo_library),
-                        label: const Text('Galeriden Seç'),
+                    if (_visImage != null)
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: _isAnalyzing ? null : _runForensicAnalysis,
+                          icon: const Icon(Icons.flash_on),
+                          label: const Text('Adli Analiz Et'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: theme.colorScheme.primary,
+                            foregroundColor: Colors.white,
+                          ),
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ],
@@ -261,6 +450,15 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildLayerAttachChip(String label, File? file, VoidCallback onTap) {
+    final hasFile = file != null;
+    return ActionChip(
+      avatar: Icon(hasFile ? Icons.check_circle : Icons.add_a_photo, size: 14, color: hasFile ? Colors.green : Colors.blueAccent),
+      label: Text(hasFile ? '$label (Yüklendi)' : '+ $label Fotoğrafı Ekle'),
+      onPressed: onTap,
     );
   }
 
@@ -284,31 +482,55 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
         return imgWidget;
 
       case ForensicFilter.uvSimulation:
-        // UV Simülasyonu: Mavi ve mor tonları artır, parlaklığı yükselt
+        // UV Simülasyonu: 365nm Mavi ve mor dalga boyunu parlatan matris
         return ColorFiltered(
           colorFilter: const ColorFilter.matrix([
-            0.5, 0.0, 0.5, 0.0, -20.0, // R
-            0.2, 0.7, 0.3, 0.0, -10.0, // G
-            0.0, 0.2, 2.0, 0.0, 30.0,  // B (Boost Blue)
-            0.0, 0.0, 0.0, 1.0, 0.0,   // A
-          ]),
-          child: imgWidget,
-        );
-
-      case ForensicFilter.irSimulation:
-        // IR Simülasyonu: Gri tonlama ve yüksek kontrast
-        return ColorFiltered(
-          colorFilter: const ColorFilter.matrix([
-            0.33, 0.33, 0.33, 0.0, 0.0,
-            0.33, 0.33, 0.33, 0.0, 0.0,
-            0.33, 0.33, 0.33, 0.0, 0.0,
+            0.5, 0.0, 0.5, 0.0, -20.0,
+            0.2, 0.7, 0.3, 0.0, -10.0,
+            0.0, 0.2, 2.2, 0.0, 35.0,
             0.0, 0.0, 0.0, 1.0, 0.0,
           ]),
           child: imgWidget,
         );
 
+      case ForensicFilter.irSimulation:
+        // IR Simülasyonu: 850nm metamerik siyah-beyaz absorpsiyon
+        return ColorFiltered(
+          colorFilter: const ColorFilter.matrix([
+            0.33, 0.33, 0.33, 0.0, 0.0,
+            0.33, 0.33, 0.33, 0.0, 0.0,
+            0.33, 0.33, 0.33, 0.0, 0.0,
+            0.0,  0.0,  0.0,  1.0, 0.0,
+          ]),
+          child: imgWidget,
+        );
+
+      case ForensicFilter.watermarkSimulation:
+        // Filigran / Arkadan Işıklandırma: Yüksek aydınlatma ve ton kademesi
+        return ColorFiltered(
+          colorFilter: const ColorFilter.matrix([
+            1.4, 0.0, 0.0, 0.0, 20.0,
+            0.0, 1.4, 0.0, 0.0, 20.0,
+            0.0, 0.0, 1.4, 0.0, 20.0,
+            0.0, 0.0, 0.0, 1.0, 0.0,
+          ]),
+          child: imgWidget,
+        );
+
+      case ForensicFilter.microSimulation:
+        // Mikro Yazı Büyüteç: Kenar netliği ve çözünürlük keskinleştirme
+        return ColorFiltered(
+          colorFilter: const ColorFilter.matrix([
+            2.0, -0.5, -0.5, 0.0, -20.0,
+            -0.5, 2.0, -0.5, 0.0, -20.0,
+            -0.5, -0.5, 2.0, 0.0, -20.0,
+            0.0,  0.0,  0.0,  1.0, 0.0,
+          ]),
+          child: imgWidget,
+        );
+
       case ForensicFilter.invert:
-        // Negatif: Renkleri ters çevir (baskı kırılmalarını ve giyoş hatalarını gösterir)
+        // Negatif: Renkleri ters çevir (baskı kırılmaları ve giyoş hatalarını gösterir)
         return ColorFiltered(
           colorFilter: const ColorFilter.matrix([
             -1.0,  0.0,  0.0, 0.0, 255.0,

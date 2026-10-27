@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:sahtecilik_mobile/models/reference_models.dart';
 import 'package:sahtecilik_mobile/services/forensic_triage_service.dart';
 import 'package:sahtecilik_mobile/services/mrz_calculator_service.dart';
 
@@ -73,6 +74,35 @@ void main() {
       if (await tempFile.exists()) {
         await tempFile.delete();
       }
+    });
+
+    test('ReferenceCatalogItem parses JSON with 5 spectral layers and region counts', () {
+      final json = {
+        'id': 42,
+        'documentType': 'Diplomatik Pasaport',
+        'country': 'Türkiye',
+        'description': 'Resmi diplomatik pasaport',
+        'hasVis': true,
+        'hasUv': true,
+        'hasIr': true,
+        'hasWatermark': true,
+        'hasMicro': true,
+        'visUrl': '/Uploads/vis.jpg',
+        'uvUrl': '/Uploads/uv.jpg',
+        'irUrl': '/Uploads/ir.jpg',
+        'watermarkUrl': '/Uploads/wm.jpg',
+        'microUrl': '/Uploads/micro.jpg',
+        'regionCount': 7
+      };
+
+      final item = ReferenceCatalogItem.fromJson(json);
+      expect(item.id, equals(42));
+      expect(item.country, equals('Türkiye'));
+      expect(item.fullTitle, equals('Türkiye – Diplomatik Pasaport'));
+      expect(item.layerCount, equals(5));
+      expect(item.hasWatermark, isTrue);
+      expect(item.hasMicro, isTrue);
+      expect(item.regionCount, equals(7));
     });
   });
 }
