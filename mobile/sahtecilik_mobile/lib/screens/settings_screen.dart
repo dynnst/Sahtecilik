@@ -26,19 +26,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _loadSettings() async {
     final url = await ApiService.getServerUrl();
-    final prefs = await SharedPreferences.getInstance();
-    setState(() {
-      _serverUrlController.text = url;
-      _nameController.text = prefs.getString('operator_name') ?? 'Adli İnceleme Uzmanı';
-      _sicilController.text = prefs.getString('operator_sicil') ?? '123456';
-    });
+    String name = 'Adli İnceleme Uzmanı';
+    String sicil = '123456';
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      name = prefs.getString('operator_name') ?? name;
+      sicil = prefs.getString('operator_sicil') ?? sicil;
+    } catch (_) {}
+    if (mounted) {
+      setState(() {
+        _serverUrlController.text = url;
+        _nameController.text = name;
+        _sicilController.text = sicil;
+      });
+    }
   }
 
   Future<void> _saveSettings() async {
     await ApiService.setServerUrl(_serverUrlController.text.trim());
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('operator_name', _nameController.text.trim());
-    await prefs.setString('operator_sicil', _sicilController.text.trim());
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('operator_name', _nameController.text.trim());
+      await prefs.setString('operator_sicil', _sicilController.text.trim());
+    } catch (_) {}
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -57,13 +67,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await ApiService.setServerUrl(_serverUrlController.text.trim());
     final ok = await ApiService.testConnection();
 
-    setState(() {
-      _isTesting = false;
-      _testSuccess = ok;
-      _testMessage = ok
-          ? 'Sunucuya başarıyla bağlanıldı (Çevrimiçi Mod Aktif).'
-          : 'Sunucuya ulaşılamadı. Uygulama telefon işlemcisinde %100 çevrimdışı çalışacaktır.';
-    });
+    if (mounted) {
+      setState(() {
+        _isTesting = false;
+        _testSuccess = ok;
+        _testMessage = ok
+            ? 'Sunucuya başarıyla bağlanıldı (Çevrimiçi Mod Aktif).'
+            : 'Sunucuya ulaşılamadı. Uygulama telefon işlemcisinde %100 çevrimdışı çalışacaktır.';
+      });
+    }
   }
 
   @override

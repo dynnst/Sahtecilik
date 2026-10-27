@@ -10,13 +10,19 @@ class ApiService {
   static const String _defaultUrl = 'http://192.168.1.104:44324';
 
   static Future<String> getServerUrl() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('server_url') ?? _defaultUrl;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getString('server_url') ?? _defaultUrl;
+    } catch (_) {
+      return _defaultUrl;
+    }
   }
 
   static Future<void> setServerUrl(String url) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('server_url', url.trim());
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('server_url', url.trim());
+    } catch (_) {}
   }
 
   /// Sunucu bağlantısını test eder (Ping)
@@ -56,7 +62,6 @@ class ApiService {
           final list = body['data'] as List;
           return list.map((item) {
             final map = item as Map<String, dynamic>;
-            // URL'leri tam sunucu URL'sine normalize et
             _normalizeUrls(map, baseUrl);
             return ReferenceCatalogItem.fromJson(map);
           }).toList();
@@ -139,9 +144,13 @@ class ApiService {
     String? operatorName,
     String? operatorSicil,
   }) async {
-    final prefs = await SharedPreferences.getInstance();
-    final opName = operatorName ?? prefs.getString('operator_name') ?? 'Adli İnceleme Uzmanı';
-    final opSicil = operatorSicil ?? prefs.getString('operator_sicil') ?? '123456';
+    String opName = operatorName ?? 'Adli İnceleme Uzmanı';
+    String opSicil = operatorSicil ?? '123456';
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      opName = operatorName ?? prefs.getString('operator_name') ?? 'Adli İnceleme Uzmanı';
+      opSicil = operatorSicil ?? prefs.getString('operator_sicil') ?? '123456';
+    } catch (_) {}
 
     // 1. Sunucuya Göndermeyi Dene
     try {

@@ -41,17 +41,27 @@ class _ReportScreenState extends State<ReportScreen> {
   }
 
   Future<void> _loadProfile() async {
-    final prefs = await SharedPreferences.getInstance();
-    setState(() {
-      _operatorNameController.text = prefs.getString('operator_name') ?? 'Adli İnceleme Uzmanı';
-      _operatorSicilController.text = prefs.getString('operator_sicil') ?? '123456';
-    });
+    String name = 'Adli İnceleme Uzmanı';
+    String sicil = '123456';
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      name = prefs.getString('operator_name') ?? name;
+      sicil = prefs.getString('operator_sicil') ?? sicil;
+    } catch (_) {}
+    if (mounted) {
+      setState(() {
+        _operatorNameController.text = name;
+        _operatorSicilController.text = sicil;
+      });
+    }
   }
 
   Future<void> _saveProfile() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('operator_name', _operatorNameController.text.trim());
-    await prefs.setString('operator_sicil', _operatorSicilController.text.trim());
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('operator_name', _operatorNameController.text.trim());
+      await prefs.setString('operator_sicil', _operatorSicilController.text.trim());
+    } catch (_) {}
   }
 
   @override
