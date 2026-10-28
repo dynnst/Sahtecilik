@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Configuration;
 using System.IO;
@@ -24,7 +24,18 @@ namespace Sahtecilik
             // Apply pending EF Code-First migrations at startup so the database schema
             // matches the current model. This avoids the "model backing the context has changed" error
             // during development. In production consider applying migrations explicitly.
-            Database.SetInitializer(new MigrateDatabaseToLatestVersion<AppDbContext, Sahtecilik.Migrations.Configuration>());
+            try
+            {
+                Database.SetInitializer(new MigrateDatabaseToLatestVersion<AppDbContext, Sahtecilik.Migrations.Configuration>());
+                using (var db = new AppDbContext())
+                {
+                    db.Database.Initialize(false);
+                }
+            }
+            catch
+            {
+                Database.SetInitializer<AppDbContext>(null);
+            }
 
             AreaRegistration.RegisterAllAreas();
             FilterConfig.RegisterGlobalFilters(GlobalFilters.Filters);
