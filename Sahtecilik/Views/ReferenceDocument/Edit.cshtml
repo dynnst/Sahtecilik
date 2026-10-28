@@ -711,6 +711,12 @@
             var btnText = $('#btn-connect-text');
             var msg = $('#optical-reader-message');
 
+            var isRemoteClient = (window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1');
+            if (isRemoteClient) {
+                updateOpticalStatusUI(false, '', 'Masanızdaki okuyucu klavye (wedge) dinleyicisi üzerinden hazırdır. Pasaport veya kimliği doğrudan cihazın camına koyunuz.', false);
+                return;
+            }
+
             btn.prop('disabled', true);
             btnText.html('<span class="spinner-border spinner-border-sm me-1"></span> Bağlanılıyor...');
 
@@ -739,6 +745,12 @@
         }
 
         function checkOpticalReaderStatus(notifyIfFailed) {
+            var isRemoteClient = (window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1');
+            if (isRemoteClient) {
+                updateOpticalStatusUI(false, '', null, false);
+                return;
+            }
+
             $.get('@Url.Action("GetOpticalReaderStatus", "ReferenceDocument")')
                 .done(function (res) {
                     if (res && res.success && res.isRunning) {
@@ -762,24 +774,35 @@
             var statusText = $('#optical-status-text');
             var msg = $('#optical-reader-message');
             var btn = $('#btn-connect-device');
+            var isRemoteClient = (window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1');
 
             if (isActive) {
-                badge.removeClass('bg-warning text-dark bg-secondary bg-danger').addClass('bg-success text-white');
+                badge.removeClass('bg-warning text-dark bg-secondary bg-danger bg-info').addClass('bg-success text-white');
                 statusText.html('<i class="bi bi-check-circle-fill me-1"></i> ' + (deviceName || 'Cihaz') + ' Bağlı & Dinleniyor');
-                btn.removeClass('btn-outline-primary btn-danger').addClass('btn-success text-white');
+                btn.removeClass('btn-outline-primary btn-danger btn-outline-info').addClass('btn-success text-white');
                 $('#btn-connect-text').text((deviceName ? deviceName + ' Bağlı' : 'Cihaz Aktif'));
                 msg.html('<span class="text-success fw-semibold"><i class="bi bi-check2-circle me-1"></i> ' + (customMsg || (deviceName + ' hazır. Belgeyi okuyucuya koyup "Cihazdan Oku" butonuna basınız.')) + '</span>');
             } else {
                 if (isRegulaDriverMissing) {
-                    badge.removeClass('bg-success text-white bg-warning').addClass('bg-danger text-white');
+                    badge.removeClass('bg-success text-white bg-warning bg-info').addClass('bg-danger text-white');
                     statusText.html('<i class="bi bi-exclamation-triangle-fill me-1"></i> Regula: Sürücü Eksik (Kod 28)');
-                    btn.removeClass('btn-success text-white').addClass('btn-danger text-white');
+                    btn.removeClass('btn-success text-white btn-outline-info').addClass('btn-danger text-white');
                     $('#btn-connect-text').text('Sürücü Gerekli');
                     msg.html('<div class="alert alert-danger p-2 mb-0 mt-1 small shadow-sm"><i class="bi bi-exclamation-octagon-fill me-1"></i> <strong>Regula Okuyucu USB\'de Algılandı Fakat Windows Sürücüsü Yüklenmemiş!</strong> Aygıt Yöneticisi\'nde cihaz <code>FX3 (Kod 28)</code> olarak görünmektedir. Kamera ve ışıkların çalışabilmesi için lütfen <strong>Regula Document Reader SDK / Driver Pack</strong> sürücüsünü bilgisayara kurunuz.</div>');
+                } else if (isRemoteClient) {
+                    badge.removeClass('bg-warning bg-danger text-dark bg-success').addClass('bg-info text-white');
+                    statusText.html('<i class="bi bi-keyboard-fill me-1"></i> İstemci Klavye/Wedge Dinleniyor');
+                    btn.removeClass('btn-danger btn-success btn-primary text-white').addClass('btn-outline-info');
+                    $('#btn-connect-text').text('Wedge Dinleniyor');
+                    if (customMsg) {
+                        msg.html('<span class="text-primary fw-semibold"><i class="bi bi-info-circle-fill me-1"></i> ' + customMsg + '</span>');
+                    } else {
+                        msg.html('<span class="text-muted"><i class="bi bi-laptop me-1"></i> <strong>İstemci / Masaüstü Modu:</strong> Pasaport veya kimliği masanızdaki okuyucuya koyduğunuzda sistem MRZ satırlarını otomatik okuyacaktır.</span>');
+                    }
                 } else {
-                    badge.removeClass('bg-success text-white bg-danger').addClass('bg-warning text-dark');
+                    badge.removeClass('bg-success text-white bg-danger bg-info').addClass('bg-warning text-dark');
                     statusText.html('<span class="spinner-grow spinner-grow-sm me-1" role="status" style="width: 0.6rem; height: 0.6rem;"></span> ' + (statusLabel || 'Bağlantı Bekleniyor'));
-                    btn.removeClass('btn-success btn-danger text-white').addClass('btn-outline-primary');
+                    btn.removeClass('btn-success btn-danger text-white btn-outline-info').addClass('btn-outline-primary');
                     $('#btn-connect-text').text('Cihaza Bağlan');
                     if (customMsg) {
                         msg.html('<span class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i> ' + customMsg + '</span>');

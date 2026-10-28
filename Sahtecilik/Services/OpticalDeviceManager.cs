@@ -203,29 +203,31 @@ namespace Sahtecilik.Services
         {
             try
             {
-                using (var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\USB"))
+                using (var searcher = new System.Management.ManagementObjectSearcher(
+                    "SELECT DeviceID, ConfigManagerErrorCode, Name FROM Win32_PnPEntity WHERE DeviceID LIKE '%VID_1C6A%'"))
                 {
-                    if (key != null)
+                    bool plugged = false;
+                    bool driverMissing = false;
+                    string name = null;
+
+                    foreach (var obj in searcher.Get())
                     {
-                        bool plugged = false;
-                        bool driverMissing = false;
+                        plugged = true;
+                        var errCode = (uint?)obj["ConfigManagerErrorCode"] ?? 0;
+                        var deviceId = (string)obj["DeviceID"] ?? "";
+                        name = (string)obj["Name"] ?? name;
 
-                        foreach (var subKeyName in key.GetSubKeyNames())
+                        if (errCode == 28 || (deviceId.IndexOf("E338", StringComparison.OrdinalIgnoreCase) >= 0 && errCode != 0))
                         {
-                            if (subKeyName.IndexOf("1C6A", StringComparison.OrdinalIgnoreCase) >= 0)
-                            {
-                                plugged = true;
-                                if (subKeyName.IndexOf("E338", StringComparison.OrdinalIgnoreCase) >= 0)
-                                {
-                                    driverMissing = true;
-                                }
-                            }
+                            driverMissing = true;
                         }
+                    }
 
-                        if (plugged)
-                        {
-                            return (true, driverMissing, driverMissing ? "Regula Okuyucu (VID_1C6A: FX3 Sürücüsüz Kod 28)" : "Regula Okuyucu (VID_1C6A)");
-                        }
+                    if (plugged)
+                    {
+                        return (true, driverMissing, driverMissing
+                            ? "Regula Okuyucu (VID_1C6A: " + (name ?? "FX3") + " Sürücüsüz - Kod 28)"
+                            : "Regula Okuyucu (" + (name ?? "VID_1C6A") + ")");
                     }
                 }
             }
