@@ -26,6 +26,43 @@ namespace Sahtecilik.Services
             @"C:\Program Files\3M\3M Page Reader\OutputWedgeSysTray.exe"
         };
 
+        private static string[] GetMmmOutputWedgePaths()
+        {
+            var list = new System.Collections.Generic.List<string>(MmmPaths);
+            try
+            {
+                string[] roots = new string[]
+                {
+                    @"C:\Program Files (x86)\Thales\Gemalto Document Reader SDK",
+                    @"C:\Program Files\Thales\Gemalto Document Reader SDK",
+                    @"C:\Program Files (x86)\Gemalto\Document Reader SDK",
+                    @"C:\Program Files\Gemalto\Document Reader SDK",
+                    @"C:\Program Files (x86)\Thales",
+                    @"C:\Program Files\Thales",
+                    @"C:\Program Files (x86)\Gemalto",
+                    @"C:\Program Files\Gemalto",
+                    @"C:\Program Files (x86)\3M",
+                    @"C:\Program Files\3M",
+                    @"C:\Program Files (x86)\3M Cogent",
+                    @"C:\Program Files\3M Cogent"
+                };
+
+                foreach (var r in roots)
+                {
+                    if (Directory.Exists(r))
+                    {
+                        var files = Directory.GetFiles(r, "OutputWedgeSysTray.exe", SearchOption.AllDirectories);
+                        foreach (var f in files)
+                        {
+                            if (!list.Contains(f)) list.Add(f);
+                        }
+                    }
+                }
+            }
+            catch { }
+            return list.ToArray();
+        }
+
         private static readonly string[] RegulaPaths = new string[]
         {
             @"C:\Program Files\Regula\Document Reader SDK\Bin\DocReader.exe",
@@ -79,7 +116,7 @@ namespace Sahtecilik.Services
                     }
                     else
                     {
-                        foreach (var p in MmmPaths)
+                        foreach (var p in GetMmmOutputWedgePaths())
                         {
                             if (File.Exists(p))
                             {
@@ -549,7 +586,7 @@ namespace Sahtecilik.Services
                     {
                         try
                         {
-                            foreach (var p in MmmPaths)
+                            foreach (var p in GetMmmOutputWedgePaths())
                             {
                                 if (File.Exists(p))
                                 {
