@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Web;
 using System.Web.Mvc;
@@ -82,6 +82,8 @@ namespace Sahtecilik.Controllers
                     // Arayüzlerde (Layout vb.) hoş geldin mesajı göstermek için Session dolduruyoruz
                     Session["UserFullName"] = $"{user.fldName} {user.fldLastName}";
                     Session["UserRole"] = user.Role;
+                    Session["UserGate"] = user.fldBorder;
+                    Session["UserSicil"] = user.fldSicil;
 
                     // CEZA veritabanındaki son giriş tarihini güncelle ve kaydet
                     user.LastLogin = DateTime.Now;

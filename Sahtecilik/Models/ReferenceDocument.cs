@@ -42,6 +42,18 @@ namespace Sahtecilik.Models
         [Display(Name = "Ekleyen Kullanıcı")]
         public string CreatedBy { get; set; }
 
+        [StringLength(50)]
+        [Display(Name = "Ekleyen Sicil")]
+        public string CreatedBySicil { get; set; }
+
+        [StringLength(200)]
+        [Display(Name = "Eklenen Hudut Kapısı")]
+        public string CreatedGate { get; set; }
+
+        [StringLength(50)]
+        [Display(Name = "Görünürlük / Yetkilendirme")]
+        public string SharingScope { get; set; } = "GateOnly";
+
         public virtual ICollection<DocumentRegion> Regions { get; set; } = new List<DocumentRegion>();
         public virtual ICollection<InspectionCase> InspectionCases { get; set; } = new List<InspectionCase>();
     }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using Sahtecilik.Data;
 using Sahtecilik.Infrastructure;
@@ -23,6 +23,19 @@ namespace Sahtecilik.Helpers
         }
 
         /// <summary>
+        /// Sicil numarasına göre kullanıcının bağlı olduğu hudut kapısını öğren
+        /// </summary>
+        public static string GetUserGateBySicil(string sicil)
+        {
+            if (string.IsNullOrWhiteSpace(sicil)) return string.Empty;
+            using (var context = new CezaDbContext())
+            {
+                var user = context.E_Users.FirstOrDefault(u => u.fldSicil == sicil);
+                return user?.fldBorder ?? string.Empty;
+            }
+        }
+
+        /// <summary>
         /// Sicil numarasına göre kullanıcı bilgilerini getir
         /// </summary>
         public static (string FullName, string Role, bool IsActive, DateTime? LastLogin) GetUserInfoBySicil(string sicil)
@@ -34,6 +47,21 @@ namespace Sahtecilik.Helpers
                     return ("Bulunamadı", null, false, null);
 
                 return ($"{user.fldName} {user.fldLastName}", user.Role, user.IsActive, user.LastLogin);
+            }
+        }
+
+        /// <summary>
+        /// Sicil numarasına göre hudut kapısı dahil kullanıcı bilgilerini getir
+        /// </summary>
+        public static (string FullName, string Role, bool IsActive, DateTime? LastLogin, string Border) GetFullUserInfoBySicil(string sicil)
+        {
+            using (var context = new CezaDbContext())
+            {
+                var user = context.E_Users.FirstOrDefault(u => u.fldSicil == sicil);
+                if (user == null)
+                    return ("Bulunamadı", null, false, null, null);
+
+                return ($"{user.fldName} {user.fldLastName}", user.Role, user.IsActive, user.LastLogin, user.fldBorder);
             }
         }
 
@@ -82,7 +110,7 @@ namespace Sahtecilik.Helpers
             else if (role == AppRoles.Teacher)
                 return "ÖĞRETMEN (Teacher) - Yeni referans belge ekleme, paket yükleme, kendi eklediği belgeleri düzenleme/silme ve adli inceleme yetkisine sahiptir.";
             else if (role == AppRoles.Student)
-                return "ÖĞRENCİ (Student) - Referans belgeleri yalnızca görüntüleme (Detay sekmesi) ve eğitim amaçlı inceleme yapma yetkisine sahiptir. Belge oluşturma veya silme yetkisi yoktur.";
+                return "PERSONEL (Student) - Referans belge ekleme (kendi kapısına/öğretmenlere/herkese açma), kendi eklediği belgeleri yönetme ve adli inceleme yetkisine sahiptir.";
             else
                 return "Bilinmeyen Rol";
         }

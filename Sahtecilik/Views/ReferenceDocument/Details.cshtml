@@ -131,6 +131,21 @@
                     <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">
                         <i class="bi bi-bounding-box me-1"></i>@Model.Regions.Count() Kritik Bölge
                     </span>
+                    <span class="badge @(Model.SharingScopeBadgeClass ?? "bg-primary") border shadow-sm">
+                        <i class="bi @(Model.SharingScopeIcon ?? "bi-shield-lock") me-1"></i>@(Model.SharingScopeDisplay ?? "Görünür")
+                    </span>
+                    @if (!string.IsNullOrWhiteSpace(Model.Document.CreatedGate))
+                    {
+                        <span class="badge bg-light text-dark border">
+                            <i class="bi bi-geo-alt-fill text-danger me-1"></i>@Model.Document.CreatedGate
+                        </span>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(Model.Document.CreatedBy))
+                    {
+                        <span class="badge bg-light text-muted border">
+                            <i class="bi bi-person me-1"></i>Ekleyen: @Model.Document.CreatedBy
+                        </span>
+                    }
                 </div>
             </div>
 

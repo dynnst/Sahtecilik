@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
@@ -16,5 +16,6 @@ namespace Sahtecilik.Models
         public string Role { get; set; }
         public bool IsActive { get; set; }
         public DateTime? LastLogin { get; set; }
+        public string fldBorder { get; set; }
     }
 }

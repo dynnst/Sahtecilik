@@ -10,7 +10,7 @@ using Sahtecilik.Data;
 using Sahtecilik.Models;
 using Sahtecilik.Services;
 using Sahtecilik.ViewModels;
-
+using Sahtecilik.Helpers;
 using Sahtecilik.Infrastructure;
 
 namespace Sahtecilik.Controllers
@@ -46,30 +46,45 @@ namespace Sahtecilik.Controllers
         private bool IsStudent => User.IsInRole(AppRoles.Student);
 
         // Sicil: FormsAuth ticket'tan gelir (User.Identity.Name)
-        private string CurrentUserSicil    => User?.Identity?.Name ?? string.Empty;
+        private string CurrentUserSicil    => User?.Identity?.Name ?? (Session?["UserSicil"] as string) ?? string.Empty;
         private string CurrentUserName     => CurrentUserSicil;  // geriye dönük uyumluluk
         private string CurrentUserFullName => (Session?["UserFullName"] ?? CurrentUserSicil ?? string.Empty).ToString();
 
-        private bool CanEditDocument(ReferenceDocument doc)
+        private string CurrentUserGate
         {
-            if (doc == null) return false;
-            if (IsAdmin) return true;
-            if (!IsTeacher) return false;
-
-            return string.Equals(doc.CreatedBy, CurrentUserFullName, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(doc.CreatedBy, CurrentUserSicil, StringComparison.OrdinalIgnoreCase);
+            get
+            {
+                var gate = Session?["UserGate"] as string;
+                if (string.IsNullOrWhiteSpace(gate) && !string.IsNullOrWhiteSpace(CurrentUserSicil))
+                {
+                    gate = UserRoleHelper.GetUserGateBySicil(CurrentUserSicil);
+                    if (Session != null && !string.IsNullOrWhiteSpace(gate))
+                    {
+                        Session["UserGate"] = gate;
+                    }
+                }
+                return gate ?? string.Empty;
+            }
         }
+
+        private bool CanViewDocument(ReferenceDocument doc) =>
+            ReferenceDocumentAccessHelper.CanUserViewDocument(doc, User, CurrentUserFullName, CurrentUserSicil, CurrentUserGate);
+
+        private bool CanEditDocument(ReferenceDocument doc) =>
+            ReferenceDocumentAccessHelper.CanUserEditDocument(doc, User, CurrentUserFullName, CurrentUserSicil);
 
         // GET: ReferenceDocument
         public ActionResult Index()
         {
-            var documents = _service.GetAll();
+            var documents = _service.GetAll().Where(CanViewDocument).ToList();
             ViewBag.UserRole = Session["UserRole"];
             ViewBag.IsAdmin = IsAdmin;
             ViewBag.IsTeacher = IsTeacher;
             ViewBag.IsStudent = IsStudent;
             ViewBag.CurrentUserFullName = CurrentUserFullName;
             ViewBag.CurrentUserName = CurrentUserName;
+            ViewBag.CurrentUserSicil = CurrentUserSicil;
+            ViewBag.CurrentUserGate = CurrentUserGate;
             return View(documents);
         }
 
@@ -367,7 +382,7 @@ namespace Sahtecilik.Controllers
         {
             if (!id.HasValue || id.Value <= 0)
             {
-                var latest = _service.GetAll().OrderByDescending(d => d.Id).FirstOrDefault();
+                var latest = _service.GetAll().Where(CanViewDocument).OrderByDescending(d => d.Id).FirstOrDefault();
                 if (latest != null)
                     return RedirectToAction("Details", new { id = latest.Id });
 
@@ -377,9 +392,15 @@ namespace Sahtecilik.Controllers
             var doc = _service.GetByIdWithRegions(id.Value);
             if (doc == null) return HttpNotFound();
 
+            if (!CanViewDocument(doc))
+            {
+                TempData["ErrorMessage"] = "Bu referans belgeyi görüntüleme yetkiniz bulunmamaktadır.";
+                return RedirectToAction("Index");
+            }
+
             RepairOfflineImportImages(doc);
 
-            var allDocs = _service.GetAll().OrderBy(d => d.Id).ToList();
+            var allDocs = _service.GetAll().Where(CanViewDocument).OrderBy(d => d.Id).ToList();
             var prevDoc = allDocs.LastOrDefault(d => d.Id < doc.Id);
             var nextDoc = allDocs.FirstOrDefault(d => d.Id > doc.Id);
             ViewBag.PrevDocId = prevDoc != null ? (int?)prevDoc.Id : null;
@@ -392,7 +413,10 @@ namespace Sahtecilik.Controllers
                 Document = doc,
                 Regions = doc.Regions,
                 CanEdit = CanEditDocument(doc),
-                IsStudent = IsStudent
+                IsStudent = IsStudent,
+                SharingScopeDisplay = ReferenceDocumentAccessHelper.GetSharingScopeDisplay(doc.SharingScope, doc.CreatedGate),
+                SharingScopeBadgeClass = ReferenceDocumentAccessHelper.GetSharingScopeBadgeClass(doc.SharingScope),
+                SharingScopeIcon = ReferenceDocumentAccessHelper.GetSharingScopeIcon(doc.SharingScope)
             };
             ViewBag.OfflinePackageImages = LoadOfflinePackageRoleImages(doc.Description);
             return View(vm);
@@ -406,6 +430,9 @@ namespace Sahtecilik.Controllers
                 : FindReferenceDocumentByPath(path);
             if (doc == null)
                 return HttpNotFound();
+
+            if (!CanViewDocument(doc))
+                return new HttpStatusCodeResult(403, "Bu referans belgeye erişim yetkiniz yok.");
 
             var resolvedLayer = ResolveReferenceLayer(layer, path, doc);
             var virtualPath = GetReferenceImagePath(doc, resolvedLayer);
@@ -473,26 +500,37 @@ namespace Sahtecilik.Controllers
         }
 
         // GET: ReferenceDocument/Create
-        [Authorize(Roles = "Admin,Teacher")]
+        [Authorize]
         public ActionResult Create()
         {
-            return View(new ReferenceDocumentCreateViewModel { CountryList = GetCountryList() });
+            ViewBag.CurrentUserGate = CurrentUserGate;
+            return View(new ReferenceDocumentCreateViewModel 
+            { 
+                CountryList = GetCountryList(),
+                CreatedGate = CurrentUserGate,
+                SharingScope = "GateOnly",
+                SharingScopeList = ReferenceDocumentAccessHelper.GetSharingScopeList("GateOnly")
+            });
         }
 
         // POST: ReferenceDocument/Create
         [HttpPost]
         [ValidateAntiForgeryToken]
-        [Authorize(Roles = "Admin,Teacher")]
+        [Authorize]
         public ActionResult Create(ReferenceDocumentCreateViewModel vm)
         {
             vm = vm ?? new ReferenceDocumentCreateViewModel();
             if (!ModelState.IsValid)
             {
                 vm.CountryList = GetCountryList();
+                vm.SharingScopeList = ReferenceDocumentAccessHelper.GetSharingScopeList(vm.SharingScope);
+                ViewBag.CurrentUserGate = CurrentUserGate;
                 return View(vm);
             }
 
             string currentUser = CurrentUserFullName;
+            string gate = !string.IsNullOrWhiteSpace(CurrentUserGate) ? CurrentUserGate : (vm.CreatedGate ?? string.Empty);
+            string scope = !string.IsNullOrWhiteSpace(vm.SharingScope) ? vm.SharingScope : "GateOnly";
 
             var doc = new ReferenceDocument
             {
@@ -500,6 +538,9 @@ namespace Sahtecilik.Controllers
                 Country = vm.Country,
                 Description = vm.Description,
                 CreatedBy = currentUser,
+                CreatedBySicil = CurrentUserSicil,
+                CreatedGate = gate,
+                SharingScope = scope,
                 CreatedAt = DateTime.Now
             };
 
@@ -568,6 +609,8 @@ namespace Sahtecilik.Controllers
             {
                 ModelState.AddModelError(string.Empty, "Görsel/PDF işlenirken hata oluştu: " + ex.Message);
                 vm.CountryList = GetCountryList();
+                vm.SharingScopeList = ReferenceDocumentAccessHelper.GetSharingScopeList(vm.SharingScope);
+                ViewBag.CurrentUserGate = CurrentUserGate;
                 return View(vm);
             }
 
@@ -580,6 +623,8 @@ namespace Sahtecilik.Controllers
                     ModelState.AddModelError(string.Empty, "URL hataları: " + string.Join(" | ", urlErrors));
 
                 vm.CountryList = GetCountryList();
+                vm.SharingScopeList = ReferenceDocumentAccessHelper.GetSharingScopeList(vm.SharingScope);
+                ViewBag.CurrentUserGate = CurrentUserGate;
                 return View(vm);
             }
 
@@ -614,7 +659,7 @@ namespace Sahtecilik.Controllers
         }
 
         // GET: ReferenceDocument/Edit/5
-        [Authorize(Roles = "Admin,Teacher")]
+        [Authorize]
         public ActionResult Edit(int? id)
         {
             if (!id.HasValue || id.Value <= 0)
@@ -635,6 +680,9 @@ namespace Sahtecilik.Controllers
                 DocumentType = doc.DocumentType,
                 Country = doc.Country,
                 Description = doc.Description,
+                CreatedGate = doc.CreatedGate ?? CurrentUserGate,
+                SharingScope = doc.SharingScope ?? "GateOnly",
+                SharingScopeList = ReferenceDocumentAccessHelper.GetSharingScopeList(doc.SharingScope ?? "GateOnly"),
                 ExistingVisibleImagePath = doc.VisibleImagePath,
                 ExistingUvImagePath = doc.UvImagePath,
                 ExistingIrImagePath = doc.IrImagePath,
@@ -643,13 +691,14 @@ namespace Sahtecilik.Controllers
                 CountryList = GetCountryList(),
                 DocumentTypeList = GetDocumentTypeList()
             };
+            ViewBag.CurrentUserGate = CurrentUserGate;
             return View(vm);
         }
 
         // POST: ReferenceDocument/Edit/5
         [HttpPost]
         [ValidateAntiForgeryToken]
-        [Authorize(Roles = "Admin,Teacher")]
+        [Authorize]
         public ActionResult Edit(ReferenceDocumentEditViewModel vm)
         {
             if (vm == null || vm.Id <= 0)
@@ -673,6 +722,18 @@ namespace Sahtecilik.Controllers
             doc.DocumentType = vm.DocumentType;
             doc.Country = vm.Country;
             doc.Description = vm.Description;
+            if (!string.IsNullOrWhiteSpace(vm.SharingScope))
+            {
+                doc.SharingScope = vm.SharingScope;
+            }
+            if (string.IsNullOrWhiteSpace(doc.CreatedGate) && !string.IsNullOrWhiteSpace(CurrentUserGate))
+            {
+                doc.CreatedGate = CurrentUserGate;
+            }
+            if (string.IsNullOrWhiteSpace(doc.CreatedBySicil) && !string.IsNullOrWhiteSpace(CurrentUserSicil))
+            {
+                doc.CreatedBySicil = CurrentUserSicil;
+            }
 
             int selectedPage = Math.Max(1, vm.PdfSelectedPage);
             string err;
@@ -760,7 +821,7 @@ namespace Sahtecilik.Controllers
         // POST: ReferenceDocument/Delete/5
         [HttpPost]
         [ValidateAntiForgeryToken]
-        [Authorize(Roles = "Admin,Teacher")]
+        [Authorize]
         public ActionResult Delete(int? id)
         {
             if (!id.HasValue || id.Value <= 0)
@@ -782,7 +843,7 @@ namespace Sahtecilik.Controllers
         // POST: ReferenceDocument/AddRegion
         [HttpPost]
         [ValidateAntiForgeryToken]
-        [Authorize(Roles = "Admin,Teacher")]
+        [Authorize]
         public ActionResult AddRegion(DocumentRegionViewModel vm)
         {
             if (!ModelState.IsValid)
@@ -820,7 +881,7 @@ namespace Sahtecilik.Controllers
         // POST: ReferenceDocument/DeleteRegion/5
         [HttpPost]
         [ValidateAntiForgeryToken]
-        [Authorize(Roles = "Admin,Teacher")]
+        [Authorize]
         public ActionResult DeleteRegion(int regionId, int referenceDocumentId)
         {
             var doc = _service.GetById(referenceDocumentId);
@@ -839,7 +900,7 @@ namespace Sahtecilik.Controllers
         // POST: ReferenceDocument/EditRegion
         [HttpPost]
         [ValidateAntiForgeryToken]
-        [Authorize(Roles = "Admin,Teacher")]
+        [Authorize]
         public ActionResult EditRegion(DocumentRegionViewModel vm)
         {
             if (vm == null || vm.Id <= 0 || vm.ReferenceDocumentId <= 0)
@@ -887,7 +948,7 @@ namespace Sahtecilik.Controllers
 
         // POST: ReferenceDocument/UpdateRegionAjax
         [HttpPost]
-        [Authorize(Roles = "Admin,Teacher")]
+        [Authorize]
         public JsonResult UpdateRegionAjax(int id, int referenceDocumentId, int x, int y, int width, int height, int? regionType = null, string customName = null)
         {
             var doc = _service.GetById(referenceDocumentId);
@@ -1695,6 +1756,7 @@ namespace Sahtecilik.Controllers
 
             vm.CountryList = GetCountryList();
             vm.DocumentTypeList = GetDocumentTypeList();
+            vm.SharingScopeList = ReferenceDocumentAccessHelper.GetSharingScopeList(vm.SharingScope ?? "GateOnly");
 
             var doc = _service.GetById(vm.Id);
             if (doc == null) return;

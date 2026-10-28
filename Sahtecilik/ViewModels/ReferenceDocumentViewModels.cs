@@ -57,13 +57,25 @@ namespace Sahtecilik.ViewModels
         [Range(1, 9999, ErrorMessage = "PDF sayfa numarası 1 veya daha büyük olmalıdır.")]
         public int PdfSelectedPage { get; set; } = 1;
 
-        // [Required] kaldırıldı çünkü artık bu bilgiyi oturumdan (Session) otomatik alıyoruz.
+        // Oturumdan otomatik doldurulur
         [StringLength(200)]
         [Display(Name = "Ekleyen Kullanıcı")]
         public string CreatedBy { get; set; }
 
+        [StringLength(50)]
+        [Display(Name = "Ekleyen Sicil")]
+        public string CreatedBySicil { get; set; }
+
+        [StringLength(200)]
+        [Display(Name = "Eklenen Hudut Kapısı")]
+        public string CreatedGate { get; set; }
+
+        [Display(Name = "Görünürlük ve Yetkilendirme")]
+        public string SharingScope { get; set; } = "GateOnly";
+
         public IEnumerable<SelectListItem> CountryList { get; set; }
         public IEnumerable<SelectListItem> DocumentTypeList { get; set; }
+        public IEnumerable<SelectListItem> SharingScopeList { get; set; }
     }
 
     public class ReferenceDocumentEditViewModel : ReferenceDocumentCreateViewModel
@@ -88,5 +100,8 @@ namespace Sahtecilik.ViewModels
         public IEnumerable<DocumentRegion> Regions { get; set; }
         public bool CanEdit { get; set; }
         public bool IsStudent { get; set; }
+        public string SharingScopeDisplay { get; set; }
+        public string SharingScopeBadgeClass { get; set; }
+        public string SharingScopeIcon { get; set; }
     }
 }

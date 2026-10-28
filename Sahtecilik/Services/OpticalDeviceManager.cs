@@ -160,6 +160,26 @@ namespace Sahtecilik.Services
 
                 string activeDevice = is3M && isRegula ? "3M & Regula" : (is3M ? "3M PV40/PV60/AT9000" : (isRegula ? "Regula 70X4/70X7" : (isDesko ? "Desko PENTA" : (deviceName != "" ? deviceName : "Optik Okuyucu"))));
 
+                string statusMsg;
+                var regulaHw = CheckRegulaHardware();
+
+                if (isAnyRunning)
+                {
+                    statusMsg = $"{activeDevice} servisine başarıyla bağlanıldı ve dinleniyor. Pasaport veya kimliği okuyucuya koyabilirsiniz.";
+                }
+                else if (regulaHw.IsPlugged && regulaHw.DriverMissing)
+                {
+                    statusMsg = "Regula optik okuyucu (VID_1C6A) USB portuna takılı tespit edildi; ancak Windows sürücüsü henüz yüklenmemiş (Aygıt Yöneticisinde 'FX3' Kod 28 hatası mevcut). Regula Document Reader SDK & Sürücü Paketi'nin (Driver Pack) kurulması gerekmektedir.";
+                }
+                else if (regulaHw.IsPlugged)
+                {
+                    statusMsg = "Regula optik okuyucu donanımı bağlı; ancak Regula arka plan okuyucu servisi (DocReader / RegulaReaderService) çalışmıyor. Lütfen Regula Document Reader yazılımını başlatınız.";
+                }
+                else
+                {
+                    statusMsg = "Okuyucu servisi başlatılamadı. Lütfen cihazın USB bağlantısını ve sürücüsünü kontrol ediniz.";
+                }
+
                 return new
                 {
                     success = true,
@@ -167,16 +187,50 @@ namespace Sahtecilik.Services
                     is3MRunning = is3M,
                     isRegulaRunning = isRegula,
                     isDeskoRunning = isDesko,
+                    isRegulaPlugged = regulaHw.IsPlugged,
+                    regulaDriverMissing = regulaHw.DriverMissing,
                     deviceName = activeDevice,
-                    message = isAnyRunning
-                        ? $"{activeDevice} servisine baÅŸarÄ±yla baÄŸlanÄ±ldÄ± ve dinleniyor. Pasaport veya kimliÄŸi okuyucuya koyabilirsiniz."
-                        : "Okuyucu servisi baÅŸlatÄ±lamadÄ±. LÃ¼tfen cihazÄ±n USB baÄŸlantÄ±sÄ±nÄ± ve sÃ¼rÃ¼cÃ¼sÃ¼nÃ¼ kontrol ediniz."
+                    message = statusMsg
                 };
             }
             catch (Exception ex)
             {
-                return new { success = false, message = "Cihaza baÄŸlanÄ±rken hata: " + ex.Message };
+                return new { success = false, message = "Cihaza bağlanırken hata: " + ex.Message };
             }
+        }
+
+        private static (bool IsPlugged, bool DriverMissing, string HardwareInfo) CheckRegulaHardware()
+        {
+            try
+            {
+                using (var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\USB"))
+                {
+                    if (key != null)
+                    {
+                        bool plugged = false;
+                        bool driverMissing = false;
+
+                        foreach (var subKeyName in key.GetSubKeyNames())
+                        {
+                            if (subKeyName.IndexOf("1C6A", StringComparison.OrdinalIgnoreCase) >= 0)
+                            {
+                                plugged = true;
+                                if (subKeyName.IndexOf("E338", StringComparison.OrdinalIgnoreCase) >= 0)
+                                {
+                                    driverMissing = true;
+                                }
+                            }
+                        }
+
+                        if (plugged)
+                        {
+                            return (true, driverMissing, driverMissing ? "Regula Okuyucu (VID_1C6A: FX3 Sürücüsüz Kod 28)" : "Regula Okuyucu (VID_1C6A)");
+                        }
+                    }
+                }
+            }
+            catch { }
+            return (false, false, null);
         }
 
         public static object GetStatus()
@@ -192,6 +246,25 @@ namespace Sahtecilik.Services
                 bool isRunning = is3M || isRegula || isDesko;
                 string deviceName = is3M && isRegula ? "3M & Regula" : (is3M ? "3M PV40/PV60/AT9000" : (isRegula ? "Regula 70X4/70X7" : (isDesko ? "Desko PENTA" : "Optik Okuyucu")));
 
+                var regulaHw = CheckRegulaHardware();
+                string statusText;
+                if (isRunning)
+                {
+                    statusText = deviceName + " Bağlı & Dinleniyor";
+                }
+                else if (regulaHw.IsPlugged && regulaHw.DriverMissing)
+                {
+                    statusText = "Regula Takılı (Sürücü Bekleniyor - Kod 28)";
+                }
+                else if (regulaHw.IsPlugged)
+                {
+                    statusText = "Regula Takılı (Servis Bekleniyor)";
+                }
+                else
+                {
+                    statusText = "Bağlantı Bekleniyor";
+                }
+
                 return new
                 {
                     success = true,
@@ -199,8 +272,10 @@ namespace Sahtecilik.Services
                     is3MRunning = is3M,
                     isRegulaRunning = isRegula,
                     isDeskoRunning = isDesko,
+                    isRegulaPlugged = regulaHw.IsPlugged,
+                    regulaDriverMissing = regulaHw.DriverMissing,
                     deviceName = deviceName,
-                    statusText = isRunning ? (deviceName + " BaÄŸlÄ± & Dinleniyor") : "BaÄŸlantÄ± Bekleniyor"
+                    statusText = statusText
                 };
             }
             catch (Exception ex)

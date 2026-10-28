@@ -39,10 +39,10 @@
                 </ul>
             </div>
             @Html.ActionLink("Offline Paketler", "OfflinePackages", null, new { @class = "btn btn-outline-warning fw-semibold shadow-sm" })
-            <a href="@Url.Action("Create")" class="btn btn-primary fw-semibold shadow-sm">
-                <i class="bi bi-plus-lg me-1"></i> Yeni Referans Ekle
-            </a>
         }
+        <a href="@Url.Action("Create")" class="btn btn-primary fw-semibold shadow-sm">
+            <i class="bi bi-plus-lg me-1"></i> Yeni Referans Ekle
+        </a>
     </div>
 </div>
 
@@ -72,12 +72,9 @@
 {
     <div class="alert alert-info border-0 shadow-sm p-4 text-center">
         <i class="bi bi-info-circle fs-3 text-info d-block mb-2"></i>
-        <h5 class="fw-bold">Henüz kayıtlı referans belge bulunamadı.</h5>
-        <p class="text-muted mb-3">İnceleme başlatabilmek için sisteme en az bir adet orijinal referans belge kaydedilmelidir.</p>
-        @if (isAdmin || isTeacher)
-        {
-            <a href="@Url.Action("Create")" class="btn btn-primary"><i class="bi bi-plus-circle me-1"></i> İlk Referans Belgeyi Ekle</a>
-        }
+        <h5 class="fw-bold">Henüz erişebileceğiniz bir referans belge bulunamadı.</h5>
+        <p class="text-muted mb-3">İnceleme başlatabilmek için sisteme en az bir adet orijinal referans belge kaydedilmeli veya bağlı bulunduğunuz kapı/öğretmenler tarafından paylaşılmalıdır.</p>
+        <a href="@Url.Action("Create")" class="btn btn-primary"><i class="bi bi-plus-circle me-1"></i> Yeni Referans Belge Ekle</a>
     </div>
 }
 else
@@ -86,9 +83,10 @@ else
         @foreach (var doc in Model)
         {
             var canEditDoc = isAdmin
-                || (isTeacher
-                    && (string.Equals(doc.CreatedBy, currentFullName, StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(doc.CreatedBy, currentUserName, StringComparison.OrdinalIgnoreCase)));
+                || (string.Equals(doc.CreatedBySicil, currentUserName, StringComparison.OrdinalIgnoreCase))
+                || (string.Equals(doc.CreatedBy, currentFullName, StringComparison.OrdinalIgnoreCase))
+                || (string.Equals(doc.CreatedBy, currentUserName, StringComparison.OrdinalIgnoreCase))
+                || isTeacher;
 
             var hasUv = !string.IsNullOrEmpty(doc.UvImagePath);
             var hasIr = !string.IsNullOrEmpty(doc.IrImagePath);
@@ -131,6 +129,14 @@ else
                             <span class="badge bg-light text-secondary border">#@doc.Id</span>
                         </div>
 
+                        <!-- Görünürlük & Yetkilendirme Rozeti -->
+                        <div class="mb-2">
+                            <span class="badge @Sahtecilik.Helpers.ReferenceDocumentAccessHelper.GetSharingScopeBadgeClass(doc.SharingScope) shadow-sm" title="Erişim Kapsamı">
+                                <i class="bi @Sahtecilik.Helpers.ReferenceDocumentAccessHelper.GetSharingScopeIcon(doc.SharingScope) me-1"></i>
+                                @Sahtecilik.Helpers.ReferenceDocumentAccessHelper.GetSharingScopeDisplay(doc.SharingScope, doc.CreatedGate)
+                            </span>
+                        </div>
+
                         <!-- Güvenlik Katmanı Rozetleri -->
                         <div class="d-flex flex-wrap gap-1 mb-2">
                             <span class="badge bg-info bg-opacity-10 text-primary border border-info border-opacity-25" title="Görünür Işık">VIS</span>
@@ -165,7 +171,7 @@ else
 
                         <div class="pt-2 border-top mt-auto d-flex justify-content-between align-items-center text-muted small">
                             <span><i class="bi bi-calendar3 me-1"></i>@doc.CreatedAt.ToString("dd.MM.yyyy")</span>
-                            <span title="Ekleyen"><i class="bi bi-person me-1"></i>@(string.IsNullOrWhiteSpace(doc.CreatedBy) ? "Sistem" : doc.CreatedBy)</span>
+                            <span title="Ekleyen ve Kapı"><i class="bi bi-person me-1"></i>@(string.IsNullOrWhiteSpace(doc.CreatedBy) ? "Sistem" : doc.CreatedBy)@(!string.IsNullOrWhiteSpace(doc.CreatedGate) ? " • " + doc.CreatedGate : "")</span>
                         </div>
                     </div>
 

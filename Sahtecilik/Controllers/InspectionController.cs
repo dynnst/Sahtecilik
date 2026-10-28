@@ -13,7 +13,7 @@ using Sahtecilik.Data;
 using Sahtecilik.Models;
 using Sahtecilik.Services;
 using Sahtecilik.ViewModels;
-
+using Sahtecilik.Helpers;
 using Sahtecilik.Infrastructure;
 
 namespace Sahtecilik.Controllers
@@ -59,6 +59,26 @@ namespace Sahtecilik.Controllers
         private string CurrentUserFullName =>
             (Session?["UserFullName"] ?? CurrentUserSicil ?? "Sistem").ToString();
 
+        private string CurrentUserGate
+        {
+            get
+            {
+                var gate = Session?["UserGate"] as string;
+                if (string.IsNullOrWhiteSpace(gate) && !string.IsNullOrWhiteSpace(CurrentUserSicil))
+                {
+                    gate = UserRoleHelper.GetUserGateBySicil(CurrentUserSicil);
+                    if (Session != null && !string.IsNullOrWhiteSpace(gate))
+                    {
+                        Session["UserGate"] = gate;
+                    }
+                }
+                return gate ?? string.Empty;
+            }
+        }
+
+        private bool CanViewRefDoc(ReferenceDocument doc) =>
+            ReferenceDocumentAccessHelper.CanUserViewDocument(doc, User, CurrentUserFullName, CurrentUserSicil, CurrentUserGate);
+
         private bool CanAccessInspection(InspectionCase inspection)
         {
             if (inspection == null) return false;
@@ -79,7 +99,7 @@ namespace Sahtecilik.Controllers
         // GET: Inspection or Inspection/Index (Tek Ekran Konsolide Triage & Teşhis Merkezi)
         public ActionResult Index(int? id = null, int? referenceDocumentId = null)
         {
-            var availableDocs = _referenceDocumentService.GetAll() ?? new List<ReferenceDocument>();
+            var availableDocs = (_referenceDocumentService.GetAll() ?? new List<ReferenceDocument>()).Where(CanViewRefDoc).ToList();
             var recentCases = _inspectionService.GetHistory()?.Where(CanAccessInspection).Take(20).ToList() ?? new List<InspectionCase>();
 
             InspectionCase activeCase = null;
@@ -506,7 +526,7 @@ namespace Sahtecilik.Controllers
         public ActionResult Create(InspectionCreateViewModel vm)
         {
             vm = vm ?? new InspectionCreateViewModel();
-            vm.AvailableDocuments = _referenceDocumentService.GetAll();
+            vm.AvailableDocuments = (_referenceDocumentService.GetAll() ?? new List<ReferenceDocument>()).Where(CanViewRefDoc).ToList();
 
             if (vm.AvailableDocuments == null || !vm.AvailableDocuments.Any())
             {
