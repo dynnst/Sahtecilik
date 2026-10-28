@@ -941,14 +941,11 @@
                     playScanBeep(true);
                     updateOpticalStatusUI(true, res.deviceName, res.message);
                 } else {
-                    setTimeout(function () {
-                        checkOpticalReaderStatus(true);
-                    }, 1000);
+                    var failMsg = (res && res.message) ? res.message : 'Okuyucu servisi başlatılamadı. Lütfen USB kablosunu ve sürücülerini kontrol ediniz.';
+                    updateOpticalStatusUI(false, res ? res.deviceName : '', failMsg, res && res.regulaDriverMissing);
                 }
             }).fail(function () {
-                setTimeout(function () {
-                    checkOpticalReaderStatus(true);
-                }, 1000);
+                updateOpticalStatusUI(false, '', 'Sunucuya bağlanırken hata oluştu.', false);
             }).always(function () {
                 btn.prop('disabled', false);
                 btnText.text('Cihaza Bağlan');
@@ -961,10 +958,12 @@
                     if (res && res.success && res.isRunning) {
                         updateOpticalStatusUI(true, res.deviceName, res.statusText);
                     } else {
-                        updateOpticalStatusUI(false);
-                        if (notifyIfFailed) {
-                            $('#optical-reader-message').html('<span class="text-danger"><i class="bi bi-exclamation-triangle me-1"></i> Okuyucu servisi başlatılamadı. Lütfen 3M veya Regula USB kablosunu ve sürücülerini kontrol ediniz.</span>');
-                        }
+                        var statusTxt = (res && res.statusText) ? res.statusText : 'Bağlantı Bekleniyor';
+                        var customMsg = (res && res.regulaDriverMissing)
+                            ? 'Regula cihazı USB portuna takılı fakat Windows sürücüsü (Driver) eksik (Aygıt Yöneticisinde FX3 - Kod 28). Regula Document Reader SDK & Driver Pack kurulumu gereklidir.'
+                            : (notifyIfFailed ? 'Okuyucu servisi başlatılamadı. Lütfen 3M veya Regula USB kablosunu ve sürücülerini kontrol ediniz.' : null);
+
+                        updateOpticalStatusUI(false, res ? res.deviceName : '', customMsg, res && res.regulaDriverMissing, statusTxt);
                     }
                 })
                 .fail(function () {
@@ -972,25 +971,35 @@
                 });
         }
 
-        function updateOpticalStatusUI(isActive, deviceName, customMsg) {
+        function updateOpticalStatusUI(isActive, deviceName, customMsg, isRegulaDriverMissing, statusLabel) {
             var badge = $('#optical-live-badge');
             var statusText = $('#optical-status-text');
             var msg = $('#optical-reader-message');
             var btn = $('#btn-connect-device');
 
             if (isActive) {
-                badge.removeClass('bg-warning text-dark bg-secondary').addClass('bg-success text-white');
+                badge.removeClass('bg-warning text-dark bg-secondary bg-danger').addClass('bg-success text-white');
                 statusText.html('<i class="bi bi-check-circle-fill me-1"></i> ' + (deviceName || '3M / Regula') + ' Bağlı');
-                btn.removeClass('btn-primary').addClass('btn-success');
+                btn.removeClass('btn-primary btn-danger').addClass('btn-success');
                 $('#btn-connect-text').text((deviceName ? deviceName + ' Bağlı' : 'Cihaz Aktif'));
                 msg.html('<span class="text-success fw-semibold"><i class="bi bi-check2-circle me-1"></i> ' + (customMsg || (deviceName + ' hazır ve dinleniyor. Pasaport veya kimliği okuyucuya koyabilirsiniz.')) + '</span>');
             } else {
-                badge.removeClass('bg-success text-white').addClass('bg-warning text-dark');
-                statusText.html('<span class="spinner-grow spinner-grow-sm me-1" role="status" style="width: 0.6rem; height: 0.6rem;"></span> Bağlantı Bekleniyor');
-                btn.removeClass('btn-success').addClass('btn-primary');
-                $('#btn-connect-text').text('Cihaza Bağlan');
-                if (!customMsg) {
-                    msg.html('İncelenecek pasaport veya kimliği okuyucuya koyduğunuzda VIS, UV ve IR görselleri çekilir, kontrol haneleri doğrulanır ve uygun referans otomatik eşleştirilir.');
+                if (isRegulaDriverMissing) {
+                    badge.removeClass('bg-success text-white bg-warning').addClass('bg-danger text-white');
+                    statusText.html('<i class="bi bi-exclamation-triangle-fill me-1"></i> Regula: Sürücü Eksik (Kod 28)');
+                    btn.removeClass('btn-success').addClass('btn-danger');
+                    $('#btn-connect-text').text('Sürücü Gerekli');
+                    msg.html('<div class="alert alert-danger p-2 mb-0 mt-1 small shadow-sm"><i class="bi bi-exclamation-octagon-fill me-1"></i> <strong>Regula Okuyucu USB\'de Algılandı Fakat Windows Sürücüsü Yüklenmemiş!</strong> Aygıt Yöneticisi\'nde cihaz <code>FX3 (Kod 28)</code> olarak görünmektedir. Kamera ve ışıkların çalışabilmesi için lütfen <strong>Regula Document Reader SDK / Driver Pack</strong> sürücüsünü bilgisayara kurunuz.</div>');
+                } else {
+                    badge.removeClass('bg-success text-white bg-danger').addClass('bg-warning text-dark');
+                    statusText.html('<span class="spinner-grow spinner-grow-sm me-1" role="status" style="width: 0.6rem; height: 0.6rem;"></span> ' + (statusLabel || 'Bağlantı Bekleniyor'));
+                    btn.removeClass('btn-success btn-danger').addClass('btn-primary');
+                    $('#btn-connect-text').text('Cihaza Bağlan');
+                    if (customMsg) {
+                        msg.html('<span class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i> ' + customMsg + '</span>');
+                    } else {
+                        msg.html('İncelenecek pasaport veya kimliği okuyucuya koyduğunuzda VIS, UV ve IR görselleri çekilir, kontrol haneleri doğrulanır ve uygun referans otomatik eşleştirilir.');
+                    }
                 }
             }
         }
