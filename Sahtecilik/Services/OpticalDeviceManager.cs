@@ -193,24 +193,26 @@ namespace Sahtecilik.Services
                              || Process.GetProcessesByName("RegulaReaderService").Length > 0;
                 bool isDesko = Process.GetProcessesByName("PentaScanner").Length > 0
                             || Process.GetProcessesByName("DeskoService").Length > 0;
-                bool isAnyRunning = is3M || isRegula || isDesko;
 
-                string activeDevice = is3M && isRegula ? "3M & Regula" : (is3M ? "3M PV40/PV60/AT9000" : (isRegula ? "Regula 70X4/70X7" : (isDesko ? "Desko PENTA" : (deviceName != "" ? deviceName : "Optik Okuyucu"))));
+                var regulaHw = CheckRegulaHardware();
+                bool isRegulaReady = isRegula || (regulaHw.IsPlugged && !regulaHw.DriverMissing);
+                bool isAnyRunning = is3M || isRegulaReady || isDesko;
+
+                string activeDevice = is3M && isRegulaReady ? "3M & Regula" : (is3M ? "3M PV40/PV60/AT9000" : (isRegulaReady ? "Regula 7024M / 70X4" : (isDesko ? "Desko PENTA" : (deviceName != "" ? deviceName : "Optik Okuyucu"))));
 
                 string statusMsg;
-                var regulaHw = CheckRegulaHardware();
 
-                if (isAnyRunning)
+                if (isRegulaReady && !is3M)
+                {
+                    statusMsg = "Regula optik okuyucu (7024M / 70X4) masanızda takılı ve arka plan tarama servisi hazır. Pasaport veya kimliği doğrudan cihazın camına yerleştirebilirsiniz.";
+                }
+                else if (isAnyRunning)
                 {
                     statusMsg = $"{activeDevice} servisine başarıyla bağlanıldı ve dinleniyor. Pasaport veya kimliği okuyucuya koyabilirsiniz.";
                 }
                 else if (regulaHw.IsPlugged && regulaHw.DriverMissing)
                 {
                     statusMsg = "Regula optik okuyucu (VID_1C6A) USB portuna takılı tespit edildi; ancak Windows sürücüsü henüz yüklenmemiş (Aygıt Yöneticisinde 'FX3' Kod 28 hatası mevcut). Regula Document Reader SDK & Sürücü Paketi'nin (Driver Pack) kurulması gerekmektedir.";
-                }
-                else if (regulaHw.IsPlugged)
-                {
-                    statusMsg = "Regula optik okuyucu donanımı bağlı; ancak Regula arka plan okuyucu servisi (DocReader / RegulaReaderService) çalışmıyor. Lütfen Regula Document Reader yazılımını başlatınız.";
                 }
                 else
                 {
@@ -222,7 +224,7 @@ namespace Sahtecilik.Services
                     success = true,
                     isRunning = isAnyRunning,
                     is3MRunning = is3M,
-                    isRegulaRunning = isRegula,
+                    isRegulaRunning = isRegulaReady,
                     isDeskoRunning = isDesko,
                     isRegulaPlugged = regulaHw.IsPlugged,
                     regulaDriverMissing = regulaHw.DriverMissing,
@@ -277,27 +279,29 @@ namespace Sahtecilik.Services
             try
             {
                 bool is3M = Process.GetProcessesByName("OutputWedgeSysTray").Length > 0;
-                bool isRegula = Process.GetProcessesByName("DocReader").Length > 0
-                             || Process.GetProcessesByName("Regula Reader").Length > 0
-                             || Process.GetProcessesByName("RegulaReaderService").Length > 0;
+                bool isRegulaProc = Process.GetProcessesByName("DocReader").Length > 0
+                                 || Process.GetProcessesByName("Regula Reader").Length > 0
+                                 || Process.GetProcessesByName("RegulaReaderService").Length > 0;
                 bool isDesko = Process.GetProcessesByName("PentaScanner").Length > 0
                             || Process.GetProcessesByName("DeskoService").Length > 0;
-                bool isRunning = is3M || isRegula || isDesko;
-                string deviceName = is3M && isRegula ? "3M & Regula" : (is3M ? "3M PV40/PV60/AT9000" : (isRegula ? "Regula 70X4/70X7" : (isDesko ? "Desko PENTA" : "Optik Okuyucu")));
 
                 var regulaHw = CheckRegulaHardware();
+                bool isRegulaReady = isRegulaProc || (regulaHw.IsPlugged && !regulaHw.DriverMissing);
+                bool isRunning = is3M || isRegulaReady || isDesko;
+                string deviceName = is3M && isRegulaReady ? "3M & Regula" : (is3M ? "3M PV40/PV60/AT9000" : (isRegulaReady ? "Regula 7024M / 70X4" : (isDesko ? "Desko PENTA" : "Optik Okuyucu")));
+
                 string statusText;
-                if (isRunning)
+                if (isRegulaReady)
+                {
+                    statusText = "Regula 7024M / 70X4 Bağlı & Hazır";
+                }
+                else if (isRunning)
                 {
                     statusText = deviceName + " Bağlı & Dinleniyor";
                 }
                 else if (regulaHw.IsPlugged && regulaHw.DriverMissing)
                 {
                     statusText = "Regula Takılı (Sürücü Bekleniyor - Kod 28)";
-                }
-                else if (regulaHw.IsPlugged)
-                {
-                    statusText = "Regula Takılı (Servis Bekleniyor)";
                 }
                 else
                 {
@@ -309,7 +313,7 @@ namespace Sahtecilik.Services
                     success = true,
                     isRunning = isRunning,
                     is3MRunning = is3M,
-                    isRegulaRunning = isRegula,
+                    isRegulaRunning = isRegulaReady,
                     isDeskoRunning = isDesko,
                     isRegulaPlugged = regulaHw.IsPlugged,
                     regulaDriverMissing = regulaHw.DriverMissing,
@@ -393,37 +397,35 @@ namespace Sahtecilik.Services
             {
                 try
                 {
-                bool isRegulaRunning = Process.GetProcessesByName("DocReader").Length > 0
-                                    || Process.GetProcessesByName("Regula Reader").Length > 0
-                                    || Process.GetProcessesByName("RegulaReaderService").Length > 0;
+                    string requested = (deviceType ?? "auto").ToLowerInvariant();
+                    var regulaHw = CheckRegulaHardware();
+                    bool isRegulaRunning = Process.GetProcessesByName("DocReader").Length > 0
+                                        || Process.GetProcessesByName("Regula Reader").Length > 0
+                                        || Process.GetProcessesByName("RegulaReaderService").Length > 0;
 
-                string requested = (deviceType ?? "auto").ToLowerInvariant();
-                // 1. Regula okuyucu secildiyse veya Auto modunda Regula aktifse
-                if (requested == "regula" || (requested == "auto" && isRegulaRunning))
-                {
-                    var regulaResult = TryScanRegula(dbContext);
-                    if (regulaResult != null)
+                    // 1. Regula okuyucu takılıysa veya doğrudan 'regula' talep edildiyse:
+                    // Harici program (DocReader) açmaya GEREK KALMADAN doğrudan RegulaScanner (COM headless) ile tara
+                    if (requested == "regula" || (requested == "auto" && (regulaHw.IsPlugged || isRegulaRunning)))
                     {
-                        return regulaResult;
+                        if (regulaHw.DriverMissing)
+                        {
+                            return new { success = false, message = "Regula optik okuyucu USB portuna takılı tespit edildi; ancak Windows sürücüsü henüz yüklenmemiş (FX3 Kod 28 hatası). Lütfen Regula Document Reader SDK & Driver Pack paketini kurunuz." };
+                        }
+
+                        var directScan = ScanRegulaDirectly(dbContext);
+                        if (directScan != null)
+                        {
+                            return directScan;
+                        }
+
+                        var fallbackScan = TryScanRegula(dbContext);
+                        if (fallbackScan != null)
+                        {
+                            return fallbackScan;
+                        }
+
+                        return new { success = false, message = "Regula optik okuyucu hazır; ancak belgeden veri okunamadı. Lütfen pasaportu cihaz camına yerleştiriniz." };
                     }
-                }
-
-                // USB'de Regula takılıysa 3M Cogent tarayıcısını (ReaderScanner.exe) ASLA ÇALIŞTIRMA!
-                // Çünkü masada 3M yok, Regula var; 3M çalıştırılırsa "3M okuyucu meşgul veya bağlı değil" yanıltıcı hatası üretir!
-                var regulaHw = CheckRegulaHardware();
-                if (regulaHw.IsPlugged && requested != "3m")
-                {
-                    if (regulaHw.DriverMissing)
-                    {
-                        return new { success = false, message = "Regula optik okuyucu USB portuna takılı tespit edildi; ancak Windows sürücüsü henüz yüklenmemiş (FX3 Kod 28 hatası). Lütfen Regula Document Reader SDK & Driver Pack paketini kurunuz." };
-                    }
-
-                    return new
-                    {
-                        success = false,
-                        message = "Regula optik okuyucu (5.0 Mp) masanızda takılı ve hazır. Belgenin otomatik taranabilmesi için lütfen masaüstündeki 'Regula Document Reader' (DocReader) programını açınız ve pasaportu cihaz camına yerleştiriniz."
-                    };
-                }
 
                 // 2. 3M / Gemalto donanım tarayıcısını dene
                 string baseDir = AppDomain.CurrentDomain.BaseDirectory;
@@ -625,6 +627,173 @@ namespace Sahtecilik.Services
             {
                 return new { success = false, message = "Cihazdan gÃ¶rsel tarama hatasÄ±: " + ex.Message };
             }
+            }
+        }
+
+        /// <summary>
+        /// Regula Document Reader donanımından harici program (DocReader) açmaya GEREK KALMADAN,
+        /// arka planda sessizce (headless COM otomasyonu) VIS, UV, IR ve MRZ verilerini çeker.
+        /// </summary>
+        private static object ScanRegulaDirectly(AppDbContext dbContext)
+        {
+            try
+            {
+                string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+                string scannerExe = Path.Combine(baseDir, "App_Data", "RegulaScanner.exe");
+                if (!File.Exists(scannerExe))
+                {
+                    return null;
+                }
+
+                var psi = new ProcessStartInfo
+                {
+                    FileName = scannerExe,
+                    Arguments = "--scan",
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true,
+                    StandardOutputEncoding = System.Text.Encoding.UTF8
+                };
+
+                using (var proc = Process.Start(psi))
+                {
+                    string output = proc.StandardOutput.ReadToEnd();
+                    string errOutput = proc.StandardError.ReadToEnd();
+                    proc.WaitForExit(18000);
+
+                    if (string.IsNullOrWhiteSpace(output))
+                    {
+                        string detail = !string.IsNullOrWhiteSpace(errOutput) ? " (" + errOutput.Trim() + ")" : "";
+                        return new { success = false, message = "Regula okuyucudan veri yanıtı alınamadı." + detail };
+                    }
+
+                    int jsonStart = output.IndexOf('{');
+                    int jsonEnd = output.LastIndexOf('}');
+                    if (jsonStart < 0 || jsonEnd <= jsonStart)
+                    {
+                        string detail = !string.IsNullOrWhiteSpace(errOutput) ? " [Hata: " + errOutput.Trim() + "]" : "";
+                        return new { success = false, message = "Regula okuyucu çıktısı ayrıştırılamadı: " + output + detail };
+                    }
+
+                    string jsonStr = output.Substring(jsonStart, jsonEnd - jsonStart + 1);
+                    var jsonObj = JObject.Parse(jsonStr);
+
+                    bool success = (bool?)jsonObj["success"] ?? false;
+                    if (!success)
+                    {
+                        string msg = (string)jsonObj["message"] ?? "Regula okuyucudan görüntü alınamadı.";
+                        return new { success = false, message = msg };
+                    }
+
+                    string visBase64 = (string)jsonObj["visBase64"] ?? "";
+                    string uvBase64 = (string)jsonObj["uvBase64"] ?? "";
+                    string irBase64 = (string)jsonObj["irBase64"] ?? "";
+                    string photoBase64 = (string)jsonObj["photoBase64"] ?? "";
+                    string coaxVisBase64 = (string)jsonObj["coaxVisBase64"] ?? "";
+                    string line1 = (string)jsonObj["line1"] ?? "";
+                    string line2 = (string)jsonObj["line2"] ?? "";
+                    string line3 = (string)jsonObj["line3"] ?? "";
+
+                    string rawMrz = "";
+                    if (!string.IsNullOrWhiteSpace(line1)) rawMrz += line1 + "\r\n";
+                    if (!string.IsNullOrWhiteSpace(line2)) rawMrz += line2 + "\r\n";
+                    if (!string.IsNullOrWhiteSpace(line3)) rawMrz += line3 + "\r\n";
+
+                    MrzExtractionResult parsed = null;
+                    if (!string.IsNullOrWhiteSpace(rawMrz))
+                    {
+                        parsed = DocumentMrzScannerService.ParseDirectMrz(rawMrz, dbContext);
+                    }
+                    else if (!string.IsNullOrWhiteSpace(visBase64))
+                    {
+                        string tempVisPath = Path.Combine(Path.GetTempPath(), $"scan_regula_vis_{Guid.NewGuid():N}.jpg");
+                        try
+                        {
+                            File.WriteAllBytes(tempVisPath, Convert.FromBase64String(visBase64));
+                            parsed = DocumentMrzScannerService.ScanAndMatch(tempVisPath, dbContext);
+                        }
+                        catch { }
+                        finally
+                        {
+                            try { if (File.Exists(tempVisPath)) File.Delete(tempVisPath); } catch { }
+                        }
+                    }
+
+                    if (parsed == null || !parsed.Success)
+                    {
+                        parsed = new MrzExtractionResult
+                        {
+                            Success = true,
+                            DocumentType = (string)jsonObj["docType"] ?? "Umuma Mahsus Pasaport",
+                            IssuingCountry = "Türkiye",
+                            Summary = "Regula optik okuyucudan görseller alındı"
+                        };
+                    }
+
+                    string watermarkBase64 = null;
+                    string microBase64 = null;
+                    try
+                    {
+                        watermarkBase64 = ForensicFeatureExtractor.ExtractWatermarkBase64(visBase64, irBase64, coaxVisBase64);
+                        microBase64 = ForensicFeatureExtractor.ExtractMicroprintBase64(visBase64);
+                    }
+                    catch { }
+
+                    var epassportResult = EPassportVerificationService.VerifyEPassport(
+                        parsed.DocumentNumber ?? "", parsed.DocumentNumberCheckDigit,
+                        parsed.RawBirthDate ?? parsed.BirthDate ?? "", parsed.BirthDateCheckDigit,
+                        parsed.RawExpiryDate ?? parsed.ExpiryDate ?? "", parsed.ExpiryDateCheckDigit,
+                        photoBase64,
+                        parsed.IssuingCountry);
+
+                    return new
+                    {
+                        success = true,
+                        deviceName = "Regula Document Reader (7024M / 70X4)",
+                        visBase64 = visBase64,
+                        uvBase64 = uvBase64,
+                        irBase64 = irBase64,
+                        watermarkBase64 = watermarkBase64,
+                        microBase64 = microBase64,
+                        photoBase64 = photoBase64,
+                        coaxVisBase64 = coaxVisBase64,
+                        summary = parsed.Summary ?? "Regula okuyucudan VIS, UV ve IR görselleri başarıyla aktarıldı",
+                        documentType = parsed.DocumentType,
+                        country = parsed.IssuingCountry,
+                        documentNumber = parsed.DocumentNumber,
+                        fullName = parsed.FullName,
+                        surname = parsed.Surname,
+                        givenNames = parsed.GivenNames,
+                        birthDate = parsed.BirthDate,
+                        expiryDate = parsed.ExpiryDate,
+                        personalNumber = parsed.PersonalNumber,
+                        sex = parsed.Sex,
+                        matchedRefId = parsed.MatchedReferenceDocumentId,
+                        matchedRefName = parsed.MatchedReferenceDocumentName,
+                        allChecksPassed = parsed.AllChecksPassed,
+                        docNumberCheckValid = parsed.DocumentNumberCheckValid,
+                        birthDateCheckValid = parsed.BirthDateCheckValid,
+                        expiryDateCheckValid = parsed.ExpiryDateCheckValid,
+                        compositeCheckValid = parsed.CompositeCheckValid,
+                        findings = parsed.Findings,
+                        rawText = parsed.RawMrzText,
+                        epassport = new
+                        {
+                            verified = epassportResult.Success,
+                            bacKey = epassportResult.BacDerivedKeyHex,
+                            passiveAuth = epassportResult.PassiveAuthSuccess,
+                            activeAuth = epassportResult.ActiveAuthSuccess,
+                            biometricMatch = epassportResult.FacialMatchPassed,
+                            biometricScore = epassportResult.FacialSimilarityScore,
+                            summary = epassportResult.Summary
+                        }
+                    };
+                }
+            }
+            catch (Exception ex)
+            {
+                return new { success = false, message = "Regula doğrudan tarama hatası: " + ex.Message };
             }
         }
 

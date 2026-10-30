@@ -274,7 +274,9 @@
     <Content Include="Content\home-landing.css" />
     <Content Include="Content\login.css" />
     <Content Include="App_Data\ReaderScanner.exe" />
+    <Content Include="App_Data\RegulaScanner.exe" />
     <None Include="App_Data\ReaderScanner.cs" />
+    <None Include="App_Data\RegulaScanner.cs" />
     <Content Include="favicon.ico" />
     <Content Include="Global.asax" />
     <Content Include="Content\Site.css" />

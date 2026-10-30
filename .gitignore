@@ -372,6 +372,8 @@ Sahtecilik/Uploads/References/
 Sahtecilik/App_Data/*
 !Sahtecilik/App_Data/ReaderScanner.cs
 !Sahtecilik/App_Data/ReaderScanner.exe
+!Sahtecilik/App_Data/RegulaScanner.cs
+!Sahtecilik/App_Data/RegulaScanner.exe
 
 # Tesseract büyük binary dosyaları — gerekirse Git LFS kullanın
 *.traineddata
