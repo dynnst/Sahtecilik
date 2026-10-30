@@ -645,6 +645,14 @@ namespace Sahtecilik.Services
                     return null;
                 }
 
+                // COM sunucu kilitlenmesini önlemek için önceki oturumdan kalan zombie READERDEMO süreçlerini temizle
+                try
+                {
+                    var zombies = Process.GetProcessesByName("READERDEMO");
+                    foreach (var z in zombies) { try { z.Kill(); z.WaitForExit(600); } catch { } }
+                }
+                catch { }
+
                 var psi = new ProcessStartInfo
                 {
                     FileName = scannerExe,
@@ -794,6 +802,15 @@ namespace Sahtecilik.Services
             catch (Exception ex)
             {
                 return new { success = false, message = "Regula doğrudan tarama hatası: " + ex.Message };
+            }
+            finally
+            {
+                try
+                {
+                    var leftovers = Process.GetProcessesByName("READERDEMO");
+                    foreach (var l in leftovers) { try { l.Kill(); } catch { } }
+                }
+                catch { }
             }
         }
 

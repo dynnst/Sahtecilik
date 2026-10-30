@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Xml;
 
@@ -8,19 +10,37 @@ namespace Sahtecilik.RegulaScanner
 {
     class Program
     {
+        static void KillZombieReaderDemo()
+        {
+            try
+            {
+                var procs = Process.GetProcessesByName("READERDEMO");
+                foreach (var p in procs)
+                {
+                    try { p.Kill(); p.WaitForExit(1000); } catch { }
+                }
+            }
+            catch { }
+        }
+
         [STAThread]
         static void Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
 
+            dynamic rr = null;
+
             try
             {
+                // 1. Önceki oturumlardan arka planda takılı kalmış zombie READERDEMO süreçlerini temizle
+                KillZombieReaderDemo();
+
                 Type comType = Type.GetTypeFromProgID("READERDEMO.RegulaReader");
                 if (comType == null)
                 {
                     try
                     {
-                        comType = Type.GetTypeFromCLSID(new Guid("298595A7-A986-404B-9642-D0A37F2EE681"));
+                        comType = Type.GetTypeFromCLSID(new Guid("F4E2014F-3E2A-4FCF-BA56-EB86B73F30FB"));
                     }
                     catch { }
                 }
@@ -31,14 +51,33 @@ namespace Sahtecilik.RegulaScanner
                     return;
                 }
 
-                dynamic rr = Activator.CreateInstance(comType);
+                // COM nesnesini başlat (hata durumunda temizleyip 1 kez daha dene)
+                for (int attempt = 0; attempt < 2; attempt++)
+                {
+                    try
+                    {
+                        rr = Activator.CreateInstance(comType);
+                        if (rr != null) break;
+                    }
+                    catch (Exception ex)
+                    {
+                        KillZombieReaderDemo();
+                        if (attempt == 1)
+                        {
+                            Console.WriteLine(string.Format("{{\"success\":false,\"message\":\"Regula okuyucu nesnesi başlatılamadı: {0}\"}}", EscapeJson(ex.Message)));
+                            return;
+                        }
+                        System.Threading.Thread.Sleep(600);
+                    }
+                }
+
                 if (rr == null)
                 {
                     Console.WriteLine("{\"success\":false,\"message\":\"Regula okuyucu nesnesi başlatılamadı.\"}");
                     return;
                 }
 
-                // Arka plan / sessiz çalışma ayarları
+                // Arka plan / sessiz çalışma ayarları (Connect çağrılmadan önce mutlaka ayarlanmalı)
                 try
                 {
                     rr.InBackground = true;
@@ -259,9 +298,6 @@ namespace Sahtecilik.RegulaScanner
                     catch { }
                 }
 
-                // Bağlantıyı temizle
-                try { rr.Disconnect(); } catch { }
-
                 if (string.IsNullOrEmpty(visBase64) && string.IsNullOrEmpty(line1))
                 {
                     Console.WriteLine("{\"success\":false,\"message\":\"Regula optik okuyucu camında belge algılanamadı. Lütfen pasaportu camın üzerine tam yerleştiriniz.\"}");
@@ -287,6 +323,22 @@ namespace Sahtecilik.RegulaScanner
             catch (Exception ex)
             {
                 Console.WriteLine(string.Format("{{\"success\":false,\"message\":\"Regula tarama hatası: {0}\"}}", EscapeJson(ex.Message)));
+            }
+            finally
+            {
+                try
+                {
+                    if (rr != null)
+                    {
+                        try { rr.Disconnect(); } catch { }
+                        Marshal.FinalReleaseComObject(rr);
+                        rr = null;
+                    }
+                }
+                catch { }
+
+                // Arka planda kilitli kalmaması için READERDEMO sürecini temizle
+                KillZombieReaderDemo();
             }
         }
 
