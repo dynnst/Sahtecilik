@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
@@ -278,9 +278,9 @@ namespace Sahtecilik.Services
                 case "portrait":
                     return list.Where(t => IsOneOf(t.TechniqueId, "COLOR_HISTOGRAM", "STRUCTURAL_SSIM", "EDGE_GRADIENT", "GRID_ANISOTROPY"));
                 case "ir":
-                    return list.Where(t => IsOneOf(t.TechniqueId, "IR_ABSORPTION", "COLOR_HISTOGRAM", "STRUCTURAL_SSIM", "EDGE_GRADIENT"));
+                    return list.Where(t => IsOneOf(t.TechniqueId, "DOC_IR_METAMERISM", "IR_ABSORPTION", "COLOR_HISTOGRAM", "STRUCTURAL_SSIM", "EDGE_GRADIENT"));
                 case "uv":
-                    return list.Where(t => IsOneOf(t.TechniqueId, "UV_FLUORESCENCE", "COLOR_HISTOGRAM", "STRUCTURAL_SSIM", "EDGE_GRADIENT"));
+                    return list.Where(t => IsOneOf(t.TechniqueId, "DOC_UV_DULL_PAPER", "UV_FLUORESCENCE", "COLOR_HISTOGRAM", "STRUCTURAL_SSIM", "EDGE_GRADIENT"));
                 default:
                     return list.Take(4);
             }

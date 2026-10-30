@@ -10,7 +10,8 @@ using Sahtecilik.Models;
 namespace Sahtecilik.Services
 {
     /// <summary>
-    /// Faz-1 öncelikli belge güvenlik teknikleri: filigran, hologram, OVI, güvenlik ipliği, mikrobaskı.
+    /// Faz-1 öncelikli belge güvenlik teknikleri: filigran, hologram, OVI, güvenlik ipliği, mikrobaskı,
+    /// UV kağıt matlığı (UV-dull substrate) ve IR B900 metamerik mürekkep analizleri.
     /// </summary>
     public static class PriorityDocumentForensics
     {
@@ -21,6 +22,16 @@ namespace Sahtecilik.Services
             string refUv, string subUv,
             string refWatermark, string subWatermark,
             string refMicro, string subMicro)
+        {
+            return RunAll(refVis, subVis, refUv, subUv, refWatermark, subWatermark, refMicro, subMicro, null, null);
+        }
+
+        public static List<ForensicTechniqueResult> RunAll(
+            string refVis, string subVis,
+            string refUv, string subUv,
+            string refWatermark, string subWatermark,
+            string refMicro, string subMicro,
+            string refIr, string subIr)
         {
             var list = new List<ForensicTechniqueResult>();
 
@@ -70,6 +81,36 @@ namespace Sahtecilik.Services
             }
             else
                 list.Add(MissingLayerResult("DOC_OVI", "OVI analizi için hem VIS hem UV katmanları gerekir."));
+
+            // UV Kağıt Matlığı ve Optik Beyazlatıcı (OBA) Analizi
+            if (PathsOk(refUv, subUv))
+            {
+                using (var ru = Load(refUv))
+                using (var su = Load(subUv))
+                {
+                    if (ru != null && su != null)
+                        list.Add(AnalyzeUvDullPaper(ru, su));
+                }
+            }
+            else
+                list.Add(MissingLayerResult("DOC_UV_DULL_PAPER", "UV kağıt matlığı analizi için UV katmanı gerekir."));
+
+            // IR Metamerik ve B900 Drop-Out Analizi
+            if (PathsOk(refVis, subVis) && PathsOk(refIr, subIr))
+            {
+                using (var rv = Load(refVis))
+                using (var sv = Load(subVis))
+                using (var ri = Load(refIr))
+                using (var si = Load(subIr))
+                {
+                    if (rv != null && sv != null && ri != null && si != null)
+                        list.Add(AnalyzeIrB900Metamerism(rv, ri, sv, si));
+                }
+            }
+            else if (PathsOk(refIr, subIr))
+            {
+                list.Add(MissingLayerResult("DOC_IR_METAMERIC_INK", "IR metamerik analiz için hem VIS hem IR katmanları gerekir."));
+            }
 
             return list.Where(x => x != null).ToList();
         }
@@ -186,7 +227,205 @@ namespace Sahtecilik.Services
             return t;
         }
 
+        public static ForensicTechniqueResult AnalyzeUvDullPaper(Bitmap refUv, Bitmap subUv)
+        {
+            var glossary = DocumentSecurityGlossary.Find("DOC_UV_DULL_PAPER") ?? DocumentSecurityGlossary.Find("COURSE_UV_HILITES");
+            var t = NewResult("DOC_UV_DULL_PAPER", glossary);
+            t.Title = "UV Kağıt Matlığı (UV-Dull Substrate & OBA)";
+            t.Description = "Resmi pasaport kağıdı optik beyazlatıcı (OBA) içermez ve 365 nm UV altında mat/karanlık kalır; ticari sahte kağıtlar ise yoğun mavi/camgöbeği ışıma yapar.";
+
+            using (var rw = Normalize(refUv, WorkSize))
+            using (var sw = Normalize(subUv, WorkSize))
+            {
+                double refLuma = AverageLuminance(rw);
+                double subLuma = AverageLuminance(sw);
+                double refBlueRatio = BlueDominanceRatio(rw);
+                double subBlueRatio = BlueDominanceRatio(sw);
+                double refBrightFrac = BrightFractionVal(rw, 0.40);
+                double subBrightFrac = BrightFractionVal(sw, 0.40);
+
+                bool subGlows = subLuma > 55.0 || (subBrightFrac > 0.25 && subBlueRatio > 0.38);
+                bool refDull = refLuma < 45.0;
+
+                double score;
+                if (subGlows && refDull)
+                {
+                    double diff = Math.Max(subLuma - refLuma, (subBrightFrac - refBrightFrac) * 100);
+                    score = Math.Max(10, 100 - diff * 1.5 - (subBlueRatio - refBlueRatio) * 60);
+                    t.ScorePercent = Math.Round(Math.Min(45, score), 1);
+                    t.Findings.Add($"KRİTİK GÖSTERGE: Belge kağıdı 365 nm UV altında yoğun parlama veriyor (Substrat Luma: {subLuma:F1}, Mavi Oranı: %{subBlueRatio * 100:F1}). Optik beyazlatıcı (OBA) tespiti — Resmi pasaport kağıdı yerine standart ticari/fotokopi kağıdı kullanılmış olma riski çok yüksek.");
+                }
+                else
+                {
+                    double lumaDiff = Math.Abs(refLuma - subLuma);
+                    double blueDiff = Math.Abs(refBlueRatio - subBlueRatio);
+                    score = Math.Max(0, 100 - lumaDiff * 1.2 - blueDiff * 50);
+                    t.ScorePercent = Math.Round(score, 1);
+
+                    if (score >= 80)
+                    {
+                        t.Findings.Add("Belge kağıdı UV altında mat (UV-dull) — optik beyazlatıcı içermeyen resmi güvenlik kağıdı standardına uygun.");
+                    }
+                    else
+                    {
+                        t.Findings.Add($"UV zemin tepkisinde referanstan sapma ({refLuma:F1} vs {subLuma:F1}) — kağıt kalitesi veya kaplama farkı incelenmelidir.");
+                    }
+                }
+            }
+
+            return t;
+        }
+
+        public static ForensicTechniqueResult AnalyzeIrB900Metamerism(Bitmap refVis, Bitmap refIr, Bitmap subVis, Bitmap subIr)
+        {
+            var glossary = DocumentSecurityGlossary.Find("DOC_IR_B900") ?? DocumentSecurityGlossary.Find("DOC_IR_METAMERIC_INK");
+            var t = NewResult("DOC_IR_METAMERISM", glossary);
+            t.Title = "IR Metamerik ve B900 Mürekkep Analizi";
+            t.Description = "870 nm IR ışığında pasaport numarası/MRZ gibi B900 mürekkeplerin kalması, arka plan desenlerinin ise şeffaflaşıp kaybolması (drop-out) referansla karşılaştırılır.";
+
+            using (var rv = Normalize(refVis, WorkSize))
+            using (var ri = Normalize(refIr, WorkSize))
+            using (var sv = Normalize(subVis, WorkSize))
+            using (var si = Normalize(subIr, WorkSize))
+            {
+                double refDropOut = CalculateDropOutRatio(rv, ri);
+                double subDropOut = CalculateDropOutRatio(sv, si);
+                double refPersistent = CalculateIrAbsorptionPersistence(rv, ri);
+                double subPersistent = CalculateIrAbsorptionPersistence(sv, si);
+
+                double dropDiff = Math.Abs(refDropOut - subDropOut);
+                double persistDiff = Math.Abs(refPersistent - subPersistent);
+
+                double score = Math.Max(0, 100 - (dropDiff * 120) - (persistDiff * 90));
+                t.ScorePercent = Math.Round(score, 1);
+
+                if (dropDiff > 0.15)
+                {
+                    if (subDropOut < refDropOut * 0.5)
+                    {
+                        t.Findings.Add($"KRİTİK GÖSTERGE: Referansta IR altında kaybolan zemin mürekkepleri şüpheli belgede IR ışığını emmeye devam ediyor (Drop-out farkı: %{dropDiff * 100:F1}). Güvenlikli IR geçirgen mürekkep yerine standart karbonlu ticari toner/mürekkep şüphesi.");
+                    }
+                    else
+                    {
+                        t.Findings.Add($"IR spektral geçirgenlik deseninde sapma tespit edildi (Drop-out: Ref %{refDropOut * 100:F1}, Şüpheli %{subDropOut * 100:F1}).");
+                    }
+                }
+
+                if (persistDiff > 0.18)
+                {
+                    t.Findings.Add($"B900 soğurucu mürekkep yoğunluğu referanstan farklı (Kalıcılık farkı: %{persistDiff * 100:F1}) — MRZ veya numara mürekkebi IR standardını sağlamıyor olabilir.");
+                }
+
+                if (!t.Findings.Any())
+                {
+                    t.Findings.Add("IR (870 nm) metamerik mürekkep tepkisi ve B900 emilim profili referans belgeyle tam uyumlu.");
+                }
+            }
+
+            return t;
+        }
+
         #region Görüntü metrikleri
+
+        private static double AverageLuminance(Bitmap b)
+        {
+            double sum = 0;
+            int count = 0;
+            for (int y = 0; y < b.Height; y += 4)
+            {
+                for (int x = 0; x < b.Width; x += 4)
+                {
+                    var c = b.GetPixel(x, y);
+                    sum += Brightness(c);
+                    count++;
+                }
+            }
+            return count > 0 ? sum / count : 0;
+        }
+
+        private static double BlueDominanceRatio(Bitmap b)
+        {
+            double blueSum = 0;
+            double totalSum = 0;
+            for (int y = 0; y < b.Height; y += 4)
+            {
+                for (int x = 0; x < b.Width; x += 4)
+                {
+                    var c = b.GetPixel(x, y);
+                    blueSum += c.B;
+                    totalSum += (c.R + c.G + c.B);
+                }
+            }
+            return totalSum > 0 ? blueSum / totalSum : 0.333;
+        }
+
+        private static double BrightFractionVal(Bitmap b, double thresh)
+        {
+            int bright = 0, total = 0;
+            double tVal = thresh * 255.0;
+            for (int y = 0; y < b.Height; y += 4)
+            {
+                for (int x = 0; x < b.Width; x += 4)
+                {
+                    var c = b.GetPixel(x, y);
+                    if (Brightness(c) > tVal) bright++;
+                    total++;
+                }
+            }
+            return total > 0 ? (double)bright / total : 0;
+        }
+
+        private static double CalculateDropOutRatio(Bitmap vis, Bitmap ir)
+        {
+            int inkCount = 0;
+            int dropOutCount = 0;
+            for (int y = 0; y < vis.Height; y += 4)
+            {
+                for (int x = 0; x < vis.Width; x += 4)
+                {
+                    var cv = vis.GetPixel(x, y);
+                    var ci = ir.GetPixel(x, y);
+                    double bv = Brightness(cv);
+                    double bi = Brightness(ci);
+
+                    if (bv < 130.0)
+                    {
+                        inkCount++;
+                        if (bi > 165.0)
+                        {
+                            dropOutCount++;
+                        }
+                    }
+                }
+            }
+            return inkCount > 0 ? (double)dropOutCount / inkCount : 0;
+        }
+
+        private static double CalculateIrAbsorptionPersistence(Bitmap vis, Bitmap ir)
+        {
+            int inkCount = 0;
+            int persistCount = 0;
+            for (int y = 0; y < vis.Height; y += 4)
+            {
+                for (int x = 0; x < vis.Width; x += 4)
+                {
+                    var cv = vis.GetPixel(x, y);
+                    var ci = ir.GetPixel(x, y);
+                    double bv = Brightness(cv);
+                    double bi = Brightness(ci);
+
+                    if (bv < 130.0)
+                    {
+                        inkCount++;
+                        if (bi < 130.0)
+                        {
+                            persistCount++;
+                        }
+                    }
+                }
+            }
+            return inkCount > 0 ? (double)persistCount / inkCount : 0;
+        }
 
         private static double StructuralSimilarity(Bitmap a, Bitmap b)
         {

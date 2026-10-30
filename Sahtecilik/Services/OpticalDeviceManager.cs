@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -499,6 +499,11 @@ namespace Sahtecilik.Services
                         string line1 = (string)jsonObj["line1"] ?? "";
                         string line2 = (string)jsonObj["line2"] ?? "";
                         string line3 = (string)jsonObj["line3"] ?? "";
+                    int? regSecStatus = (int?)jsonObj["regulaSecurityStatus"];
+                    int? regMrzStatus = (int?)jsonObj["regulaMrzStatus"];
+                    int? regOptStatus = (int?)jsonObj["regulaOpticalStatus"];
+                    int? regTxtStatus = (int?)jsonObj["regulaTextStatus"];
+                    string regAuthRaw = (string)jsonObj["regulaAuthenticityRaw"];
 
                         string rawMrz = "";
                         if (!string.IsNullOrWhiteSpace(line1)) rawMrz += line1 + "\r\n";
@@ -702,6 +707,11 @@ namespace Sahtecilik.Services
                     string line1 = (string)jsonObj["line1"] ?? "";
                     string line2 = (string)jsonObj["line2"] ?? "";
                     string line3 = (string)jsonObj["line3"] ?? "";
+                    int? regSecStatus = (int?)jsonObj["regulaSecurityStatus"];
+                    int? regMrzStatus = (int?)jsonObj["regulaMrzStatus"];
+                    int? regOptStatus = (int?)jsonObj["regulaOpticalStatus"];
+                    int? regTxtStatus = (int?)jsonObj["regulaTextStatus"];
+                    string regAuthRaw = (string)jsonObj["regulaAuthenticityRaw"];
 
                     string rawMrz = "";
                     if (!string.IsNullOrWhiteSpace(line1)) rawMrz += line1 + "\r\n";
@@ -795,6 +805,15 @@ namespace Sahtecilik.Services
                             biometricMatch = epassportResult.FacialMatchPassed,
                             biometricScore = epassportResult.FacialSimilarityScore,
                             summary = epassportResult.Summary
+                        },
+                        regulaAuthenticity = new
+                        {
+                            securityStatus = regSecStatus == 1 ? "Geçti" : regSecStatus == 0 ? "Başarısız" : regSecStatus == 3 ? "Şüpheli" : "Belirsiz",
+                            mrzStatus = regMrzStatus == 1 ? "Geçti" : regMrzStatus == 0 ? "Başarısız" : regMrzStatus == 3 ? "Şüpheli" : "Belirsiz",
+                            opticalStatus = regOptStatus == 1 ? "Geçti" : regOptStatus == 0 ? "Başarısız" : regOptStatus == 3 ? "Şüpheli" : "Belirsiz",
+                            textStatus = regTxtStatus == 1 ? "Geçti" : regTxtStatus == 0 ? "Başarısız" : regTxtStatus == 3 ? "Şüpheli" : "Belirsiz",
+                            isAuthentic = (regSecStatus == 1 || regSecStatus == -1) && (regMrzStatus == 1 || regMrzStatus == -1),
+                            rawResult = regAuthRaw
                         }
                     };
                 }

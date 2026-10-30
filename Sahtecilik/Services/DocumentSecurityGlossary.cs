@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 
 namespace Sahtecilik.Services
@@ -102,7 +102,9 @@ namespace Sahtecilik.Services
             Term("DOC_RAINBOW_PRINTING", "Rainbow Printing (Gökkuşağı Baskı)", "Renk geçişlerinin sürekliliği ve dağılımı görüntüden karşılaştırılır.", "Baskı", "vis", "pattern"),
             Term("DOC_RETROREFLECTIVE", "Retroreflective Coating (Geri Yansıtıcı Kaplama)", "Özel aydınlatma yoksa yalnızca yüklenen görüntüdeki yansıma farkı incelenir.", "Kaplama", "vis", "visual"),
             Term("DOC_SECURITY_THREAD", "Security Thread (Güvenlik İpliği)", "Gömülü veya pencereli ipliğin konumu, sürekliliği ve varsa UV/IR tepkisi görüntüden kontrol edilir.", "Kağıt güvenliği", "vis", "pattern", null, 1),
-            Term("DOC_WATERMARK", "Watermark (Filigran)", "Kağıt içi veya katmanlı filigran deseninin referansla aynı konum, kontrast ve süreklilikte olması beklenir.", "Kağıt güvenliği", "watermark", "watermark", null, 1)
+            Term("DOC_WATERMARK", "Watermark (Filigran)", "Kağıt içi veya katmanlı filigran deseninin referansla aynı konum, kontrast ve süreklilikte olması beklenir.", "Kağıt güvenliği", "watermark", "watermark", null, 1),
+            Term("DOC_UV_DULL_PAPER", "UV-Dull Paper (Optik Beyazlatıcı İçermeyen Kağıt)", "Resmi pasaport ve kimlik kağıdı optik beyazlatıcı (OBA) içermez ve 365 nm UV altında mat/karanlık kalır; ticari sahte kağıtlar ise yoğun mavi/camgöbeği ışıma yapar.", "Kağıt güvenliği", "uv", "uv", null, 1),
+            Term("DOC_IR_B900", "IR B900 Ink Absorption (B900 Mürekkep Emilim ve Metamerizm Analizi)", "870 nm IR ışığında pasaport numarası/MRZ gibi B900 mürekkeplerin kalması, arka plan desenlerinin ise şeffaflaşıp kaybolması (drop-out) referansla karşılaştırılır.", "Özel mürekkep", "vis,ir", "ir", null, 1)
             ,
             CourseTerm("COURSE_UV_HILITES", "Floresan Parlak Noktalar / Hi-Lites", "Kağıdın içinde UV altında floresan parlayan küçük partiküller sayfa boyunca dağınık ve farklı renklerde görülebilir.", "Kağıt güvenliği", "uv", "uv", "Partiküller kağıdın içinde, rastlantısal dağılımda ve belge genelinde tutarlı görünmelidir.", "Partiküllerin yüzeyde basılmış gibi durması, aynı yerde tekrarlanması veya hiç görünmemesi sahte kağıt şüphesidir."),
             CourseTerm("COURSE_UV_FIBERS_PLANCHETTES", "UV Lifler ve Planşetler", "Güvenlik lifleri ve planşetler gerçek güvenlik kağıdında kağıt hamuru içinde yer alır; taklitlerde genellikle yüzeye basılır veya çizilir.", "Kağıt güvenliği", "uv", "uv", "Lifler kağıdın içinde, derinlik hissiyle ve sayfadan sayfaya değişen rastlantısal konumlarda görünmelidir.", "Liflerin yüzeyde durması, aynı yerlerde tekrar etmesi veya bütün sayfalarda aynı dağılımı vermesi sahte sayfa riskidir."),

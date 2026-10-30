@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -60,7 +60,8 @@ namespace Sahtecilik.Services
 
                 report.PriorityTechniques = PriorityDocumentForensics.RunAll(
                     refVis, aSubVis, refUv, aSubUv,
-                    refWatermark, aSubWm, refMicro, aSubMc);
+                    refWatermark, aSubWm, refMicro, aSubMc,
+                    refIr, aSubIr);
 
                 if (regions != null && regions.Any() && PathsOk(refVis, aSubVis))
                 {
