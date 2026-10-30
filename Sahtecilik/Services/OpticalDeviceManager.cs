@@ -398,7 +398,7 @@ namespace Sahtecilik.Services
                                     || Process.GetProcessesByName("RegulaReaderService").Length > 0;
 
                 string requested = (deviceType ?? "auto").ToLowerInvariant();
-                // 1. Regula okuyucu seildiyse veya Auto modunda Regula aktifse
+                // 1. Regula okuyucu secildiyse veya Auto modunda Regula aktifse
                 if (requested == "regula" || (requested == "auto" && isRegulaRunning))
                 {
                     var regulaResult = TryScanRegula(dbContext);
@@ -408,7 +408,24 @@ namespace Sahtecilik.Services
                     }
                 }
 
-                // 2. 3M / Gemalto donanÄ±m tarayÄ±cÄ±sÄ±nÄ± dene
+                // USB'de Regula takılıysa 3M Cogent tarayıcısını (ReaderScanner.exe) ASLA ÇALIŞTIRMA!
+                // Çünkü masada 3M yok, Regula var; 3M çalıştırılırsa "3M okuyucu meşgul veya bağlı değil" yanıltıcı hatası üretir!
+                var regulaHw = CheckRegulaHardware();
+                if (regulaHw.IsPlugged && requested != "3m")
+                {
+                    if (regulaHw.DriverMissing)
+                    {
+                        return new { success = false, message = "Regula optik okuyucu USB portuna takılı tespit edildi; ancak Windows sürücüsü henüz yüklenmemiş (FX3 Kod 28 hatası). Lütfen Regula Document Reader SDK & Driver Pack paketini kurunuz." };
+                    }
+
+                    return new
+                    {
+                        success = false,
+                        message = "Regula optik okuyucu (5.0 Mp) masanızda takılı ve hazır. Belgenin otomatik taranabilmesi için lütfen masaüstündeki 'Regula Document Reader' (DocReader) programını açınız ve pasaportu cihaz camına yerleştiriniz."
+                    };
+                }
+
+                // 2. 3M / Gemalto donanım tarayıcısını dene
                 string baseDir = AppDomain.CurrentDomain.BaseDirectory;
                 string scannerExe = Path.Combine(baseDir, "App_Data", "ReaderScanner.exe");
                 if (!File.Exists(scannerExe))
