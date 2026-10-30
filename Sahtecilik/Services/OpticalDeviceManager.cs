@@ -407,11 +407,6 @@ namespace Sahtecilik.Services
                     // Harici program (DocReader) açmaya GEREK KALMADAN doğrudan RegulaScanner (COM headless) ile tara
                     if (requested == "regula" || (requested == "auto" && (regulaHw.IsPlugged || isRegulaRunning)))
                     {
-                        if (regulaHw.DriverMissing)
-                        {
-                            return new { success = false, message = "Regula optik okuyucu USB portuna takılı tespit edildi; ancak Windows sürücüsü henüz yüklenmemiş (FX3 Kod 28 hatası). Lütfen Regula Document Reader SDK & Driver Pack paketini kurunuz." };
-                        }
-
                         var directScan = ScanRegulaDirectly(dbContext);
                         if (directScan != null)
                         {
@@ -422,6 +417,11 @@ namespace Sahtecilik.Services
                         if (fallbackScan != null)
                         {
                             return fallbackScan;
+                        }
+
+                        if (regulaHw.DriverMissing)
+                        {
+                            return new { success = false, message = "Regula optik okuyucu USB portuna takılı tespit edildi; ancak Windows sürücüsü henüz yüklenmemiş (FX3 Kod 28 hatası). Lütfen Regula Document Reader SDK & Driver Pack paketini kurunuz." };
                         }
 
                         return new { success = false, message = "Regula optik okuyucu hazır; ancak belgeden veri okunamadı. Lütfen pasaportu cihaz camına yerleştiriniz." };
