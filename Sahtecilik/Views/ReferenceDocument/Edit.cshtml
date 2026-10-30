@@ -705,15 +705,76 @@
             connectOpticalReader(val);
         }
 
+        var isRemoteClient = (window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1');
+
+        function extractMrzFromRegulaResponse(data) {
+            if (!data) return "";
+            if (typeof data === 'string') {
+                try { data = JSON.parse(data); } catch (e) { return data; }
+            }
+            if (data.rawMrz) return data.rawMrz;
+            if (data.mrz) return data.mrz;
+            if (data.RawMrz) return data.RawMrz;
+            if (data.ContainerList && data.ContainerList.List && Array.isArray(data.ContainerList.List)) {
+                for (var i = 0; i < data.ContainerList.List.length; i++) {
+                    var item = data.ContainerList.List[i];
+                    var t = item.raw_data || item.mrz || item.RawData || item.Text;
+                    if (t && typeof t === 'string' && t.trim().length >= 25) {
+                        return t;
+                    }
+                }
+            }
+            return "";
+        }
+
+        function tryLocalClientRegula(callback) {
+            var endpoints = [
+                'http://127.0.0.1:41101/api/process',
+                'http://127.0.0.1:8080/api/process',
+                'http://127.0.0.1:41102/api/process'
+            ];
+
+            function tryNext(index) {
+                if (index >= endpoints.length) {
+                    callback(null);
+                    return;
+                }
+                var url = endpoints[index];
+                $.ajax({
+                    url: url,
+                    type: 'POST',
+                    data: JSON.stringify({ processParam: { scenario: "Mrz" } }),
+                    contentType: 'application/json',
+                    timeout: 1200
+                }).done(function (data) {
+                    if (data) callback(data);
+                    else tryNext(index + 1);
+                }).fail(function () {
+                    $.ajax({
+                        url: url,
+                        type: 'GET',
+                        timeout: 800
+                    }).done(function (data2) {
+                        if (data2) callback(data2);
+                        else tryNext(index + 1);
+                    }).fail(function () {
+                        tryNext(index + 1);
+                    });
+                });
+            }
+
+            tryNext(0);
+        }
+
         function connectOpticalReader(deviceType) {
             deviceType = deviceType || $('#sel-optical-device').val() || 'auto';
             var btn = $('#btn-connect-device');
             var btnText = $('#btn-connect-text');
             var msg = $('#optical-reader-message');
 
-            var isRemoteClient = (window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1');
             if (isRemoteClient) {
-                updateOpticalStatusUI(false, '', 'Masanızdaki okuyucu klavye (wedge) dinleyicisi üzerinden hazırdır. Pasaport veya kimliği doğrudan cihazın camına koyunuz.', false);
+                updateOpticalStatusUI(false, '', null, false);
+                alert('🟢 İstemci / Masaüstü Modu:\n\nMasanızdaki okuyucu (3M veya Regula) klavye dinleyicisi üzerinden hazırdır.\nPasaport veya kimliği doğrudan cihazın camına koyunuz; sistem verileri otomatik dolduracaktır.\n(Polnet kabininde sunucuya bağlanma butonu gerekmez; masanızdaki okuyucu doğrudan tarayıcıya yazar.)');
                 return;
             }
 
@@ -745,7 +806,6 @@
         }
 
         function checkOpticalReaderStatus(notifyIfFailed) {
-            var isRemoteClient = (window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1');
             if (isRemoteClient) {
                 updateOpticalStatusUI(false, '', null, false);
                 return;
@@ -774,7 +834,6 @@
             var statusText = $('#optical-status-text');
             var msg = $('#optical-reader-message');
             var btn = $('#btn-connect-device');
-            var isRemoteClient = (window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1');
 
             if (isActive) {
                 badge.removeClass('bg-warning text-dark bg-secondary bg-danger bg-info').addClass('bg-success text-white');
@@ -790,14 +849,14 @@
                     $('#btn-connect-text').text('Sürücü Gerekli');
                     msg.html('<div class="alert alert-danger p-2 mb-0 mt-1 small shadow-sm"><i class="bi bi-exclamation-octagon-fill me-1"></i> <strong>Regula Okuyucu USB\'de Algılandı Fakat Windows Sürücüsü Yüklenmemiş!</strong> Aygıt Yöneticisi\'nde cihaz <code>FX3 (Kod 28)</code> olarak görünmektedir. Kamera ve ışıkların çalışabilmesi için lütfen <strong>Regula Document Reader SDK / Driver Pack</strong> sürücüsünü bilgisayara kurunuz.</div>');
                 } else if (isRemoteClient) {
-                    badge.removeClass('bg-warning bg-danger text-dark bg-success').addClass('bg-info text-white');
-                    statusText.html('<i class="bi bi-keyboard-fill me-1"></i> İstemci Klavye/Wedge Dinleniyor');
-                    btn.removeClass('btn-danger btn-success btn-primary text-white').addClass('btn-outline-info');
-                    $('#btn-connect-text').text('Wedge Dinleniyor');
+                    badge.removeClass('bg-warning bg-danger text-dark bg-info').addClass('bg-success text-white');
+                    statusText.html('<i class="bi bi-check-circle-fill me-1"></i> Masaüstü Okuyucu Aktif (Wedge)');
+                    btn.removeClass('btn-danger btn-primary text-white').addClass('btn-outline-success');
+                    $('#btn-connect-text').html('🟢 Masaüstü Okuyucu Aktif');
                     if (customMsg) {
-                        msg.html('<span class="text-primary fw-semibold"><i class="bi bi-info-circle-fill me-1"></i> ' + customMsg + '</span>');
+                        msg.html('<span class="text-success fw-semibold"><i class="bi bi-check2-circle me-1"></i> ' + customMsg + '</span>');
                     } else {
-                        msg.html('<span class="text-muted"><i class="bi bi-laptop me-1"></i> <strong>İstemci / Masaüstü Modu:</strong> Pasaport veya kimliği masanızdaki okuyucuya koyduğunuzda sistem MRZ satırlarını otomatik okuyacaktır.</span>');
+                        msg.html('<span class="text-muted"><i class="bi bi-laptop text-success me-1"></i> <strong>🟢 Polnet Kabin Modu:</strong> Masanızdaki okuyucu (3M veya Regula) klavye dinleyicisi üzerinden hazırdır. Pasaport veya kimliği doğrudan cihazın camına koyunuz; sistem verileri otomatik dolduracaktır. ("Cihaza Bağlan" butonuna basmanız gerekmez).</span>');
                     }
                 } else {
                     badge.removeClass('bg-success text-white bg-danger bg-info').addClass('bg-warning text-dark');
@@ -821,13 +880,38 @@
         function triggerDirectDeviceScan() {
             if (isDeviceScanInProgress) return;
 
-            isDeviceScanInProgress = true;
             var btn = $('#btn-fetch-scanner-images');
             var btnText = $('#btn-fetch-text');
             var msg = $('#optical-reader-message');
-
-            btn.prop('disabled', true);
             var prevText = btnText.html();
+
+            // 1) Eğer Polnet istemci kabininde çalışılıyorsa (sunucu uzakta, okuyucu masada)
+            if (isRemoteClient) {
+                isDeviceScanInProgress = true;
+                btn.prop('disabled', true);
+                btnText.html('<span class="spinner-border spinner-border-sm me-1"></span> Okunuyor...');
+
+                tryLocalClientRegula(function (localRes) {
+                    isDeviceScanInProgress = false;
+                    btn.prop('disabled', false);
+                    btnText.html(prevText);
+
+                    if (localRes) {
+                        var mrz = extractMrzFromRegulaResponse(localRes);
+                        if (mrz) {
+                            handleOpticalScanResult(mrz, "Regula Yerel Web API", false);
+                            return;
+                        }
+                    }
+
+                    alert('🟢 Masanızdaki Okuyucu Dinleniyor (Wedge Modu):\n\nPasaport veya kimliği masanızdaki okuyucunun (3M veya Regula) camına yerleştiriniz.\nSistem MRZ verisini milisaniyeler içinde yakalayarak formu otomatik güncelleyecektir.\n(Polnet kabininde masanızdaki okuyucu klavye modunda doğrudan tarayıcıya yazar; sunucuya bağlanma butonu gerekmez.)');
+                });
+                return;
+            }
+
+            // 2) Localhost / Sunucu ortamında ise doğrudan IIS sunucusunun donanım servisine bağlan
+            isDeviceScanInProgress = true;
+            btn.prop('disabled', true);
             btnText.html('<span class="spinner-border spinner-border-sm me-1"></span> Taranıyor...');
             msg.html('<span class="text-primary fw-semibold"><i class="bi bi-camera-fill spinner-grow spinner-grow-sm me-1"></i> Optik okuyucu taranıyor: VIS, UV, IR fotoğrafları ve belge bilgileri alınıyor...</span>');
 
@@ -846,8 +930,7 @@
                     if (res.watermarkBase64) setLayerImage('watermark', res.watermarkBase64, 'Cihazdan Alındı (Filigran)');
                     if (res.microBase64) setLayerImage('micro', res.microBase64, 'Cihazdan Alındı (Mikrobaskı 4x)');
 
-                    if (res.country) matchCountry(res.country);
-                    if (res.documentType) matchDocumentType(res.documentType);
+                    populateReferenceFields(res, res.deviceName || "Optik Okuyucu");
 
                     msg.html('<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> Cihazdan yeni adli katmanlar başarıyla çekildi!</span>');
                 } else {
@@ -863,6 +946,215 @@
                 isDeviceScanInProgress = false;
                 btn.prop('disabled', false);
                 btnText.html(prevText);
+            });
+        }
+
+        function populateReferenceFields(res, sourceName) {
+            playScanBeep(res.allChecksPassed);
+            if (res.country) matchCountry(res.country);
+            if (res.documentType) matchDocumentType(res.documentType);
+
+            var descEl = $('#Description');
+            var parts = [];
+            parts.push("[Altın Standart Referans]");
+            if (res.country) parts.push(res.country);
+            if (res.documentType) parts.push(res.documentType);
+            if (res.documentNumber) parts.push("| No: " + res.documentNumber);
+            if (res.fullName) parts.push("| Sahibi: " + res.fullName);
+            if (res.birthDate) parts.push("| D.Tarihi: " + res.birthDate);
+            if (res.expiryDate) parts.push("| Geçerlilik: " + res.expiryDate);
+            if (res.allChecksPassed) parts.push("| (ICAO 9303 Doğrulandı)");
+
+            var currentDesc = descEl.val() || '';
+            if (!currentDesc || currentDesc.indexOf('[Altın Standart Referans]') >= 0) {
+                descEl.val(parts.join(' '));
+            }
+            $('#DocumentType, #Country, #Description').addClass('scan-glow');
+            setTimeout(function () { $('#DocumentType, #Country, #Description').removeClass('scan-glow'); }, 2000);
+        }
+
+        function handleOpticalScanResult(rawText, sourceName, isManual) {
+            if (!rawText || !rawText.trim()) return;
+
+            // Ön temizlik: tırnak veya OCR sembollerini normalize et
+            var cleanedText = rawText.replace(/[«»‹›{}()\[\]]/g, '<');
+
+            // Tek parça kesintisiz 80+ karakter geldiyse satırlara ayır
+            var rawLines = cleanedText.split(/[\r\n]+/).filter(function (l) { return l.trim().length > 0; });
+            if (rawLines.length === 1 && rawLines[0].length >= 80) {
+                var single = rawLines[0];
+                if (single.indexOf('P<') >= 0 || single.indexOf('P') === 0 || single.indexOf('V<') >= 0) {
+                    var pIdx = Math.max(0, single.indexOf('P<'));
+                    cleanedText = single.substr(pIdx, 44) + '\n' + single.substr(pIdx + 44, 44);
+                } else if (single.indexOf('I<') >= 0 || single.indexOf('I') === 0 || single.indexOf('A<') >= 0) {
+                    var iIdx = Math.max(0, single.indexOf('I<'));
+                    cleanedText = single.substr(iIdx, 30) + '\n' + single.substr(iIdx + 30, 30) + '\n' + single.substr(iIdx + 60, 30);
+                }
+            }
+
+            $.ajax({
+                url: '@Url.Action("ProcessOpticalScan", "ReferenceDocument")',
+                type: 'POST',
+                data: { rawData: cleanedText }
+            }).done(function (res) {
+                if (res && res.success) {
+                    populateReferenceFields(res, sourceName || "Optik Okuyucu");
+                    $('#optical-reader-message').html('<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> ' + (res.summary || 'Referans belge bilgileri başarıyla okundu.') + '</span>');
+                } else {
+                    playScanBeep(false);
+                    var errMsg = (res && res.message) ? res.message : 'MRZ formatı standart ICAO veya Wedge yapısıyla eşleşmedi.';
+                    $('#optical-reader-message').html('<span class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i> ' + errMsg + '</span>');
+                    if (isManual) {
+                        alert(errMsg);
+                    }
+                }
+            }).fail(function () {
+                playScanBeep(false);
+                var netErr = 'Sunucuyla iletişim kurulurken ağ hatası oluştu.';
+                $('#optical-reader-message').html('<span class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i> ' + netErr + '</span>');
+                if (isManual) {
+                    alert(netErr);
+                }
+            });
+        }
+
+        function initHardwareScannerListener() {
+            var scannerBuffer = "";
+            var lastKeystrokeTime = 0;
+            var scannerTimer = null;
+            var burstCount = 0;
+
+            $(document).on('keydown', function (e) {
+                if (e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta' || e.key === 'CapsLock' || e.key === 'Escape') {
+                    return;
+                }
+
+                var now = Date.now();
+                var delta = now - lastKeystrokeTime;
+                lastKeystrokeTime = now;
+
+                var isFastBurst = (delta <= 65);
+                if (isFastBurst) {
+                    burstCount++;
+                } else {
+                    if (delta > 850) {
+                        scannerBuffer = "";
+                        burstCount = 0;
+                    }
+                }
+
+                var key = e.key;
+                if (key === 'Enter') {
+                    scannerBuffer += '\n';
+                } else if (key === 'Tab') {
+                    scannerBuffer += ' ';
+                } else if (key && key.length === 1) {
+                    if (key === '«' || key === '»' || key === '‹' || key === '›' || key === '{' || key === '}' || key === '[' || key === ']' || key === '(' || key === ')') {
+                        scannerBuffer += '<';
+                    } else {
+                        scannerBuffer += key;
+                    }
+                }
+
+                var hasScannerSignature = (
+                    scannerBuffer.indexOf('START') >= 0 ||
+                    scannerBuffer.indexOf('Surname:') >= 0 ||
+                    scannerBuffer.indexOf('Last Name:') >= 0 ||
+                    scannerBuffer.indexOf('Family Name:') >= 0 ||
+                    scannerBuffer.indexOf('Given Name:') >= 0 ||
+                    scannerBuffer.indexOf('Forenames:') >= 0 ||
+                    scannerBuffer.indexOf('Doc. Number:') >= 0 ||
+                    scannerBuffer.indexOf('Document Number:') >= 0 ||
+                    scannerBuffer.indexOf('Passport Number:') >= 0 ||
+                    scannerBuffer.indexOf('Soyadı:') >= 0 ||
+                    scannerBuffer.indexOf('Adı:') >= 0 ||
+                    scannerBuffer.indexOf('Belge No:') >= 0 ||
+                    scannerBuffer.indexOf('REGULA') >= 0 ||
+                    scannerBuffer.indexOf('P<') >= 0 ||
+                    scannerBuffer.indexOf('I<') >= 0 ||
+                    scannerBuffer.indexOf('A<') >= 0 ||
+                    scannerBuffer.indexOf('V<') >= 0 ||
+                    scannerBuffer.indexOf('C<') >= 0
+                );
+
+                if ((burstCount >= 2 || hasScannerSignature) && e.target) {
+                    var tag = (e.target.tagName || '').toUpperCase();
+                    if (tag === 'INPUT' || tag === 'TEXTAREA') {
+                        e.preventDefault();
+                    }
+                    if (key === 'Enter') {
+                        e.preventDefault();
+                    }
+                }
+
+                // 1) 3M Wedge END etiketi tespiti
+                if (/END[\r\n]*$/i.test(scannerBuffer) && scannerBuffer.length >= 25) {
+                    e.preventDefault();
+                    clearTimeout(scannerTimer);
+                    var outputWedge = scannerBuffer;
+                    scannerBuffer = "";
+                    burstCount = 0;
+                    handleOpticalScanResult(outputWedge, "3M PV40/PV60 Donanım", false);
+                    return false;
+                }
+
+                // 2) TD3 Pasaport tamamlandığında (2 satır x 44 karakter)
+                var td3Lines = scannerBuffer.split(/[\r\n]+/).filter(function (l) { return l.trim().length >= 40; });
+                if (td3Lines.length >= 2 && (td3Lines[0].indexOf('P<') >= 0 || td3Lines[0].indexOf('P') === 0 || td3Lines[0].indexOf('V<') >= 0)) {
+                    if (td3Lines[1].length >= 42) {
+                        clearTimeout(scannerTimer);
+                        var td3Data = scannerBuffer;
+                        scannerBuffer = "";
+                        burstCount = 0;
+                        handleOpticalScanResult(td3Data, "3M / Regula Pasaport Okuyucu", false);
+                        return false;
+                    }
+                }
+
+                // 3) TD1 Kimlik tamamlandığında (3 satır x 30 karakter)
+                var td1Lines = scannerBuffer.split(/[\r\n]+/).filter(function (l) { return l.trim().length >= 28; });
+                if (td1Lines.length >= 3 && (td1Lines[0].indexOf('I<') >= 0 || td1Lines[0].indexOf('I') === 0 || td1Lines[0].indexOf('A<') >= 0 || td1Lines[0].indexOf('C<') >= 0)) {
+                    if (td1Lines[2].length >= 28) {
+                        clearTimeout(scannerTimer);
+                        var td1Data = scannerBuffer;
+                        scannerBuffer = "";
+                        burstCount = 0;
+                        handleOpticalScanResult(td1Data, "3M / Regula Kimlik Okuyucu", false);
+                        return false;
+                    }
+                }
+
+                // 4) Tek Parça Kesintisiz Tarama (Enter basmadan tek satırda 80+ karakter gönderen okuyucular)
+                var cleanBufNoWs = scannerBuffer.replace(/[\r\n\s]+/g, '');
+                if (cleanBufNoWs.length >= 88 && (cleanBufNoWs.indexOf('P<') >= 0 || cleanBufNoWs.indexOf('P') === 0 || cleanBufNoWs.indexOf('V<') >= 0)) {
+                    clearTimeout(scannerTimer);
+                    var singleP = cleanBufNoWs;
+                    scannerBuffer = "";
+                    burstCount = 0;
+                    handleOpticalScanResult(singleP, "3M / Regula Pasaport Okuyucu (Tek Parça)", false);
+                    return false;
+                } else if (cleanBufNoWs.length >= 90 && (cleanBufNoWs.indexOf('I<') >= 0 || cleanBufNoWs.indexOf('I') === 0 || cleanBufNoWs.indexOf('A<') >= 0)) {
+                    clearTimeout(scannerTimer);
+                    var singleI = cleanBufNoWs;
+                    scannerBuffer = "";
+                    burstCount = 0;
+                    handleOpticalScanResult(singleI, "3M / Regula Kimlik Okuyucu (Tek Parça)", false);
+                    return false;
+                }
+
+                // 5) Debounce zamanlayıcısı (500ms)
+                clearTimeout(scannerTimer);
+                scannerTimer = setTimeout(function () {
+                    if (scannerBuffer.trim().length >= 20) {
+                        var captured = scannerBuffer;
+                        scannerBuffer = "";
+                        burstCount = 0;
+                        handleOpticalScanResult(captured, "Donanımsal Okuyucu (Wedge)", false);
+                    } else {
+                        scannerBuffer = "";
+                        burstCount = 0;
+                    }
+                }, 500);
             });
         }
 
@@ -1580,7 +1872,11 @@
         }
 
         $(document).ready(function () {
+            var savedDev = 'auto';
+            try { savedDev = localStorage.getItem('selected_optical_device') || 'auto'; } catch(e){}
+            if ($('#sel-optical-device').length) { $('#sel-optical-device').val(savedDev); }
             checkOpticalReaderStatus(false);
+            initHardwareScannerListener();
         });
     </script>
 }

@@ -241,13 +241,30 @@ namespace Sahtecilik.Services
                 if (lines.Count == 1)
                 {
                     string single = lines[0];
-                    if (single.Length >= 84 && single.Length <= 92 && (single.StartsWith("P<") || single.StartsWith("P")))
+                    if (single.Length >= 80 && (single.IndexOf("P<") >= 0 || single.StartsWith("P") || single.IndexOf("V<") >= 0))
                     {
-                        lines = new List<string> { single.Substring(0, 44), single.Substring(44) };
+                        int pIdx = single.IndexOf("P<") >= 0 ? single.IndexOf("P<") : (single.IndexOf("V<") >= 0 ? single.IndexOf("V<") : 0);
+                        if (pIdx + 88 <= single.Length)
+                        {
+                            lines = new List<string> { single.Substring(pIdx, 44), single.Substring(pIdx + 44, 44) };
+                        }
+                        else
+                        {
+                            int half = Math.Min(44, single.Length / 2);
+                            lines = new List<string> { single.Substring(0, half), single.Substring(half) };
+                        }
                     }
-                    else if (single.Length >= 88 && single.Length <= 94 && (single.StartsWith("I<") || single.StartsWith("I") || single.StartsWith("A<") || single.StartsWith("C<")))
+                    else if (single.Length >= 80 && (single.IndexOf("I<") >= 0 || single.StartsWith("I") || single.IndexOf("A<") >= 0 || single.IndexOf("C<") >= 0))
                     {
-                        lines = new List<string> { single.Substring(0, 30), single.Substring(30, 30), single.Substring(60) };
+                        int iIdx = single.IndexOf("I<") >= 0 ? single.IndexOf("I<") : 0;
+                        if (iIdx + 90 <= single.Length)
+                        {
+                            lines = new List<string> { single.Substring(iIdx, 30), single.Substring(iIdx + 30, 30), single.Substring(iIdx + 60, 30) };
+                        }
+                        else
+                        {
+                            lines = new List<string> { single.Substring(0, 30), single.Substring(30, 30), single.Substring(60) };
+                        }
                     }
                     else if (single.Length >= 70 && single.Length <= 76 && (single.StartsWith("V<") || single.StartsWith("I<")))
                     {
@@ -837,7 +854,10 @@ namespace Sahtecilik.Services
         private static string CleanMrzLine(string line)
         {
             if (string.IsNullOrEmpty(line)) return string.Empty;
-            var clean = Regex.Replace(line.ToUpperInvariant(), @"[^A-Z0-9<]", "");
+            string mapped = line.Replace('«', '<').Replace('»', '<').Replace('‹', '<').Replace('›', '<')
+                                .Replace('{', '<').Replace('}', '<').Replace('[', '<').Replace(']', '<')
+                                .Replace('(', '<').Replace(')', '<');
+            var clean = Regex.Replace(mapped.ToUpperInvariant(), @"[^A-Z0-9<]", "");
             return clean;
         }
 
