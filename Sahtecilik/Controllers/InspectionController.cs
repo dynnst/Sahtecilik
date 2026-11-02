@@ -2173,7 +2173,7 @@ namespace Sahtecilik.Controllers
         [Authorize]
         public JsonResult ScanOpticalReaderWithImages(string deviceType = "auto")
         {
-            return Json(OpticalDeviceManager.ScanWithImages(_dbContext, deviceType));
+            return LargeJson(OpticalDeviceManager.ScanWithImages(_dbContext, deviceType), JsonRequestBehavior.DenyGet);
         }
 
         [HttpPost]

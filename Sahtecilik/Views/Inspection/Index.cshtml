@@ -975,12 +975,6 @@
             var btnText = $('#btn-connect-text');
             var msg = $('#optical-reader-message');
 
-            if (isRemoteClient) {
-                updateOpticalStatusUI(false, '', null, false);
-                alert('🟢 İstemci / Masaüstü Modu:\n\nMasanızdaki okuyucu (3M veya Regula) klavye dinleyicisi üzerinden hazırdır.\nPasaport veya kimliği doğrudan cihazın camına koyunuz; sistem verileri otomatik dolduracaktır.\n(Polnet kabininde sunucuya bağlanma butonu gerekmez; masanızdaki okuyucu doğrudan tarayıcıya yazar.)');
-                return;
-            }
-
             btn.prop('disabled', true);
             btnText.html('<span class="spinner-border spinner-border-sm me-1"></span> Bağlanılıyor...');
 
@@ -1020,11 +1014,6 @@
         }
 
         function checkOpticalReaderStatus(notifyIfFailed) {
-            if (isRemoteClient) {
-                updateOpticalStatusUI(false, '', null, false);
-                return;
-            }
-
             $.get('@Url.Action("GetOpticalReaderStatus", "Inspection")')
                 .done(function (res) {
                     if (res && res.success && res.isRunning) {
@@ -1100,109 +1089,129 @@
             var msg = $('#optical-reader-message');
             var prevText = btnText.html();
 
-            // 1) Eğer Polnet istemci kabininde çalışılıyorsa (sunucu uzakta, okuyucu masada)
-            if (isRemoteClient) {
-                isDeviceScanInProgress = true;
-                btnTop.prop('disabled', true);
-                btnText.html('<span class="spinner-border spinner-border-sm me-1"></span> Okunuyor...');
-
-                tryLocalClientRegula(function (localRes) {
-                    isDeviceScanInProgress = false;
-                    btnTop.prop('disabled', false);
-                    btnText.html(prevText);
-
-                    if (localRes) {
-                        var mrz = extractMrzFromRegulaResponse(localRes);
-                        if (mrz) {
-                            handleOpticalScanResult(mrz, "Regula Yerel Web API", false);
-                            return;
-                        }
-                    }
-
-                    alert('🟢 Masanızdaki Okuyucu Dinleniyor (Wedge Modu):\n\nPasaport veya kimliği masanızdaki okuyucunun (3M veya Regula) camına yerleştiriniz.\nSistem MRZ verisini milisaniyeler içinde yakalayarak formu otomatik dolduracaktır.\n(Polnet kabininde masanızdaki okuyucu klavye modunda doğrudan tarayıcıya yazar; sunucuya bağlanma butonu gerekmez.)');
-                });
-                return;
-            }
-
-            // 2) Localhost / Sunucu ortamında ise doğrudan IIS sunucusunun donanım servisine bağlan
             isDeviceScanInProgress = true;
             btnTop.prop('disabled', true);
             btnText.html('<span class="spinner-border spinner-border-sm me-1"></span> Taranıyor...');
             msg.html('<span class="text-primary fw-semibold"><i class="bi bi-camera-fill spinner-grow spinner-grow-sm me-1"></i> 3M / Regula optik okuyucu taranıyor: VIS, UV, IR fotoğrafları ve belge bilgileri alınıyor... Lütfen bekleyiniz.</span>');
 
-            $.ajax({
-                url: '@Url.Action("ScanOpticalReaderWithImages", "Inspection")',
-                type: 'POST',
-                data: { deviceType: ($('#sel-optical-device').val() || 'auto') },
-                timeout: 30000
-            }).done(function (res) {
-                if (res && res.success) {
-                    playScanBeep(true);
-                    window.lastScannedData = res;
+            function doServerHardwareScan() {
+                $.ajax({
+                    url: '@Url.Action("ScanOpticalReaderWithImages", "Inspection")',
+                    type: 'POST',
+                    data: { deviceType: ($('#sel-optical-device').val() || 'auto') },
+                    timeout: 35000
+                }).done(function (res) {
+                    if (res && res.success) {
+                        playScanBeep(true);
+                        window.lastScannedData = res;
 
-                    // 1) VIS Görseli
-                    if (res.visBase64) {
-                        $('#inp-base64-vis').val(res.visBase64);
-                        $('#img-vis-preview').attr('src', 'data:image/jpeg;base64,' + res.visBase64);
-                        $('#vis-placeholder').addClass('d-none');
-                        $('#vis-preview-box').removeClass('d-none').addClass('scan-glow');
-                        $('#vis-filename-badge').removeClass('d-none bg-secondary bg-primary').addClass('bg-success text-white')
-                            .html('<i class="bi bi-camera-fill me-1"></i> Cihazdan Alındı (VIS)');
-                        $('#inp-inspection-id').val(0);
+                        // 1) VIS Görseli
+                        if (res.visBase64) {
+                            $('#inp-base64-vis').val(res.visBase64);
+                            $('#img-vis-preview').attr('src', 'data:image/jpeg;base64,' + res.visBase64);
+                            $('#vis-placeholder').addClass('d-none');
+                            $('#vis-preview-box').removeClass('d-none').addClass('scan-glow');
+                            $('#vis-filename-badge').removeClass('d-none bg-secondary bg-primary').addClass('bg-success text-white')
+                                .html('<i class="bi bi-camera-fill me-1"></i> Cihazdan Alındı (VIS)');
+                            $('#inp-inspection-id').val(0);
+                        }
+
+                        // 2) UV Görseli
+                        if (res.uvBase64) {
+                            $('#inp-base64-uv').val(res.uvBase64);
+                            $('#img-preview-uv').attr('src', 'data:image/jpeg;base64,' + res.uvBase64).show();
+                            $('#uv-placeholder').hide();
+                            $('#box-preview-uv').addClass('scan-glow');
+                            $('#badge-source-uv').removeClass('d-none bg-secondary bg-success bg-danger').addClass('bg-warning text-dark')
+                                .html('<i class="bi bi-camera-fill me-1"></i> Cihazdan Alındı (UV)');
+                        }
+
+                        // 3) IR Görseli
+                        if (res.irBase64) {
+                            $('#inp-base64-ir').val(res.irBase64);
+                            $('#img-preview-ir').attr('src', 'data:image/jpeg;base64,' + res.irBase64).show();
+                            $('#ir-placeholder').hide();
+                            $('#box-preview-ir').addClass('scan-glow');
+                            $('#badge-source-ir').removeClass('d-none bg-secondary bg-success bg-warning').addClass('bg-danger text-white')
+                                .html('<i class="bi bi-camera-fill me-1"></i> Cihazdan Alındı (IR)');
+                        }
+
+                        // 4) Varsa Fotoğraf Kırpımı
+                        if (res.photoBase64) {
+                            $('#inp-base64-photo').val(res.photoBase64);
+                            $('#img-preview-photo').attr('src', 'data:image/jpeg;base64,' + res.photoBase64).show();
+                            $('#photo-placeholder').hide();
+                            $('#box-preview-photo').addClass('scan-glow');
+                            $('#badge-source-photo').removeClass('d-none').addClass('bg-info text-dark');
+                        }
+
+                        // 5) Belge detaylarını ve referans eşleşmesini doldur
+                        populateOpticalInspectionFields(res, res.deviceName || "3M / Regula Optik Okuyucu");
+
+                        setTimeout(function () {
+                            $('.scan-glow').removeClass('scan-glow');
+                        }, 2500);
+
+                        msg.html('<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> Cihazdan VIS, UV ve IR görselleri başarıyla çekildi ve forma yerleştirildi! Orijinal referansı seçip veya "Bu Taramayı Referans Belge Olarak Kaydet" dedikten sonra "TÜM ADLİ SORGULARI VE TEŞHİSİ BAŞLAT" butonuna basınız.</span>');
+                    } else {
+                        playScanBeep(false);
+                        var errMsg = (res && res.message) ? res.message : 'Okuyucudan görüntü alınamadı. Cihazın bağlı ve belgenin okuyucu camında olduğundan emin olunuz.';
+                        msg.html('<span class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i> ' + errMsg + '</span>');
+                        alert(errMsg);
                     }
-
-                    // 2) UV Görseli
-                    if (res.uvBase64) {
-                        $('#inp-base64-uv').val(res.uvBase64);
-                        $('#img-preview-uv').attr('src', 'data:image/jpeg;base64,' + res.uvBase64).show();
-                        $('#uv-placeholder').hide();
-                        $('#box-preview-uv').addClass('scan-glow');
-                        $('#badge-source-uv').removeClass('d-none bg-secondary bg-success bg-danger').addClass('bg-warning text-dark')
-                            .html('<i class="bi bi-camera-fill me-1"></i> Cihazdan Alındı (UV)');
-                    }
-
-                    // 3) IR Görseli
-                    if (res.irBase64) {
-                        $('#inp-base64-ir').val(res.irBase64);
-                        $('#img-preview-ir').attr('src', 'data:image/jpeg;base64,' + res.irBase64).show();
-                        $('#ir-placeholder').hide();
-                        $('#box-preview-ir').addClass('scan-glow');
-                        $('#badge-source-ir').removeClass('d-none bg-secondary bg-success bg-warning').addClass('bg-danger text-white')
-                            .html('<i class="bi bi-camera-fill me-1"></i> Cihazdan Alındı (IR)');
-                    }
-
-                    // 4) Varsa Fotoğraf Kırpımı
-                    if (res.photoBase64) {
-                        $('#inp-base64-photo').val(res.photoBase64);
-                        $('#img-preview-photo').attr('src', 'data:image/jpeg;base64,' + res.photoBase64).show();
-                        $('#photo-placeholder').hide();
-                        $('#box-preview-photo').addClass('scan-glow');
-                        $('#badge-source-photo').removeClass('d-none').addClass('bg-info text-dark');
-                    }
-
-                    // 5) Belge detaylarını ve referans eşleşmesini doldur
-                    populateOpticalInspectionFields(res, res.deviceName || "3M / Regula Optik Okuyucu");
-
-                    setTimeout(function () {
-                        $('.scan-glow').removeClass('scan-glow');
-                    }, 2500);
-
-                    msg.html('<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> Cihazdan VIS, UV ve IR görselleri başarıyla çekildi ve forma yerleştirildi! Orijinal referansı seçip veya "Bu Taramayı Referans Belge Olarak Kaydet" dedikten sonra "TÜM ADLİ SORGULARI VE TEŞHİSİ BAŞLAT" butonuna basınız.</span>');
-                } else {
+                }).fail(function (xhr, status, error) {
                     playScanBeep(false);
-                    var errMsg = (res && res.message) ? res.message : 'Okuyucudan görüntü alınamadı. Cihazın bağlı ve belgenin okuyucu camında olduğundan emin olunuz.';
-                    msg.html('<span class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i> ' + errMsg + '</span>');
-                    alert(errMsg);
+                    var err = 'Sunucu veya donanım servisiyle iletişim hatası: ' + error;
+                    msg.html('<span class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i> ' + err + '</span>');
+                    alert(err);
+                }).always(function () {
+                    isDeviceScanInProgress = false;
+                    btnTop.prop('disabled', false);
+                    btnText.html(prevText);
+                });
+            }
+
+            // Önce yerel Regula Web API var mı kontrol et, yoksa doğrudan sunucu donanım servisine bağlan
+            tryLocalClientRegula(function (localRes) {
+                if (localRes && localRes.ContainerList && localRes.ContainerList.List) {
+                    var hasImgs = false;
+                    var list = localRes.ContainerList.List;
+                    for (var i = 0; i < list.length; i++) {
+                        var it = list[i];
+                        var b64 = it.ImageData || it.image_data;
+                        if (b64) {
+                            var lt = it.Light || it.light || 0;
+                            if (lt === 6 || (lt & 6) !== 0) {
+                                $('#inp-base64-vis').val(b64);
+                                $('#img-vis-preview').attr('src', 'data:image/jpeg;base64,' + b64);
+                                $('#vis-placeholder').addClass('d-none');
+                                $('#vis-preview-box').removeClass('d-none');
+                                hasImgs = true;
+                            } else if (lt === 128 || (lt & 128) !== 0) {
+                                $('#inp-base64-uv').val(b64);
+                                $('#img-preview-uv').attr('src', 'data:image/jpeg;base64,' + b64).show();
+                                $('#uv-placeholder').hide();
+                                hasImgs = true;
+                            } else if (lt === 24 || (lt & 24) !== 0) {
+                                $('#inp-base64-ir').val(b64);
+                                $('#img-preview-ir').attr('src', 'data:image/jpeg;base64,' + b64).show();
+                                $('#ir-placeholder').hide();
+                                hasImgs = true;
+                            }
+                        }
+                    }
+                    var mrz = extractMrzFromRegulaResponse(localRes);
+                    if (mrz) handleOpticalScanResult(mrz, "Regula Yerel Web API", false);
+                    if (hasImgs) {
+                        isDeviceScanInProgress = false;
+                        btnTop.prop('disabled', false);
+                        btnText.html(prevText);
+                        playScanBeep(true);
+                        msg.html('<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> Yerel okuyucudan görseller çekildi!</span>');
+                        return;
+                    }
                 }
-            }).fail(function (xhr, status, error) {
-                playScanBeep(false);
-                var err = 'Sunucu veya donanım servisiyle iletişim hatası: ' + error;
-                msg.html('<span class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i> ' + err + '</span>');
-                alert(err);
-            }).always(function () {
-                isDeviceScanInProgress = false;
-                btnTop.prop('disabled', false);
-                btnText.html(prevText);
+                doServerHardwareScan();
             });
         }
 
@@ -1382,6 +1391,14 @@
                 if (res && res.success) {
                     populateOpticalInspectionFields(res, sourceName);
                     $('#optical-reader-message').html('<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> ' + (res.summary || 'Belge başarıyla okundu ve doğrulandı.') + '</span>');
+
+                    // Belge okuyucu camına konulduğunda MRZ okunur okunmaz VIS, UV, IR görsellerini donanımdan otomatik çek
+                    if (!isDeviceScanInProgress && !$('#inp-base64-vis').val()) {
+                        $('#optical-reader-message').html('<span class="text-primary fw-semibold"><i class="bi bi-camera-fill spinner-grow spinner-grow-sm me-1"></i> Belge algılandı: Spektral adli görseller (VIS, UV, IR) optik okuyucudan otomatik çekiliyor...</span>');
+                        setTimeout(function () {
+                            triggerDirectDeviceScan();
+                        }, 250);
+                    }
                 } else {
                     playScanBeep(false);
                     var errMsg = (res && res.message) ? res.message : 'Belge formatı standart ICAO veya Wedge yapısıyla eşleşmedi.';

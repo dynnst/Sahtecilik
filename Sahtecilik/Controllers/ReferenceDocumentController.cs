@@ -2215,7 +2215,7 @@ namespace Sahtecilik.Controllers
         [Authorize]
         public JsonResult ScanOpticalReaderWithImages(string deviceType = "auto")
         {
-            return Json(OpticalDeviceManager.ScanWithImages(_dbContext, deviceType));
+            return JsonLarge(OpticalDeviceManager.ScanWithImages(_dbContext, deviceType));
         }
 
         private string SaveBase64Image(string base64Data, string prefix)
