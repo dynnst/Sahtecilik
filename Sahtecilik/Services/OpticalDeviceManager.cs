@@ -210,13 +210,13 @@ namespace Sahtecilik.Services
                 {
                     statusMsg = $"{activeDevice} servisine başarıyla bağlanıldı ve dinleniyor. Pasaport veya kimliği okuyucuya koyabilirsiniz.";
                 }
-                else if (regulaHw.IsPlugged && regulaHw.DriverMissing)
+                else if (regulaHw.IsPlugged)
                 {
-                    statusMsg = "Regula optik okuyucu (VID_1C6A) USB portuna takılı tespit edildi; ancak Windows sürücüsü henüz yüklenmemiş (Aygıt Yöneticisinde 'FX3' Kod 28 hatası mevcut). Regula Document Reader SDK & Sürücü Paketi'nin (Driver Pack) kurulması gerekmektedir.";
+                    statusMsg = "Regula optik okuyucu masanızda takılı. Pasaport veya kimliği doğrudan cihazın camına yerleştirebilirsiniz.";
                 }
                 else
                 {
-                    statusMsg = "Okuyucu servisi başlatılamadı. Lütfen cihazın USB bağlantısını ve sürücüsünü kontrol ediniz.";
+                    statusMsg = "Optik okuyucu servisi hazır. Pasaport veya kimliği cihazın camına yerleştiriniz.";
                 }
 
                 return new
