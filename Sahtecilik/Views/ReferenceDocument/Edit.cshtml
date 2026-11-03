@@ -1009,8 +1009,19 @@
                         }
                     }
 
-                    // 3. Yerelde bulunamazsa sunucu donanım taramasını çalıştır
-                    doServerHardwareScan();
+                    // 3. Yerelde bulunamazsa:
+                    // Eğer tarayıcı doğrudan sunucu bilgisayarında (localhost) çalışıyorsa sunucu taramasını dene;
+                    // Uzak istemcide (Polnet / 138 vb.) sunucunun USB'sini aramak yerine masadaki cihaz yanıtını kontrol et.
+                    var isLocalHost = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+                    if (isLocalHost) {
+                        doServerHardwareScan();
+                    } else {
+                        isDeviceScanInProgress = false;
+                        btn.prop('disabled', false);
+                        btnText.html(prevText);
+                        playScanBeep(false);
+                        msg.html('<span class="text-warning fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i> Masanızdaki optik okuyucudan (3M / Regula / Desko) veri alınamadı. Lütfen pasaportun okuyucu camına tam oturduğundan ve cihazın açık olduğundan emin olup tekrar butona basınız.</span>');
+                    }
                 });
             });
         }
