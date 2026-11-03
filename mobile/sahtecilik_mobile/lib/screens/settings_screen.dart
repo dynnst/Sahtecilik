@@ -11,6 +11,7 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   final _serverUrlController = TextEditingController();
+  final _workstationIpController = TextEditingController();
   final _nameController = TextEditingController();
   final _sicilController = TextEditingController();
 
@@ -30,6 +31,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _loadSettings() async {
     final url = await ApiService.getServerUrl();
+    final wsIp = await ApiService.getWorkstationIp();
     String name = 'Adli İnceleme Uzmanı';
     String sicil = '123456';
     try {
@@ -40,6 +42,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (mounted) {
       setState(() {
         _serverUrlController.text = url;
+        _workstationIpController.text = wsIp;
         _nameController.text = name;
         _sicilController.text = sicil;
       });
@@ -48,6 +51,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _saveSettings() async {
     await ApiService.setServerUrl(_serverUrlController.text.trim());
+    await ApiService.setWorkstationIp(_workstationIpController.text.trim());
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('operator_name', _nameController.text.trim());
+      await prefs.setString('operator_sicil', _sicilController.text.trim());
+    } catch (_) {}
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('operator_name', _nameController.text.trim());
@@ -101,6 +110,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void dispose() {
     _serverUrlController.dispose();
+    _workstationIpController.dispose();
     _nameController.dispose();
     _sicilController.dispose();
     super.dispose();
@@ -270,6 +280,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const Text(
                     'İnceleme masasındaki USB optik okuyucunun (3M Cogent/Gemalto, Regula 70X4, Desko Pentech) bağlantı durumunu sorgulayın.',
                     style: TextStyle(fontSize: 12, color: Colors.black54),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _workstationIpController,
+                    decoration: InputDecoration(
+                      labelText: 'İnceleme Masası / Cihaz IP Adresi',
+                      hintText: '10.7.202.138',
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      prefixIcon: const Icon(Icons.computer),
+                      helperText: 'Okuyucunun bağlı olduğu bilgisayarın IP adresi (örn: 10.7.202.138)',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      ActionChip(
+                        avatar: const Icon(Icons.desktop_windows, size: 14),
+                        label: const Text('Masaüstü (10.7.202.138)', style: TextStyle(fontSize: 11)),
+                        onPressed: () => setState(() => _workstationIpController.text = '10.7.202.138'),
+                      ),
+                      ActionChip(
+                        avatar: const Icon(Icons.dns, size: 14),
+                        label: const Text('Sunucu (10.7.202.76)', style: TextStyle(fontSize: 11)),
+                        onPressed: () => setState(() => _workstationIpController.text = '10.7.202.76'),
+                      ),
+                      ActionChip(
+                        avatar: const Icon(Icons.home, size: 14),
+                        label: const Text('Yerel (127.0.0.1)', style: TextStyle(fontSize: 11)),
+                        onPressed: () => setState(() => _workstationIpController.text = '127.0.0.1'),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(

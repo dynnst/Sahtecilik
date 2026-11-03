@@ -6,20 +6,21 @@ import '../models/reference_models.dart';
 import 'forensic_triage_service.dart';
 
 class ApiService {
-  // Varsayılan olarak mevcut aktif inceleme istasyonu sunucusu
-  static const String _defaultUrl = 'http://10.7.202.138:8080';
+  // Varsayılan olarak merkezi sunucu (10.7.202.76)
+  static const String _defaultUrl = 'http://10.7.202.76:8080';
+  static const String _defaultWorkstationIp = '10.7.202.138';
 
   // Bilinen ve sık kullanılan sunucu adresleri
   static const List<Map<String, String>> presetServers = [
     {
-      'label': 'İnceleme İstasyonu (10.7.202.138)',
-      'url': 'http://10.7.202.138:8080',
-      'desc': 'Aktif İnceleme İstasyonu & Cihaz Masası (3M/Regula/Desko)',
-    },
-    {
       'label': 'Merkezi Sunucu (10.7.202.76)',
       'url': 'http://10.7.202.76:8080',
-      'desc': 'Merkezi Adli Veritabanı ve Arşiv Sunucusu',
+      'desc': 'Merkezi Adli Veritabanı ve Web Sunucusu (Varsayılan)',
+    },
+    {
+      'label': 'İnceleme İstasyonu (10.7.202.138)',
+      'url': 'http://10.7.202.138:8080',
+      'desc': 'İnceleme Masası & Donanım Portu (3M/Regula/Desko)',
     },
     {
       'label': 'Yedek Sunucu (10.7.202.75)',
@@ -30,6 +31,11 @@ class ApiService {
       'label': 'Android Emülatör (10.0.2.2:8080)',
       'url': 'http://10.0.2.2:8080',
       'desc': 'Geliştirici Yerel Emülatör Portu',
+    },
+    {
+      'label': 'Geliştirici PC (10.10.32.57:8080)',
+      'url': 'http://10.10.32.57:8080',
+      'desc': 'Yerel Geliştirici Sunucusu',
     },
     {
       'label': 'Localhost (8080)',
@@ -56,6 +62,27 @@ class ApiService {
       final clean = url.trim().replaceAll(RegExp(r'/+$'), '');
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('server_url', clean);
+    } catch (_) {}
+  }
+
+  static Future<String> getWorkstationIp() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString('workstation_ip');
+      if (saved != null && saved.trim().isNotEmpty) {
+        return saved.trim();
+      }
+      return _defaultWorkstationIp;
+    } catch (_) {
+      return _defaultWorkstationIp;
+    }
+  }
+
+  static Future<void> setWorkstationIp(String ip) async {
+    try {
+      final clean = ip.trim().replaceAll(RegExp(r'/+$'), '');
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('workstation_ip', clean);
     } catch (_) {}
   }
 
@@ -99,8 +126,23 @@ class ApiService {
     }
   }
 
-  /// Sunucuya bağlı optik okuyucu donanım durumunu çeker (3M, Regula, Desko)
+  /// Sunucuya veya masaya bağlı optik okuyucu donanım durumunu çeker (3M, Regula, Desko)
   static Future<Map<String, dynamic>> getOpticalReaderStatus() async {
+    // 1. Önce masadaki optik okuyucu donanım köprüsünü doğrudan kontrol et
+    try {
+      final wsIp = await getWorkstationIp();
+      final cleanWs = wsIp.replaceAll(RegExp(r'/+$'), '');
+      final bridgeUrl = cleanWs.startsWith('http') ? '$cleanWs/status' : 'http://$cleanWs:41102/status';
+      final bridgeUri = Uri.parse(bridgeUrl);
+      final bridgeRes = await http.get(bridgeUri).timeout(const Duration(seconds: 3));
+      if (bridgeRes.statusCode == 200) {
+        final data = json.decode(bridgeRes.body) as Map<String, dynamic>;
+        data['source'] = 'Masaüstü Donanım Köprüsü ($cleanWs)';
+        return data;
+      }
+    } catch (_) {}
+
+    // 2. Sunucu donanım durumunu sorgula
     try {
       final baseUrl = await getServerUrl();
       final uri = Uri.parse('$baseUrl/Inspection/GetOpticalReaderStatus');
@@ -114,8 +156,27 @@ class ApiService {
     return {'success': false, 'message': 'Okuyucu durumu sorgulanamadı.'};
   }
 
-  /// Sunucudaki optik okuyucudan (3M / Regula / Desko) tarama başlatır ve 5 spektral katmanı alır
+  /// Masadaki veya sunucudaki optik okuyucudan (3M / Regula / Desko) tarama başlatır ve 5 spektral katmanı alır
   static Future<Map<String, dynamic>> scanFromWorkstationOpticalReader({String deviceType = 'auto'}) async {
+    // 1. Önce masadaki optik okuyucu donanım köprüsünü (10.7.202.138:41102 vb.) doğrudan sorgula
+    try {
+      final wsIp = await getWorkstationIp();
+      final cleanWs = wsIp.replaceAll(RegExp(r'/+$'), '');
+      final bridgeUrl = cleanWs.startsWith('http') ? '$cleanWs/scan' : 'http://$cleanWs:41102/scan';
+      final bridgeUri = Uri.parse(bridgeUrl);
+      final bridgeRes = await http.get(bridgeUri).timeout(const Duration(seconds: 15));
+      if (bridgeRes.statusCode == 200) {
+        final data = json.decode(bridgeRes.body) as Map<String, dynamic>;
+        if (data['success'] == true) {
+          data['source'] = 'Masaüstü Donanım Köprüsü ($cleanWs)';
+          return data;
+        }
+      }
+    } catch (_) {
+      // Masadaki köprü doğrudan yanıt vermediyse sunucu üzerinden devam et
+    }
+
+    // 2. Sunucu üzerinden taramayı dene
     try {
       final baseUrl = await getServerUrl();
       final uri = Uri.parse('$baseUrl/Inspection/ScanOpticalReaderWithImages');
@@ -130,7 +191,7 @@ class ApiService {
     } catch (e) {
       return {'success': false, 'message': 'Masaüstü optik tarama hatası: $e'};
     }
-    return {'success': false, 'message': 'Cihazdan tarama verisi alınamadı.'};
+    return {'success': false, 'message': 'Cihazdan tarama verisi alınamadı. Pasaportun yerleştirildiğinden emin olunuz.'};
   }
 
   /// Sunucudaki Altın Standart Referans Belgeleri listeler
