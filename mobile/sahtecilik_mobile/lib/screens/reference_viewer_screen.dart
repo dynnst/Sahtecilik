@@ -1,6 +1,8 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import '../models/reference_models.dart';
 import '../services/api_service.dart';
+import '../services/local_reference_service.dart';
 
 enum SpectralLayer { vis, uv, ir, watermark, micro }
 
@@ -43,6 +45,17 @@ class _ReferenceViewerScreenState extends State<ReferenceViewerScreen> {
       _isLoading = true;
       _errorMessage = null;
     });
+
+    // 1. Önce cihazdaki yerel özel referanslarda var mı kontrol et
+    final localDetail = await LocalReferenceService.getDetail(widget.documentId);
+    if (localDetail != null) {
+      setState(() {
+        _detail = localDetail;
+        _isLoading = false;
+        _errorMessage = null;
+      });
+      return;
+    }
 
     final detail = await ApiService.fetchReferenceDetails(widget.documentId);
     if (detail != null) {
@@ -92,6 +105,22 @@ class _ReferenceViewerScreenState extends State<ReferenceViewerScreen> {
     }
   }
 
+  String? _getCurrentLayerLocalPath() {
+    if (_detail == null) return null;
+    switch (_selectedLayer) {
+      case SpectralLayer.vis:
+        return _detail!.localVisPath;
+      case SpectralLayer.uv:
+        return _detail!.localUvPath;
+      case SpectralLayer.ir:
+        return _detail!.localIrPath;
+      case SpectralLayer.watermark:
+        return _detail!.localWatermarkPath;
+      case SpectralLayer.micro:
+        return _detail!.localMicroPath;
+    }
+  }
+
   String _getLayerName(SpectralLayer layer) {
     switch (layer) {
       case SpectralLayer.vis:
@@ -117,6 +146,8 @@ class _ReferenceViewerScreenState extends State<ReferenceViewerScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final currentUrl = _getCurrentLayerUrl();
+    final localPath = _getCurrentLayerLocalPath();
+    final hasLocal = localPath != null && localPath.isNotEmpty && File(localPath).existsSync();
 
     return Scaffold(
       appBar: AppBar(
@@ -189,24 +220,26 @@ class _ReferenceViewerScreenState extends State<ReferenceViewerScreen> {
                           minScale: 0.8,
                           maxScale: 6.0,
                           child: Center(
-                            child: currentUrl != null && currentUrl.isNotEmpty
-                                ? Image.network(
-                                    currentUrl,
-                                    fit: BoxFit.contain,
-                                    loadingBuilder: (ctx, child, progress) {
-                                      if (progress == null) return child;
-                                      return Center(
-                                        child: CircularProgressIndicator(
-                                          value: progress.expectedTotalBytes != null
-                                              ? progress.cumulativeBytesLoaded /
-                                                  progress.expectedTotalBytes!
-                                              : null,
-                                        ),
-                                      );
-                                    },
-                                    errorBuilder: (ctx, err, stack) => _buildPlaceholder(),
-                                  )
-                                : _buildPlaceholder(),
+                            child: hasLocal
+                                ? Image.file(File(localPath), fit: BoxFit.contain)
+                                : (currentUrl != null && currentUrl.isNotEmpty
+                                    ? Image.network(
+                                        currentUrl,
+                                        fit: BoxFit.contain,
+                                        loadingBuilder: (ctx, child, progress) {
+                                          if (progress == null) return child;
+                                          return Center(
+                                            child: CircularProgressIndicator(
+                                              value: progress.expectedTotalBytes != null
+                                                  ? progress.cumulativeBytesLoaded /
+                                                      progress.expectedTotalBytes!
+                                                  : null,
+                                            ),
+                                          );
+                                        },
+                                        errorBuilder: (ctx, err, stack) => _buildPlaceholder(),
+                                      )
+                                    : _buildPlaceholder()),
                           ),
                         ),
 

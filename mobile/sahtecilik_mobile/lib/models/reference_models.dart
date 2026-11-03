@@ -14,6 +14,13 @@ class ReferenceCatalogItem {
   final String? watermarkUrl;
   final String? microUrl;
   final int regionCount;
+  final bool isUserCreated;
+  final String? localVisPath;
+  final String? localUvPath;
+  final String? localIrPath;
+  final String? localWatermarkPath;
+  final String? localMicroPath;
+  final String? customRefId;
 
   const ReferenceCatalogItem({
     required this.id,
@@ -31,6 +38,13 @@ class ReferenceCatalogItem {
     this.watermarkUrl,
     this.microUrl,
     this.regionCount = 0,
+    this.isUserCreated = false,
+    this.localVisPath,
+    this.localUvPath,
+    this.localIrPath,
+    this.localWatermarkPath,
+    this.localMicroPath,
+    this.customRefId,
   });
 
   String get fullTitle => '$country – $documentType';
@@ -133,6 +147,12 @@ class ReferenceDocumentDetail {
   final String? watermarkUrl;
   final String? microUrl;
   final List<ReferenceRegionItem> regions;
+  final String? localVisPath;
+  final String? localUvPath;
+  final String? localIrPath;
+  final String? localWatermarkPath;
+  final String? localMicroPath;
+  final bool isUserCreated;
 
   const ReferenceDocumentDetail({
     required this.id,
@@ -145,6 +165,12 @@ class ReferenceDocumentDetail {
     this.watermarkUrl,
     this.microUrl,
     required this.regions,
+    this.localVisPath,
+    this.localUvPath,
+    this.localIrPath,
+    this.localWatermarkPath,
+    this.localMicroPath,
+    this.isUserCreated = false,
   });
 
   String get fullTitle => '$country – $documentType';

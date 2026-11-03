@@ -429,8 +429,8 @@ class _HomeDashboardViewState extends State<_HomeDashboardView> {
               // 3. Kart: Altın Standart Referans Belge Kataloğu
               _buildActionCard(
                 context: context,
-                title: '3. Altın Standart Referans Belge Kataloğu',
-                subtitle: 'Sisteme kayıtlı orijinal pasaport ve kimlik numuneleri, 5 spektral katman ve adli inceleme bölgeleri.',
+                title: '3. Altın Standart Referans Kataloğu & Yeni Ekleme',
+                subtitle: '15 Ülke altın standart pasaport kütüphanesi + telefon kamerasıyla yeni orijinal referans numune ekleme ve yönetimi.',
                 icon: Icons.menu_book,
                 color: Colors.teal,
                 onTap: () {
@@ -444,8 +444,8 @@ class _HomeDashboardViewState extends State<_HomeDashboardView> {
               // 4. Kart: Adli Karşılaştırma Masası
               _buildActionCard(
                 context: context,
-                title: '4. Çapraz Adli Karşılaştırma Masası',
-                subtitle: 'Şüpheli belgeyi orijinal referans numune ile yan yana veya dikey bölünmüş ekranda 5 katmanda karşılaştırın.',
+                title: '4. Çapraz Adli Karşılaştırma Masası (Mukayese)',
+                subtitle: 'Senkronize zoom (🔗), interaktif perde kaydırıcı (🎚️ Overlay Wipe), 5 spektral katman ve adli kontrol listesi ile şüpheli belge mukayesesi.',
                 icon: Icons.compare,
                 color: Colors.purple,
                 onTap: () {

@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import '../models/reference_models.dart';
 import '../services/api_service.dart';
+import '../services/local_reference_service.dart';
 import 'reference_viewer_screen.dart';
 import 'camera_inspection_screen.dart';
+import 'compare_screen.dart';
+import 'add_reference_screen.dart';
 
 class ReferenceCatalogScreen extends StatefulWidget {
   final bool selectMode;
@@ -20,6 +23,7 @@ class _ReferenceCatalogScreenState extends State<ReferenceCatalogScreen> {
   bool _isLoading = true;
   String? _errorMessage;
   String _selectedCountry = 'Tümü';
+  String _selectedCategory = 'Tümü'; // 'Tümü', 'Özel Referanslarım', 'Altın Standart'
 
   @override
   void initState() {
@@ -39,40 +43,28 @@ class _ReferenceCatalogScreenState extends State<ReferenceCatalogScreen> {
       _errorMessage = null;
     });
 
+    final customDocs = await LocalReferenceService.getAllCustomReferences();
     final isOffline = await ApiService.isOfflineMode();
-    if (isOffline) {
-      setState(() {
-        _allDocs = _sampleOfflineDocuments;
-        _filteredDocs = _sampleOfflineDocuments;
-        _isLoading = false;
-        _errorMessage = null;
-      });
-      return;
+    List<ReferenceCatalogItem> baseDocs = [];
+
+    if (!isOffline) {
+      try {
+        baseDocs = await ApiService.fetchReferenceCatalog();
+      } catch (_) {}
     }
 
-    try {
-      final items = await ApiService.fetchReferenceCatalog();
-      if (items.isNotEmpty) {
-        setState(() {
-          _allDocs = items;
-          _filteredDocs = items;
-          _isLoading = false;
-        });
-      } else {
-        setState(() {
-          _allDocs = _sampleOfflineDocuments;
-          _filteredDocs = _sampleOfflineDocuments;
-          _isLoading = false;
-          _errorMessage = null;
-        });
-      }
-    } catch (_) {
+    if (baseDocs.isEmpty) {
+      baseDocs = _sampleOfflineDocuments;
+    }
+
+    final combined = [...customDocs, ...baseDocs];
+    if (mounted) {
       setState(() {
-        _allDocs = _sampleOfflineDocuments;
-        _filteredDocs = _sampleOfflineDocuments;
+        _allDocs = combined;
         _isLoading = false;
         _errorMessage = null;
       });
+      _filter();
     }
   }
 
@@ -80,6 +72,10 @@ class _ReferenceCatalogScreenState extends State<ReferenceCatalogScreen> {
     final query = _searchController.text.trim().toLowerCase();
     setState(() {
       _filteredDocs = _allDocs.where((doc) {
+        final matchCategory = _selectedCategory == 'Tümü' ||
+            (_selectedCategory == 'Özel Referanslarım' && doc.isUserCreated) ||
+            (_selectedCategory == 'Altın Standart' && !doc.isUserCreated);
+
         final matchQuery = query.isEmpty ||
             doc.documentType.toLowerCase().contains(query) ||
             doc.country.toLowerCase().contains(query) ||
@@ -88,7 +84,7 @@ class _ReferenceCatalogScreenState extends State<ReferenceCatalogScreen> {
         final matchCountry = _selectedCountry == 'Tümü' ||
             doc.country.toLowerCase() == _selectedCountry.toLowerCase();
 
-        return matchQuery && matchCountry;
+        return matchCategory && matchQuery && matchCountry;
       }).toList();
     });
   }
@@ -111,8 +107,40 @@ class _ReferenceCatalogScreenState extends State<ReferenceCatalogScreen> {
           ),
         ],
       ),
+      floatingActionButton: widget.selectMode
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () async {
+                final res = await Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const AddReferenceScreen()),
+                );
+                if (res == true) _loadCatalog();
+              },
+              icon: const Icon(Icons.add_photo_alternate),
+              label: const Text('Yeni Referans Ekle', style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
       body: Column(
         children: [
+          // Kategori Filtre Çipleri
+          Container(
+            width: double.infinity,
+            color: theme.colorScheme.surface,
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _buildCategoryFilterChip('Tümü', 'Tümü (${_allDocs.length})'),
+                  const SizedBox(width: 8),
+                  _buildCategoryFilterChip('Özel Referanslarım', '⭐ Özel Eklenenler (${_allDocs.where((d) => d.isUserCreated).length})'),
+                  const SizedBox(width: 8),
+                  _buildCategoryFilterChip('Altın Standart', '🏛️ Altın Standart (${_allDocs.where((d) => !d.isUserCreated).length})'),
+                ],
+              ),
+            ),
+          ),
+
           // Arama & Filtreleme Çubuğu
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
@@ -221,6 +249,45 @@ class _ReferenceCatalogScreenState extends State<ReferenceCatalogScreen> {
     );
   }
 
+  Widget _buildCategoryFilterChip(String key, String label) {
+    final isSelected = _selectedCategory == key;
+    return ChoiceChip(
+      label: Text(label),
+      selected: isSelected,
+      onSelected: (val) {
+        if (val) {
+          setState(() => _selectedCategory = key);
+          _filter();
+        }
+      },
+    );
+  }
+
+  void _confirmDelete(ReferenceCatalogItem doc) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Referans Belgeyi Sil'),
+        content: Text('${doc.country} - ${doc.documentType} referans numunesi ve fotoğrafları cihaz belleğinden silinsin mi?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Vazgeç'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await LocalReferenceService.deleteReference(doc.id);
+              _loadCatalog();
+            },
+            child: const Text('Sil'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildCountryChip(String country) {
     final isSelected = _selectedCountry == country;
     return ChoiceChip(
@@ -239,7 +306,12 @@ class _ReferenceCatalogScreenState extends State<ReferenceCatalogScreen> {
     return Card(
       margin: const EdgeInsets.only(bottom: 14),
       elevation: 2,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: doc.isUserCreated
+            ? BorderSide(color: Colors.amber.shade700, width: 1.5)
+            : BorderSide.none,
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -250,22 +322,41 @@ class _ReferenceCatalogScreenState extends State<ReferenceCatalogScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 CircleAvatar(
-                  backgroundColor: theme.colorScheme.primaryContainer,
-                  foregroundColor: theme.colorScheme.primary,
-                  child: const Icon(Icons.menu_book),
+                  backgroundColor: doc.isUserCreated ? Colors.amber.shade100 : theme.colorScheme.primaryContainer,
+                  foregroundColor: doc.isUserCreated ? Colors.amber.shade900 : theme.colorScheme.primary,
+                  child: Icon(doc.isUserCreated ? Icons.star : Icons.menu_book),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        doc.country,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: theme.colorScheme.primary,
-                        ),
+                      Row(
+                        children: [
+                          Text(
+                            doc.country,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: doc.isUserCreated ? Colors.amber.shade900 : theme.colorScheme.primary,
+                            ),
+                          ),
+                          if (doc.isUserCreated) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: Colors.amber.withAlpha(50),
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(color: Colors.amber.shade700),
+                              ),
+                              child: const Text(
+                                '⭐ Özel Referans',
+                                style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Colors.amber),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                       Text(
                         doc.documentType,
@@ -277,7 +368,13 @@ class _ReferenceCatalogScreenState extends State<ReferenceCatalogScreen> {
                     ],
                   ),
                 ),
-                if (doc.regionCount > 0)
+                if (doc.isUserCreated)
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 20),
+                    tooltip: 'Bu Referansı Sil',
+                    onPressed: () => _confirmDelete(doc),
+                  )
+                else if (doc.regionCount > 0)
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
@@ -342,10 +439,23 @@ class _ReferenceCatalogScreenState extends State<ReferenceCatalogScreen> {
                       ),
                     );
                   },
-                  icon: const Icon(Icons.remove_red_eye, size: 16),
-                  label: const Text('Katmanları İncele'),
+                  icon: const Icon(Icons.remove_red_eye, size: 15),
+                  label: const Text('Katmanlar', style: TextStyle(fontSize: 11)),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => CompareScreen(referenceDoc: doc),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.compare_arrows, size: 15, color: Colors.indigo),
+                  label: const Text('Karşılaştır', style: TextStyle(fontSize: 11, color: Colors.indigo, fontWeight: FontWeight.bold)),
+                ),
+                const SizedBox(width: 6),
                 ElevatedButton.icon(
                   onPressed: () {
                     if (widget.selectMode) {
@@ -359,8 +469,8 @@ class _ReferenceCatalogScreenState extends State<ReferenceCatalogScreen> {
                       );
                     }
                   },
-                  icon: const Icon(Icons.check, size: 16),
-                  label: Text(widget.selectMode ? 'Bu Belgeyi Seç' : 'İncelemede Kullan'),
+                  icon: const Icon(Icons.check, size: 15),
+                  label: Text(widget.selectMode ? 'Seç' : 'İncele', style: const TextStyle(fontSize: 11)),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: theme.colorScheme.primary,
                     foregroundColor: Colors.white,
@@ -372,6 +482,7 @@ class _ReferenceCatalogScreenState extends State<ReferenceCatalogScreen> {
         ),
       ),
     );
+  }
   }
 
   Widget _buildLayerPill(String label, bool isAvailable, Color color) {
