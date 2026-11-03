@@ -2149,28 +2149,28 @@ namespace Sahtecilik.Controllers
         }
 
         [HttpPost]
-        [Authorize]
+        [AllowAnonymous]
         public JsonResult ConnectOpticalReader(string deviceType = "auto")
         {
             return Json(OpticalDeviceManager.ConnectDevice(deviceType));
         }
 
         [HttpGet]
-        [Authorize]
+        [AllowAnonymous]
         public JsonResult GetOpticalReaderStatus()
         {
             return Json(OpticalDeviceManager.GetStatus(), JsonRequestBehavior.AllowGet);
         }
 
         [HttpPost]
-        [Authorize]
+        [AllowAnonymous]
         public JsonResult ProcessOpticalScan(string rawData)
         {
             return Json(OpticalDeviceManager.ProcessScan(rawData, _dbContext));
         }
 
         [HttpPost]
-        [Authorize]
+        [AllowAnonymous]
         public JsonResult ScanOpticalReaderWithImages(string deviceType = "auto")
         {
             return LargeJson(OpticalDeviceManager.ScanWithImages(_dbContext, deviceType), JsonRequestBehavior.DenyGet);

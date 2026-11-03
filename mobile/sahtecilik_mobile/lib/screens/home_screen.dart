@@ -61,6 +61,8 @@ class _HomeDashboardViewState extends State<_HomeDashboardView> {
   final ImagePicker _picker = ImagePicker();
   bool _isAnalyzing = false;
   bool? _isServerOnline;
+  String _activeServerUrl = '';
+  int? _latencyMs;
 
   @override
   void initState() {
@@ -69,9 +71,14 @@ class _HomeDashboardViewState extends State<_HomeDashboardView> {
   }
 
   Future<void> _checkServerPing() async {
-    final ok = await ApiService.testConnection();
+    final url = await ApiService.getServerUrl();
+    final res = await ApiService.testConnectionWithDetails();
     if (mounted) {
-      setState(() => _isServerOnline = ok);
+      setState(() {
+        _activeServerUrl = url;
+        _isServerOnline = res['success'] == true;
+        _latencyMs = res['latencyMs'] as int?;
+      });
     }
   }
 
@@ -142,7 +149,7 @@ class _HomeDashboardViewState extends State<_HomeDashboardView> {
           children: [
             const Text('Hızlı Adli Teşhis & Belge Analizi', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
             const SizedBox(height: 6),
-            const Text('İncelenecek pasaport veya kimliğin fotoğrafını çekin veya galeriden yükleyin.', style: TextStyle(fontSize: 12, color: Colors.grey)),
+            const Text('İncelenecek pasaport veya kimliğin fotoğrafını çekin, galeriden seçin veya donanımsal okuyucudan aktarın.', style: TextStyle(fontSize: 12, color: Colors.grey)),
             const SizedBox(height: 20),
             ListTile(
               leading: const CircleAvatar(backgroundColor: Colors.blueAccent, child: Icon(Icons.camera_alt, color: Colors.white)),
@@ -161,6 +168,19 @@ class _HomeDashboardViewState extends State<_HomeDashboardView> {
               onTap: () {
                 Navigator.pop(ctx);
                 _startFastAnalysis(ImageSource.gallery);
+              },
+            ),
+            const Divider(),
+            ListTile(
+              leading: const CircleAvatar(backgroundColor: Colors.teal, child: Icon(Icons.scanner, color: Colors.white)),
+              title: const Text('Masaüstü Optik Okuyucudan Al (3M / Regula / Desko)', style: TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: const Text('Masadaki USB optik okuyucu ile 5 katmanlı spektral tarama başlatın'),
+              onTap: () {
+                Navigator.pop(ctx);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const CameraInspectionScreen()),
+                );
               },
             ),
           ],
@@ -245,7 +265,9 @@ class _HomeDashboardViewState extends State<_HomeDashboardView> {
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
-                                  _isServerOnline == true ? 'Sunucu Çevrimiçi' : 'Cihaz İçi Motor Aktif',
+                                  _isServerOnline == true
+                                      ? 'Sunucu Çevrimiçi (${_latencyMs ?? 0} ms)'
+                                      : 'Cihaz İçi Motor Aktif',
                                   style: TextStyle(
                                     color: _isServerOnline == true ? Colors.greenAccent : Colors.orangeAccent,
                                     fontSize: 11,
@@ -265,9 +287,11 @@ class _HomeDashboardViewState extends State<_HomeDashboardView> {
                       style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 4),
-                    const Text(
-                      'Havalimanı, sınır kapısı ve saha operasyonlarında sahte belge tespiti, 5 katmanlı mikroskop ve kontrol hanesi doğrulaması.',
-                      style: TextStyle(color: Colors.white70, fontSize: 12),
+                    Text(
+                      _activeServerUrl.isNotEmpty
+                          ? 'Aktif Sunucu: $_activeServerUrl\nHavalimanı, hudut kapısı ve sahada 5 katmanlı adli mikroskop ve ICAO Doc 9303 sağlama haneleri.'
+                          : 'Havalimanı, sınır kapısı ve saha operasyonlarında sahte belge tespiti, 5 katmanlı mikroskop ve kontrol hanesi doğrulaması.',
+                      style: const TextStyle(color: Colors.white70, fontSize: 11),
                     ),
                   ],
                 ),
@@ -306,7 +330,7 @@ class _HomeDashboardViewState extends State<_HomeDashboardView> {
                               ),
                               SizedBox(height: 2),
                               Text(
-                                'Tek tıkla on-device keskinlik, UV floresans ve giyoş teşhisi',
+                                'Tek tıkla keskinlik, UV floresans ve giyoş bütünlüğü analizi',
                                 style: TextStyle(color: Colors.white70, fontSize: 11),
                               ),
                             ],
@@ -343,7 +367,7 @@ class _HomeDashboardViewState extends State<_HomeDashboardView> {
               _buildActionCard(
                 context: context,
                 title: '2. 5 Katmanlı Spektral Adli Mikroskop',
-                subtitle: 'VIS, UV (365nm), IR (850nm), Filigran ve Mikro Yazı spektral filtreleri ile büyüteç incelemesi.',
+                subtitle: 'VIS, UV (365nm), IR (850nm), Filigran ve Mikro Baskı katmanları & optik okuyucu aktarımı.',
                 icon: Icons.camera_enhance,
                 color: Colors.blue,
                 onTap: () {
@@ -373,7 +397,7 @@ class _HomeDashboardViewState extends State<_HomeDashboardView> {
               _buildActionCard(
                 context: context,
                 title: '4. Çapraz Adli Karşılaştırma Masası',
-                subtitle: 'Şüpheli belgeyi orijinal referans numune ile yan yana veya dikey bölünmüş ekranda karşılaştırın.',
+                subtitle: 'Şüpheli belgeyi orijinal referans numune ile yan yana veya dikey bölünmüş ekranda 5 katmanda karşılaştırın.',
                 icon: Icons.compare,
                 color: Colors.purple,
                 onTap: () {

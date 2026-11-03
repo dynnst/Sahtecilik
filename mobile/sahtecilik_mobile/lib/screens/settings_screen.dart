@@ -17,6 +17,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _isTesting = false;
   String? _testMessage;
   bool? _testSuccess;
+  int? _testLatencyMs;
+
+  bool _isCheckingReader = false;
+  Map<String, dynamic>? _readerStatus;
 
   @override
   void initState() {
@@ -62,18 +66,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _isTesting = true;
       _testMessage = null;
       _testSuccess = null;
+      _testLatencyMs = null;
     });
 
     await ApiService.setServerUrl(_serverUrlController.text.trim());
-    final ok = await ApiService.testConnection();
+    final res = await ApiService.testConnectionWithDetails();
 
     if (mounted) {
       setState(() {
         _isTesting = false;
-        _testSuccess = ok;
-        _testMessage = ok
-            ? 'Sunucuya başarıyla bağlanıldı (Çevrimiçi Mod Aktif).'
-            : 'Sunucuya ulaşılamadı. Uygulama telefon işlemcisinde %100 çevrimdışı çalışacaktır.';
+        _testSuccess = res['success'] == true;
+        _testLatencyMs = res['latencyMs'] as int?;
+        _testMessage = res['message'] as String?;
+      });
+    }
+  }
+
+  Future<void> _checkReaderStatus() async {
+    setState(() {
+      _isCheckingReader = true;
+      _readerStatus = null;
+    });
+
+    final status = await ApiService.getOpticalReaderStatus();
+
+    if (mounted) {
+      setState(() {
+        _isCheckingReader = false;
+        _readerStatus = status;
       });
     }
   }
@@ -115,7 +135,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   const SizedBox(height: 6),
                   const Text(
-                    'İnceleme fotoğraflarını bilgisayardaki derin öğrenme ve spektral analiz motoruna göndermek için sunucu adresini girin.',
+                    'İnceleme fotoğraflarını sunucudaki derin öğrenme ve 5 spektral analiz motoruna göndermek için sunucu adresini seçin veya girin.',
                     style: TextStyle(fontSize: 12, color: Colors.black54),
                   ),
                   const SizedBox(height: 12),
@@ -123,82 +143,94 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     controller: _serverUrlController,
                     decoration: InputDecoration(
                       labelText: 'Sunucu URL',
-                      hintText: 'http://192.168.1.104:44324',
+                      hintText: 'http://10.7.202.138:8080',
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       prefixIcon: const Icon(Icons.link),
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
 
-                  // Hızlı IP Kısayolları
+                  // Hızlı Sunucu Kısayolları (Presets)
+                  const Text('Sık Kullanılan Sunucu Adresleri:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 6),
                   Wrap(
                     spacing: 8,
                     runSpacing: 6,
+                    children: ApiService.presetServers.map((p) {
+                      final isSelected = _serverUrlController.text.trim() == p['url'];
+                      return ChoiceChip(
+                        selected: isSelected,
+                        label: Text(p['label']!, style: const TextStyle(fontSize: 11)),
+                        avatar: Icon(
+                          p['url']!.contains('138') ? Icons.computer : (p['url']!.contains('76') ? Icons.dns : Icons.cell_tower),
+                          size: 14,
+                        ),
+                        onSelected: (val) {
+                          if (val) {
+                            setState(() {
+                              _serverUrlController.text = p['url']!;
+                            });
+                          }
+                        },
+                      );
+                    }).toList(),
+                  ),
+
+                  const SizedBox(height: 14),
+
+                  // Bağlantı Test Butonu
+                  Row(
                     children: [
-                      ActionChip(
-                        avatar: const Icon(Icons.computer, size: 16),
-                        label: const Text('Yerel PC IP (192.168.1.104)'),
-                        onPressed: () {
-                          setState(() {
-                            _serverUrlController.text = 'http://192.168.1.104:44324';
-                          });
-                        },
-                      ),
-                      ActionChip(
-                        avatar: const Icon(Icons.phone_android, size: 16),
-                        label: const Text('Emülatör (10.0.2.2)'),
-                        onPressed: () {
-                          setState(() {
-                            _serverUrlController.text = 'http://10.0.2.2:44324';
-                          });
-                        },
-                      ),
-                      ActionChip(
-                        avatar: const Icon(Icons.laptop, size: 16),
-                        label: const Text('Localhost (44324)'),
-                        onPressed: () {
-                          setState(() {
-                            _serverUrlController.text = 'https://localhost:44324';
-                          });
-                        },
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _isTesting ? null : _testConnection,
+                          icon: _isTesting
+                              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                              : const Icon(Icons.network_check),
+                          label: Text(_isTesting ? 'Test Ediliyor...' : 'Sunucu Bağlantısını Test Et'),
+                        ),
                       ),
                     ],
                   ),
 
-                  const SizedBox(height: 12),
-
-                  // Bağlantı Test Butonu
-                  OutlinedButton.icon(
-                    onPressed: _isTesting ? null : _testConnection,
-                    icon: _isTesting
-                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.network_check),
-                    label: Text(_isTesting ? 'Test Ediliyor...' : 'Sunucu Bağlantısını Test Et'),
-                  ),
-
                   if (_testMessage != null) ...[
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 10),
                     Container(
-                      padding: const EdgeInsets.all(10),
+                      padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: (_testSuccess == true ? Colors.green : Colors.orange).withAlpha(20),
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: (_testSuccess == true ? Colors.green : Colors.orange).withAlpha(80)),
                       ),
                       child: Row(
                         children: [
                           Icon(
-                            _testSuccess == true ? Icons.check_circle : Icons.info,
+                            _testSuccess == true ? Icons.check_circle : Icons.warning_amber,
                             color: _testSuccess == true ? Colors.green : Colors.orange,
-                            size: 18,
+                            size: 20,
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 10),
                           Expanded(
-                            child: Text(
-                              _testMessage!,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: _testSuccess == true ? Colors.green.shade800 : Colors.orange.shade900,
-                              ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _testSuccess == true ? 'Bağlantı Başarılı' : 'Bağlantı Sağlanamadı',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                    color: _testSuccess == true ? Colors.green.shade800 : Colors.orange.shade900,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  _testMessage!,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: _testSuccess == true ? Colors.green.shade800 : Colors.orange.shade900,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
@@ -208,9 +240,93 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
                   const SizedBox(height: 8),
                   const Text(
-                    'Not: İnternet veya sunucu erişimi olmadığında uygulama %100 yerel ve çevrimdışı (offline) çalışır.',
+                    'Bilgi: Sunucuya ulaşılamadığında mobil uygulama %100 yerel ve çevrimdışı (offline) adli motor moduna otomatik geçer.',
                     style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: Colors.grey),
                   ),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          // Donanımsal Optik Okuyucu (3M / Regula / Desko) Durumu Kartı
+          Card(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            elevation: 1,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.scanner, color: Colors.indigo),
+                      const SizedBox(width: 8),
+                      const Text('Donanımsal Optik Okuyucu Durumu', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'İnceleme masasındaki USB optik okuyucunun (3M Cogent/Gemalto, Regula 70X4, Desko Pentech) bağlantı durumunu sorgulayın.',
+                    style: TextStyle(fontSize: 12, color: Colors.black54),
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: _isCheckingReader ? null : _checkReaderStatus,
+                    icon: _isCheckingReader
+                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.refresh),
+                    label: Text(_isCheckingReader ? 'Sorgulanıyor...' : 'Okuyucu Durumunu Kontrol Et'),
+                  ),
+                  if (_readerStatus != null) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: (_readerStatus!['isConnected'] == true ? Colors.green : Colors.grey).withAlpha(20),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: (_readerStatus!['isConnected'] == true ? Colors.green : Colors.grey).withAlpha(80),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                _readerStatus!['isConnected'] == true ? Icons.check_circle : Icons.info_outline,
+                                color: _readerStatus!['isConnected'] == true ? Colors.green : Colors.grey.shade700,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                _readerStatus!['isConnected'] == true
+                                    ? 'Cihaz Bağlı ve Hazır'
+                                    : 'Cihaz Bağlantısı Bekleniyor',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12,
+                                  color: _readerStatus!['isConnected'] == true ? Colors.green.shade800 : Colors.grey.shade800,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Aktif Cihaz: ${_readerStatus!["activeDevice"] ?? _readerStatus!["deviceType"] ?? "Algılanıyor..."}',
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                          ),
+                          if (_readerStatus!['message'] != null)
+                            Text(
+                              '${_readerStatus!["message"]}',
+                              style: const TextStyle(fontSize: 10, color: Colors.black54),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

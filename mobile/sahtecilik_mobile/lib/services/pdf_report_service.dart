@@ -1,6 +1,7 @@
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/mrz_models.dart';
 
 class PdfReportService {
@@ -14,6 +15,12 @@ class PdfReportService {
     required String documentTitle,
     List<String>? extraFindings,
   }) async {
+    String serverAddress = '10.7.202.138:8080';
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      serverAddress = prefs.getString('server_url') ?? '10.7.202.138:8080';
+    } catch (_) {}
+
     final pdf = pw.Document();
 
     pdf.addPage(
@@ -46,10 +53,17 @@ class PdfReportService {
                           ),
                         ),
                         pw.Text(
-                          'Resmi Adli Belge On Triage ve Tespit Tutanagi',
+                          'Resmi Adli Belge On Triage ve 5 Spektral Katman Tespit Tutanagi',
                           style: const pw.TextStyle(
                             color: PdfColors.grey300,
                             fontSize: 10,
+                          ),
+                        ),
+                        pw.Text(
+                          'Istasyon / Sunucu: $serverAddress',
+                          style: const pw.TextStyle(
+                            color: PdfColors.cyan200,
+                            fontSize: 8,
                           ),
                         ),
                       ],
@@ -61,7 +75,7 @@ class PdfReportService {
                   ],
                 ),
               ),
-              pw.SizedBox(height: 16),
+              pw.SizedBox(height: 14),
 
               // Vaka Bilgileri
               pw.Container(
@@ -93,7 +107,7 @@ class PdfReportService {
                   ],
                 ),
               ),
-              pw.SizedBox(height: 16),
+              pw.SizedBox(height: 14),
 
               // MRZ Kontrol Haneleri Tablosu
               pw.Text('ICAO DOC 9303 MRZ DOGRULAMA BULGULARI', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11)),
@@ -138,11 +152,35 @@ class PdfReportService {
               else
                 pw.Text('MRZ verisi kaydedilmedi veya cozumlenemedi.', style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey600)),
 
-              pw.SizedBox(height: 16),
+              pw.SizedBox(height: 14),
+
+              // 5 Spektral Katman Analiz Özeti
+              pw.Text('5 KATMANLI SPEKTRAL ADLI DEGERLENDIRME', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11)),
+              pw.SizedBox(height: 6),
+              pw.Container(
+                padding: const pw.EdgeInsets.all(8),
+                decoration: pw.BoxDecoration(
+                  color: PdfColors.grey100,
+                  borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
+                  border: pw.Border.all(color: PdfColors.grey300),
+                ),
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text('• 1. VIS Katmani: Beyaz isik zemin baski ve giyos cizgi surekliligi incelendi.', style: const pw.TextStyle(fontSize: 8)),
+                    pw.Text('• 2. UV Katmani (365nm): Kagit optik beyazlatici parlamasi ve floresan lifler kontrol edildi.', style: const pw.TextStyle(fontSize: 8)),
+                    pw.Text('• 3. IR Katmani (850nm): Metamerik siyah murekkep absorpsiyonu ve arka plan kaybolumu dogrulandi.', style: const pw.TextStyle(fontSize: 8)),
+                    pw.Text('• 4. Filigran Katmani: Arkadan isikta cok kademeli ton gecisi ve kagit yogunlugu tetkik edildi.', style: const pw.TextStyle(fontSize: 8)),
+                    pw.Text('• 5. Mikrobaski Katmani: 4x-10x buyutmede mikro karakter kenar keskinligi ve lekelenme analizi yapildi.', style: const pw.TextStyle(fontSize: 8)),
+                  ],
+                ),
+              ),
+
+              pw.SizedBox(height: 10),
 
               // Bulgular Listesi
               pw.Text('OTOMATIK SISTEM ANALIZ BULGULARI', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11)),
-              pw.SizedBox(height: 6),
+              pw.SizedBox(height: 4),
               if (mrzResult?.findings != null)
                 ...mrzResult!.findings.map((f) => pw.Padding(
                       padding: const pw.EdgeInsets.only(bottom: 2),

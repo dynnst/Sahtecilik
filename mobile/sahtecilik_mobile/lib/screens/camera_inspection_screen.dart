@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:io';
+import 'dart:convert';
 import '../models/reference_models.dart';
 import '../models/forensic_models.dart';
 import '../services/forensic_triage_service.dart';
@@ -39,17 +40,21 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
   File? _uvImage;
   File? _irImage;
   File? _watermarkImage;
+  File? _microImage;
 
+  String _activeViewLayer = 'vis'; // 'vis', 'uv', 'ir', 'watermark', 'micro'
   ReferenceCatalogItem? _activeReference;
   ForensicFilter _activeFilter = ForensicFilter.normal;
   final TransformationController _transformController = TransformationController();
   bool _isAnalyzing = false;
+  bool _isFetchingFromScanner = false;
 
   @override
   void initState() {
     super.initState();
     if (widget.initialImage != null) {
       _visImage = widget.initialImage;
+      _activeViewLayer = 'vis';
     }
     if (widget.selectedReference != null) {
       _activeReference = widget.selectedReference;
@@ -62,21 +67,101 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
     super.dispose();
   }
 
+  File? _getFileForLayer(String layer) {
+    switch (layer) {
+      case 'vis':
+        return _visImage;
+      case 'uv':
+        return _uvImage;
+      case 'ir':
+        return _irImage;
+      case 'watermark':
+        return _watermarkImage;
+      case 'micro':
+        return _microImage;
+      default:
+        return _visImage;
+    }
+  }
+
+  Future<void> _pickImagePrompt(String layer) async {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${_getLayerTitle(layer)} Katmanı Yükle',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                leading: const Icon(Icons.camera_alt, color: Colors.blueAccent),
+                title: const Text('Kamera İle Çek'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _pickImage(ImageSource.camera, layer: layer);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_library, color: Colors.teal),
+                title: const Text('Galeriden Seç'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _pickImage(ImageSource.gallery, layer: layer);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _getLayerTitle(String layer) {
+    switch (layer) {
+      case 'vis':
+        return 'Görünür Işık (VIS)';
+      case 'uv':
+        return 'Morötesi (UV 365nm)';
+      case 'ir':
+        return 'Kızılötesi (IR 850nm)';
+      case 'watermark':
+        return 'Filigran / Arkadan Işık';
+      case 'micro':
+        return 'Mikrobaskı (Büyüteç)';
+      default:
+        return layer.toUpperCase();
+    }
+  }
+
   Future<void> _pickImage(ImageSource source, {String layer = 'vis'}) async {
     try {
       final picked = await _picker.pickImage(source: source);
       if (picked != null) {
+        final file = File(picked.path);
         setState(() {
-          final file = File(picked.path);
           if (layer == 'vis') {
             _visImage = file;
+            _activeViewLayer = 'vis';
             _transformController.value = Matrix4.identity();
           } else if (layer == 'uv') {
             _uvImage = file;
+            _activeViewLayer = 'uv';
           } else if (layer == 'ir') {
             _irImage = file;
+            _activeViewLayer = 'ir';
           } else if (layer == 'watermark') {
             _watermarkImage = file;
+            _activeViewLayer = 'watermark';
+          } else if (layer == 'micro') {
+            _microImage = file;
+            _activeViewLayer = 'micro';
           }
         });
 
@@ -91,6 +176,81 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
           SnackBar(content: Text('Fotoğraf seçilirken hata: $e')),
         );
       }
+    }
+  }
+
+  /// Masaüstündeki optik okuyucudan (3M / Regula / Desko) tarama tetikler ve 5 katmanı çeker
+  Future<void> _fetchFromWorkstationScanner() async {
+    setState(() => _isFetchingFromScanner = true);
+    try {
+      final res = await ApiService.scanFromWorkstationOpticalReader();
+      if (!mounted) return;
+
+      if (res['success'] == true) {
+        final tempDir = Directory.systemTemp;
+        final ts = DateTime.now().millisecondsSinceEpoch;
+
+        File? savedVis;
+        File? savedUv;
+        File? savedIr;
+        File? savedWm;
+        File? savedMicro;
+
+        if (res['visBase64'] != null && (res['visBase64'] as String).isNotEmpty) {
+          savedVis = File('${tempDir.path}/scan_vis_$ts.jpg');
+          await savedVis.writeAsBytes(base64Decode(res['visBase64']));
+        }
+        if (res['uvBase64'] != null && (res['uvBase64'] as String).isNotEmpty) {
+          savedUv = File('${tempDir.path}/scan_uv_$ts.jpg');
+          await savedUv.writeAsBytes(base64Decode(res['uvBase64']));
+        }
+        if (res['irBase64'] != null && (res['irBase64'] as String).isNotEmpty) {
+          savedIr = File('${tempDir.path}/scan_ir_$ts.jpg');
+          await savedIr.writeAsBytes(base64Decode(res['irBase64']));
+        }
+        if (res['watermarkBase64'] != null && (res['watermarkBase64'] as String).isNotEmpty) {
+          savedWm = File('${tempDir.path}/scan_wm_$ts.jpg');
+          await savedWm.writeAsBytes(base64Decode(res['watermarkBase64']));
+        }
+        if (res['microBase64'] != null && (res['microBase64'] as String).isNotEmpty) {
+          savedMicro = File('${tempDir.path}/scan_micro_$ts.jpg');
+          await savedMicro.writeAsBytes(base64Decode(res['microBase64']));
+        }
+
+        setState(() {
+          if (savedVis != null) _visImage = savedVis;
+          if (savedUv != null) _uvImage = savedUv;
+          if (savedIr != null) _irImage = savedIr;
+          if (savedWm != null) _watermarkImage = savedWm;
+          if (savedMicro != null) _microImage = savedMicro;
+          _activeViewLayer = 'vis';
+        });
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Optik okuyucudan 5 spektral katman başarıyla aktarıldı (${res["activeDevice"] ?? "3M/Regula/Desko"}).'),
+            backgroundColor: Colors.green,
+          ),
+        );
+
+        // Otomatik analiz başlat
+        _runForensicAnalysis();
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(res['message'] ?? 'Optik okuyucuya bağlanılamadı veya cihaz meşgul.'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Tarayıcı aktarım hatası: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isFetchingFromScanner = false);
     }
   }
 
@@ -121,6 +281,7 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
         uvImage: _uvImage,
         irImage: _irImage,
         watermarkImage: _watermarkImage,
+        microImage: _microImage,
         referenceDocumentId: _activeReference?.id,
       );
 
@@ -210,11 +371,20 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final currentImageFile = _getFileForLayer(_activeViewLayer) ?? _visImage;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('5 Katmanlı Adli Mikroskop', style: TextStyle(fontWeight: FontWeight.bold)),
         actions: [
+          // Masaüstü okuyucudan aktar butonu
+          IconButton(
+            icon: _isFetchingFromScanner
+                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.cyanAccent))
+                : const Icon(Icons.scanner, color: Colors.cyanAccent),
+            tooltip: 'Masaüstü Optik Okuyucudan Al (3M / Regula / Desko)',
+            onPressed: _isFetchingFromScanner ? null : _fetchFromWorkstationScanner,
+          ),
           if (_visImage != null) ...[
             if (_activeReference != null)
               IconButton(
@@ -226,6 +396,11 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
                     MaterialPageRoute(
                       builder: (_) => CompareScreen(
                         submittedFile: _visImage,
+                        submittedVisFile: _visImage,
+                        submittedUvFile: _uvImage,
+                        submittedIrFile: _irImage,
+                        submittedWatermarkFile: _watermarkImage,
+                        submittedMicroFile: _microImage,
                         referenceDoc: _activeReference,
                       ),
                     ),
@@ -293,7 +468,7 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
             child: Container(
               color: Colors.black,
               width: double.infinity,
-              child: _visImage == null
+              child: currentImageFile == null
                   ? Center(
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -336,6 +511,12 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
                               ),
                             ],
                           ),
+                          const SizedBox(height: 12),
+                          TextButton.icon(
+                            onPressed: _fetchFromWorkstationScanner,
+                            icon: const Icon(Icons.scanner, color: Colors.cyanAccent),
+                            label: const Text('Masaüstü Okuyucudan Al (3M / Regula / Desko)', style: TextStyle(color: Colors.cyanAccent)),
+                          ),
                         ],
                       ),
                     )
@@ -346,7 +527,31 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
                           minScale: 0.8,
                           maxScale: 8.0,
                           child: Center(
-                            child: _applyFilter(_visImage!),
+                            child: _applyFilter(currentImageFile),
+                          ),
+                        ),
+                        // Gösterilen katman etiketi
+                        Positioned(
+                          top: 10,
+                          left: 10,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withAlpha(180),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: Colors.white30),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.layers, size: 14, color: Colors.cyanAccent),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Görüntülenen: ${_getLayerTitle(_activeViewLayer)}',
+                                  style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                         if (_isAnalyzing)
@@ -379,7 +584,7 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Çoklu Katman Çekim Çipleri (UV, IR, Filigran Ekle)
+                // 5 Katman Seçici ve Yükleyici Çipleri
                 if (_visImage != null)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
@@ -387,11 +592,15 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
                       scrollDirection: Axis.horizontal,
                       child: Row(
                         children: [
-                          _buildLayerAttachChip('UV Katmanı', _uvImage, () => _pickImage(ImageSource.camera, layer: 'uv')),
+                          _buildLayerTabChip('vis', '1. VIS (Beyaz Işık)', _visImage),
                           const SizedBox(width: 6),
-                          _buildLayerAttachChip('IR Katmanı', _irImage, () => _pickImage(ImageSource.camera, layer: 'ir')),
+                          _buildLayerTabChip('uv', '2. UV (365nm)', _uvImage),
                           const SizedBox(width: 6),
-                          _buildLayerAttachChip('Filigran', _watermarkImage, () => _pickImage(ImageSource.camera, layer: 'watermark')),
+                          _buildLayerTabChip('ir', '3. IR (850nm)', _irImage),
+                          const SizedBox(width: 6),
+                          _buildLayerTabChip('watermark', '4. Filigran', _watermarkImage),
+                          const SizedBox(width: 6),
+                          _buildLayerTabChip('micro', '5. Mikrobaskı', _microImage),
                         ],
                       ),
                     ),
@@ -402,17 +611,17 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: [
-                      _buildFilterChip(ForensicFilter.normal, 'Orijinal (VIS)', Icons.visibility),
+                      _buildFilterChip(ForensicFilter.normal, 'Orijinal', Icons.visibility),
                       const SizedBox(width: 6),
-                      _buildFilterChip(ForensicFilter.uvSimulation, 'UV Floresans (365nm)', Icons.fluorescent),
+                      _buildFilterChip(ForensicFilter.uvSimulation, 'UV Simülasyonu', Icons.fluorescent),
                       const SizedBox(width: 6),
-                      _buildFilterChip(ForensicFilter.irSimulation, 'IR Siyah-Beyaz (850nm)', Icons.camera),
+                      _buildFilterChip(ForensicFilter.irSimulation, 'IR Absorpsiyon', Icons.camera),
                       const SizedBox(width: 6),
-                      _buildFilterChip(ForensicFilter.watermarkSimulation, 'Filigran / Arkadan Işık', Icons.opacity),
+                      _buildFilterChip(ForensicFilter.watermarkSimulation, 'Filigran Geçirgen', Icons.opacity),
                       const SizedBox(width: 6),
-                      _buildFilterChip(ForensicFilter.microSimulation, 'Mikro Yazı Büyüteç', Icons.zoom_in),
+                      _buildFilterChip(ForensicFilter.microSimulation, 'Mikrobaskı Büyüteç', Icons.zoom_in),
                       const SizedBox(width: 6),
-                      _buildFilterChip(ForensicFilter.invert, 'Negatif / Ters Çevir', Icons.invert_colors),
+                      _buildFilterChip(ForensicFilter.invert, 'Negatif', Icons.invert_colors),
                       const SizedBox(width: 6),
                       _buildFilterChip(ForensicFilter.highContrast, 'Yüksek Kontrast', Icons.contrast),
                     ],
@@ -425,7 +634,7 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
                   children: [
                     Expanded(
                       child: OutlinedButton.icon(
-                        onPressed: () => _pickImage(ImageSource.camera),
+                        onPressed: () => _pickImagePrompt('vis'),
                         icon: const Icon(Icons.camera_alt),
                         label: const Text('Yeni Fotoğraf'),
                       ),
@@ -453,12 +662,32 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
     );
   }
 
-  Widget _buildLayerAttachChip(String label, File? file, VoidCallback onTap) {
+  Widget _buildLayerTabChip(String layerKey, String label, File? file) {
     final hasFile = file != null;
+    final isSelected = _activeViewLayer == layerKey;
+
     return ActionChip(
-      avatar: Icon(hasFile ? Icons.check_circle : Icons.add_a_photo, size: 14, color: hasFile ? Colors.green : Colors.blueAccent),
-      label: Text(hasFile ? '$label (Yüklendi)' : '+ $label Fotoğrafı Ekle'),
-      onPressed: onTap,
+      avatar: Icon(
+        hasFile ? (isSelected ? Icons.check_circle : Icons.circle) : Icons.add_circle_outline,
+        size: 14,
+        color: hasFile ? (isSelected ? Colors.white : Colors.green) : Colors.orange,
+      ),
+      backgroundColor: isSelected ? Colors.blue.shade700 : null,
+      label: Text(
+        hasFile ? label : '+ $label',
+        style: TextStyle(
+          color: isSelected ? Colors.white : null,
+          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+          fontSize: 11,
+        ),
+      ),
+      onPressed: () {
+        if (hasFile) {
+          setState(() => _activeViewLayer = layerKey);
+        } else {
+          _pickImagePrompt(layerKey);
+        }
+      },
     );
   }
 

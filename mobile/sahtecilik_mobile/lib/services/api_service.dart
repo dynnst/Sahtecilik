@@ -6,13 +6,46 @@ import '../models/reference_models.dart';
 import 'forensic_triage_service.dart';
 
 class ApiService {
-  // Varsayılan olarak yerel ağdaki PC sunucu portu (IIS Express veya Kestrel)
-  static const String _defaultUrl = 'http://192.168.1.104:44324';
+  // Varsayılan olarak mevcut aktif inceleme istasyonu sunucusu
+  static const String _defaultUrl = 'http://10.7.202.138:8080';
+
+  // Bilinen ve sık kullanılan sunucu adresleri
+  static const List<Map<String, String>> presetServers = [
+    {
+      'label': 'İnceleme İstasyonu (10.7.202.138)',
+      'url': 'http://10.7.202.138:8080',
+      'desc': 'Aktif İnceleme İstasyonu & Cihaz Masası (3M/Regula/Desko)',
+    },
+    {
+      'label': 'Merkezi Sunucu (10.7.202.76)',
+      'url': 'http://10.7.202.76:8080',
+      'desc': 'Merkezi Adli Veritabanı ve Arşiv Sunucusu',
+    },
+    {
+      'label': 'Yedek Sunucu (10.7.202.75)',
+      'url': 'http://10.7.202.75:8080',
+      'desc': 'Yedek İnceleme Sunucusu',
+    },
+    {
+      'label': 'Android Emülatör (10.0.2.2:8080)',
+      'url': 'http://10.0.2.2:8080',
+      'desc': 'Geliştirici Yerel Emülatör Portu',
+    },
+    {
+      'label': 'Localhost (8080)',
+      'url': 'http://localhost:8080',
+      'desc': 'Doğrudan Yerel Port',
+    },
+  ];
 
   static Future<String> getServerUrl() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      return prefs.getString('server_url') ?? _defaultUrl;
+      final saved = prefs.getString('server_url');
+      if (saved != null && saved.trim().isNotEmpty) {
+        return saved.trim();
+      }
+      return _defaultUrl;
     } catch (_) {
       return _defaultUrl;
     }
@@ -20,8 +53,9 @@ class ApiService {
 
   static Future<void> setServerUrl(String url) async {
     try {
+      final clean = url.trim().replaceAll(RegExp(r'/+$'), '');
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('server_url', url.trim());
+      await prefs.setString('server_url', clean);
     } catch (_) {}
   }
 
@@ -35,6 +69,68 @@ class ApiService {
     } catch (_) {
       return false;
     }
+  }
+
+  /// Ayrıntılı gecikme (ms) ve bağlantı testi
+  static Future<Map<String, dynamic>> testConnectionWithDetails() async {
+    final sw = Stopwatch()..start();
+    try {
+      final baseUrl = await getServerUrl();
+      final uri = Uri.parse('$baseUrl/Inspection/GetReferenceCatalog');
+      final res = await http.get(uri).timeout(const Duration(seconds: 5));
+      sw.stop();
+      final ok = res.statusCode >= 200 && res.statusCode < 400;
+      return {
+        'success': ok,
+        'latencyMs': sw.elapsedMilliseconds,
+        'statusCode': res.statusCode,
+        'url': baseUrl,
+        'message': ok
+            ? 'Sunucu çevrimiçi (${sw.elapsedMilliseconds} ms) - $baseUrl'
+            : 'Sunucu yanıt verdi ancak durum kodu: ${res.statusCode}',
+      };
+    } catch (e) {
+      sw.stop();
+      return {
+        'success': false,
+        'latencyMs': sw.elapsedMilliseconds,
+        'message': 'Sunucuya ulaşılamadı (${e.toString()})',
+      };
+    }
+  }
+
+  /// Sunucuya bağlı optik okuyucu donanım durumunu çeker (3M, Regula, Desko)
+  static Future<Map<String, dynamic>> getOpticalReaderStatus() async {
+    try {
+      final baseUrl = await getServerUrl();
+      final uri = Uri.parse('$baseUrl/Inspection/GetOpticalReaderStatus');
+      final res = await http.get(uri).timeout(const Duration(seconds: 4));
+      if (res.statusCode == 200) {
+        return json.decode(res.body) as Map<String, dynamic>;
+      }
+    } catch (e) {
+      return {'success': false, 'message': 'Optik okuyucu durumuna erişilemedi: $e'};
+    }
+    return {'success': false, 'message': 'Okuyucu durumu sorgulanamadı.'};
+  }
+
+  /// Sunucudaki optik okuyucudan (3M / Regula / Desko) tarama başlatır ve 5 spektral katmanı alır
+  static Future<Map<String, dynamic>> scanFromWorkstationOpticalReader({String deviceType = 'auto'}) async {
+    try {
+      final baseUrl = await getServerUrl();
+      final uri = Uri.parse('$baseUrl/Inspection/ScanOpticalReaderWithImages');
+      final res = await http.post(
+        uri,
+        body: {'deviceType': deviceType},
+      ).timeout(const Duration(seconds: 25));
+
+      if (res.statusCode == 200) {
+        return json.decode(res.body) as Map<String, dynamic>;
+      }
+    } catch (e) {
+      return {'success': false, 'message': 'Masaüstü optik tarama hatası: $e'};
+    }
+    return {'success': false, 'message': 'Cihazdan tarama verisi alınamadı.'};
   }
 
   /// Sunucudaki Altın Standart Referans Belgeleri listeler
@@ -168,7 +264,7 @@ class ApiService {
       request.fields['operatorName'] = opName;
       request.fields['operatorSicil'] = opSicil;
 
-      // Dosyaları ekle
+      // 5 Spektral Adli Katman Dosyalarını ekle
       if (visImage != null && await visImage.exists()) {
         request.files.add(await http.MultipartFile.fromPath('visImage', visImage.path));
       }
@@ -185,7 +281,7 @@ class ApiService {
         request.files.add(await http.MultipartFile.fromPath('microImage', microImage.path));
       }
 
-      final streamedResponse = await request.send().timeout(const Duration(seconds: 18));
+      final streamedResponse = await request.send().timeout(const Duration(seconds: 22));
       final response = await http.Response.fromStream(streamedResponse);
 
       if (response.statusCode == 200) {
@@ -203,7 +299,7 @@ class ApiService {
         return data;
       }
     } catch (_) {
-      // Sunucuya erişilemedi, sessizce cihaz içi adli motora geç
+      // Sunucuya erişilemedi, sessizce cihaz içi yerel adli motora geç
     }
 
     // 2. Çevrimdışı (On-Device) Yerel Adli Motor Fallback

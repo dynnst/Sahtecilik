@@ -5,12 +5,22 @@ import 'report_screen.dart';
 
 class CompareScreen extends StatefulWidget {
   final File? submittedFile;
+  final File? submittedVisFile;
+  final File? submittedUvFile;
+  final File? submittedIrFile;
+  final File? submittedWatermarkFile;
+  final File? submittedMicroFile;
   final String? submittedUrl;
   final ReferenceCatalogItem? referenceDoc;
   final ReferenceDocumentDetail? referenceDetail;
 
   const CompareScreen({
     this.submittedFile,
+    this.submittedVisFile,
+    this.submittedUvFile,
+    this.submittedIrFile,
+    this.submittedWatermarkFile,
+    this.submittedMicroFile,
     this.submittedUrl,
     this.referenceDoc,
     this.referenceDetail,
@@ -61,10 +71,21 @@ class _CompareScreenState extends State<CompareScreen> {
     return null;
   }
 
+  File? _getSubmittedLayerFile() {
+    final defaultFile = widget.submittedVisFile ?? widget.submittedFile;
+    if (_activeLayer == 'VIS') return defaultFile;
+    if (_activeLayer == 'UV') return widget.submittedUvFile ?? defaultFile;
+    if (_activeLayer == 'IR') return widget.submittedIrFile ?? defaultFile;
+    if (_activeLayer == 'FILIGRAN') return widget.submittedWatermarkFile ?? defaultFile;
+    if (_activeLayer == 'MIKRO') return widget.submittedMicroFile ?? defaultFile;
+    return defaultFile;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final refUrl = _getReferenceLayerUrl();
+    final subFile = _getSubmittedLayerFile();
 
     return Scaffold(
       appBar: AppBar(
@@ -94,13 +115,13 @@ class _CompareScreenState extends State<CompareScreen> {
                 children: [
                   _buildLayerChip('VIS', 'Görünür (VIS)', Icons.visibility),
                   const SizedBox(width: 6),
-                  _buildLayerChip('UV', 'UV Floresans', Icons.flare),
+                  _buildLayerChip('UV', 'UV Floresans (365nm)', Icons.flare),
                   const SizedBox(width: 6),
-                  _buildLayerChip('IR', 'IR Kızılötesi', Icons.camera_alt),
+                  _buildLayerChip('IR', 'IR Kızılötesi (850nm)', Icons.camera_alt),
                   const SizedBox(width: 6),
-                  _buildLayerChip('FILIGRAN', 'Filigran', Icons.opacity),
+                  _buildLayerChip('FILIGRAN', 'Filigran (Arkadan Işık)', Icons.opacity),
                   const SizedBox(width: 6),
-                  _buildLayerChip('MIKRO', 'Mikro Baskı', Icons.zoom_in),
+                  _buildLayerChip('MIKRO', 'Mikro Baskı (4x-10x)', Icons.zoom_in),
                 ],
               ),
             ),
@@ -111,14 +132,14 @@ class _CompareScreenState extends State<CompareScreen> {
             child: _isSplitVertical
                 ? Column(
                     children: [
-                      Expanded(child: _buildSubmittedPanel()),
+                      Expanded(child: _buildSubmittedPanel(subFile)),
                       const Divider(height: 2, thickness: 2, color: Colors.blueAccent),
                       Expanded(child: _buildReferencePanel(refUrl)),
                     ],
                   )
                 : Row(
                     children: [
-                      Expanded(child: _buildSubmittedPanel()),
+                      Expanded(child: _buildSubmittedPanel(subFile)),
                       const VerticalDivider(width: 2, thickness: 2, color: Colors.blueAccent),
                       Expanded(child: _buildReferencePanel(refUrl)),
                     ],
@@ -180,7 +201,7 @@ class _CompareScreenState extends State<CompareScreen> {
                             initialDecision: score >= 80 ? 'Approved' : (score >= 50 ? 'Suspicious' : 'Rejected'),
                             initialFindings: _checklist
                                 .where((c) => c['checked'] == true)
-                                .map((c) => '✓ ${c["title"]} - referans belge ile uyumlu bulundu.')
+                                .map((c) => '✓ ${c["title"]} - referans numune ile uyumlu bulundu.')
                                 .toList(),
                           ),
                         ),
@@ -215,7 +236,7 @@ class _CompareScreenState extends State<CompareScreen> {
     );
   }
 
-  Widget _buildSubmittedPanel() {
+  Widget _buildSubmittedPanel(File? file) {
     return Container(
       color: Colors.black,
       child: Stack(
@@ -225,8 +246,8 @@ class _CompareScreenState extends State<CompareScreen> {
             minScale: 0.8,
             maxScale: 6.0,
             child: Center(
-              child: widget.submittedFile != null && widget.submittedFile!.existsSync()
-                  ? Image.file(widget.submittedFile!, fit: BoxFit.contain)
+              child: file != null && file.existsSync()
+                  ? Image.file(file, fit: BoxFit.contain)
                   : (widget.submittedUrl != null && widget.submittedUrl!.isNotEmpty
                       ? Image.network(widget.submittedUrl!, fit: BoxFit.contain)
                       : _buildNoImage('İncelenen Şüpheli Belge Görseli Yok')),
@@ -238,7 +259,10 @@ class _CompareScreenState extends State<CompareScreen> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(color: Colors.red.withAlpha(200), borderRadius: BorderRadius.circular(6)),
-              child: const Text('İNCELENEN BELGE (ŞÜPHELİ)', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
+              child: Text(
+                'İNCELENEN BELGE: $_activeLayer',
+                style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+              ),
             ),
           ),
         ],
@@ -272,7 +296,7 @@ class _CompareScreenState extends State<CompareScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(color: Colors.green.withAlpha(200), borderRadius: BorderRadius.circular(6)),
               child: Text(
-                'REFERANS NUMUNE (${widget.referenceDoc?.country ?? "ALTIN STANDART"})',
+                'REFERANS NUMUNE (${widget.referenceDoc?.country ?? "ALTIN STANDART"} - $_activeLayer)',
                 style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
               ),
             ),

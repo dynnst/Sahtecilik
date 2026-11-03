@@ -3,9 +3,12 @@ $ErrorActionPreference = "Stop"
 
 # 1. Environment Path Resolution
 $knownJavaHomes = @(
+    "$env:USERPROFILE\source\repos\CEZAM\.tools\jdk17\jdk-17.0.19+10",
     "C:\Users\fb\source\repos\CEZAM\.tools\jdk17\jdk-17.0.19+10",
+    "C:\Users\Naşit\source\repos\CEZAM\.tools\jdk17\jdk-17.0.19+10",
     "C:\Program Files\Java\jdk-17",
-    "C:\Program Files\Android\Android Studio\jbr"
+    "C:\Program Files\Android\Android Studio\jbr",
+    "C:\Program Files\Android\Android Studio\jre"
 )
 foreach ($jh in $knownJavaHomes) {
     if (Test-Path $jh) {
@@ -16,7 +19,9 @@ foreach ($jh in $knownJavaHomes) {
 }
 
 $knownAndroidHomes = @(
+    "$env:USERPROFILE\source\repos\CEZAM\.tools\android-sdk",
     "C:\Users\fb\source\repos\CEZAM\.tools\android-sdk",
+    "C:\Users\Naşit\source\repos\CEZAM\.tools\android-sdk",
     "$env:LOCALAPPDATA\Android\Sdk",
     "C:\Android\Sdk"
 )
@@ -30,7 +35,9 @@ foreach ($ah in $knownAndroidHomes) {
 # 2. Flutter Binary Resolution
 $flutterBin = "flutter"
 $knownFlutterPaths = @(
+    "$env:USERPROFILE\source\repos\CEZAM\.tools\flutter\bin\flutter.bat",
     "C:\Users\fb\source\repos\CEZAM\.tools\flutter\bin\flutter.bat",
+    "C:\Users\Naşit\source\repos\CEZAM\.tools\flutter\bin\flutter.bat",
     "C:\flutter\bin\flutter.bat",
     "C:\src\flutter\bin\flutter.bat",
     "$env:USERPROFILE\flutter\bin\flutter.bat"
