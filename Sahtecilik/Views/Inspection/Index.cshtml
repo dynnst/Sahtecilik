@@ -927,11 +927,24 @@
             return "";
         }
 
+        function tryLocalHardwareBridge(callback) {
+            var selectedDev = $('#sel-optical-device').val() || 'auto';
+            $.ajax({
+                url: 'http://127.0.0.1:41102/scan?device=' + encodeURIComponent(selectedDev),
+                type: 'GET',
+                dataType: 'json',
+                timeout: 25000
+            }).done(function (res) {
+                if (callback) callback(res);
+            }).fail(function () {
+                if (callback) callback(null);
+            });
+        }
+
         function tryLocalClientRegula(callback) {
             var endpoints = [
                 'http://127.0.0.1:41101/api/process',
-                'http://127.0.0.1:8080/api/process',
-                'http://127.0.0.1:41102/api/process'
+                'http://127.0.0.1:8080/api/process'
             ];
 
             function tryNext(index) {
@@ -975,20 +988,30 @@
             btn.prop('disabled', true);
             btnText.html('<span class="spinner-border spinner-border-sm me-1"></span> Bağlanılıyor...');
 
-            var targetLabel = deviceType === '3m' ? '3M PV40/PV60' : (deviceType === 'regula' ? 'Regula' : '3M ve Regula');
+            var targetLabel = deviceType === '3m' ? '3M PV40/PV60' : (deviceType === 'regula' ? 'Regula' : '3M / Regula / Desko');
             msg.html('<span class="text-primary fw-semibold"><i class="bi bi-arrow-repeat spinner-border spinner-border-sm me-1"></i> ' + targetLabel + ' cihaz servisi başlatılıyor ve bağlanılıyor... Lütfen bekleyiniz.</span>');
 
-            try {
-                var frame = document.getElementById('opticalProtoFrame');
-                if (!frame) {
-                    frame = document.createElement('iframe');
-                    frame.id = 'opticalProtoFrame';
-                    frame.style.display = 'none';
-                    document.body.appendChild(frame);
+            // 1. Önce masadaki yerel okuyucu köprüsünü (127.0.0.1:41102) sorgula
+            $.ajax({
+                url: 'http://127.0.0.1:41102/status',
+                type: 'GET',
+                dataType: 'json',
+                timeout: 1200
+            }).done(function (bRes) {
+                if (bRes && bRes.isRunning) {
+                    playScanBeep(true);
+                    updateOpticalStatusUI(true, '3M / Regula / Desko (Masaüstü)', 'Masanızdaki optik okuyucu hazır ve dinleniyor.');
+                    btn.prop('disabled', false);
+                    btnText.text('Cihaza Bağlan');
+                    return;
                 }
-                // frame.src = 'egm-3m://connect';
-            } catch (e) { }
+                connectServerDevice(deviceType, btn, btnText);
+            }).fail(function () {
+                connectServerDevice(deviceType, btn, btnText);
+            });
+        }
 
+        function connectServerDevice(deviceType, btn, btnText) {
             $.ajax({
                 url: '@Url.Action("ConnectOpticalReader", "Inspection")',
                 type: 'POST',
@@ -1003,7 +1026,7 @@
                     updateOpticalStatusUI(false, res ? res.deviceName : '', failMsg, res && res.regulaDriverMissing);
                 }
             }).fail(function () {
-                updateOpticalStatusUI(false, '', 'Sunucuya bağlanırken hata oluştu.', false);
+                updateOpticalStatusUI(false, '', 'Okuyucu donanımına ulaşılamadı. Pasaportu doğrudan cihaz camına koyabilirsiniz (klavye modu).', false);
             }).always(function () {
                 btn.prop('disabled', false);
                 btnText.text('Cihaza Bağlan');
@@ -1011,7 +1034,21 @@
         }
 
         function checkOpticalReaderStatus(notifyIfFailed) {
-            checkServerStatusFallback(notifyIfFailed);
+            // 1. Önce masadaki yerel donanım köprüsünü (127.0.0.1:41102) sorgula
+            $.ajax({
+                url: 'http://127.0.0.1:41102/status',
+                type: 'GET',
+                dataType: 'json',
+                timeout: 1000
+            }).done(function (bRes) {
+                if (bRes && bRes.isRunning) {
+                    updateOpticalStatusUI(true, '3M / Regula / Desko (Masaüstü)', 'Masanızdaki optik okuyucu hazır ve dinleniyor. Belgeyi doğrudan camın üzerine koyabilirsiniz.');
+                    return;
+                }
+                checkServerStatusFallback(notifyIfFailed);
+            }).fail(function () {
+                checkServerStatusFallback(notifyIfFailed);
+            });
         }
 
         function checkServerStatusFallback(notifyIfFailed) {
@@ -1162,49 +1199,102 @@
                 });
             }
 
-            // Arka planda yerel Regula Web API var mı kontrol et, yoksa doğrudan sunucu donanım taramasını çalıştır
-            tryLocalClientRegula(function (localRes) {
-                if (localRes && localRes.ContainerList && localRes.ContainerList.List) {
-                    var hasImgs = false;
-                    var list = localRes.ContainerList.List;
-                    for (var i = 0; i < list.length; i++) {
-                        var it = list[i];
-                        var b64 = it.ImageData || it.image_data;
-                        if (b64) {
-                            var lt = it.Light || it.light || 0;
-                            if (lt === 6 || (lt & 6) !== 0) {
-                                $('#inp-base64-vis').val(b64);
-                                $('#img-vis-preview').attr('src', 'data:image/jpeg;base64,' + b64);
-                                $('#vis-placeholder').addClass('d-none');
-                                $('#vis-preview-box').removeClass('d-none');
-                                hasImgs = true;
-                            } else if (lt === 128 || (lt & 128) !== 0) {
-                                $('#inp-base64-uv').val(b64);
-                                $('#img-preview-uv').attr('src', 'data:image/jpeg;base64,' + b64).show();
-                                $('#uv-placeholder').hide();
-                                hasImgs = true;
-                            } else if (lt === 24 || (lt & 24) !== 0) {
-                                $('#inp-base64-ir').val(b64);
-                                $('#img-preview-ir').attr('src', 'data:image/jpeg;base64,' + b64).show();
-                                $('#ir-placeholder').hide();
-                                hasImgs = true;
-                            }
-                        }
+            // 1. Önce masadaki yerel donanım köprüsünü (127.0.0.1:41102 - 3M / Regula / Desko) dene
+            tryLocalHardwareBridge(function (bridgeRes) {
+                if (bridgeRes && bridgeRes.success) {
+                    playScanBeep(true);
+                    window.lastScannedData = bridgeRes;
+
+                    if (bridgeRes.visBase64) {
+                        $('#inp-base64-vis').val(bridgeRes.visBase64);
+                        $('#img-vis-preview').attr('src', 'data:image/jpeg;base64,' + bridgeRes.visBase64);
+                        $('#vis-placeholder').addClass('d-none');
+                        $('#vis-preview-box').removeClass('d-none').addClass('scan-glow');
+                        $('#vis-filename-badge').removeClass('d-none bg-secondary bg-primary').addClass('bg-success text-white')
+                            .html('<i class="bi bi-camera-fill me-1"></i> Masaüstü Okuyucudan Alındı (VIS)');
+                        $('#inp-inspection-id').val(0);
                     }
-                    var mrz = extractMrzFromRegulaResponse(localRes);
-                    if (mrz) handleOpticalScanResult(mrz, "Regula Yerel Web API", false);
-                    if (hasImgs) {
-                        isDeviceScanInProgress = false;
-                        btnTop.prop('disabled', false);
-                        btnText.html(prevText);
-                        playScanBeep(true);
-                        msg.html('<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> Okuyucudan görseller çekildi!</span>');
-                        return;
+                    if (bridgeRes.uvBase64) {
+                        $('#inp-base64-uv').val(bridgeRes.uvBase64);
+                        $('#img-preview-uv').attr('src', 'data:image/jpeg;base64,' + bridgeRes.uvBase64).show();
+                        $('#uv-placeholder').hide();
+                        $('#box-preview-uv').addClass('scan-glow');
+                        $('#badge-source-uv').removeClass('d-none bg-secondary bg-success bg-danger').addClass('bg-warning text-dark')
+                            .html('<i class="bi bi-camera-fill me-1"></i> Cihazdan Alındı (UV)');
                     }
+                    if (bridgeRes.irBase64) {
+                        $('#inp-base64-ir').val(bridgeRes.irBase64);
+                        $('#img-preview-ir').attr('src', 'data:image/jpeg;base64,' + bridgeRes.irBase64).show();
+                        $('#ir-placeholder').hide();
+                        $('#box-preview-ir').addClass('scan-glow');
+                        $('#badge-source-ir').removeClass('d-none bg-secondary bg-success bg-warning').addClass('bg-danger text-white')
+                            .html('<i class="bi bi-camera-fill me-1"></i> Cihazdan Alındı (IR)');
+                    }
+                    if (bridgeRes.photoBase64) {
+                        $('#inp-base64-photo').val(bridgeRes.photoBase64);
+                        $('#img-preview-photo').attr('src', 'data:image/jpeg;base64,' + bridgeRes.photoBase64).show();
+                        $('#photo-placeholder').hide();
+                        $('#box-preview-photo').addClass('scan-glow');
+                        $('#badge-source-photo').removeClass('d-none').addClass('bg-info text-dark');
+                    }
+
+                    populateOpticalInspectionFields(bridgeRes, bridgeRes.deviceName || "Masaüstü Optik Okuyucu");
+
+                    setTimeout(function () {
+                        $('.scan-glow').removeClass('scan-glow');
+                    }, 2500);
+
+                    isDeviceScanInProgress = false;
+                    btnTop.prop('disabled', false);
+                    btnText.html(prevText);
+                    msg.html('<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> Masanızdaki okuyucudan VIS, UV ve IR fotoğrafları ve belge bilgileri başarıyla çekildi!</span>');
+                    return;
                 }
 
-                // Sunucu donanım taramasını çalıştır
-                doServerHardwareScan();
+                // 2. Ardından yerel Regula Web API var mı kontrol et, yoksa sunucu donanım taramasını çalıştır
+                tryLocalClientRegula(function (localRes) {
+                    if (localRes && localRes.ContainerList && localRes.ContainerList.List) {
+                        var hasImgs = false;
+                        var list = localRes.ContainerList.List;
+                        for (var i = 0; i < list.length; i++) {
+                            var it = list[i];
+                            var b64 = it.ImageData || it.image_data;
+                            if (b64) {
+                                var lt = it.Light || it.light || 0;
+                                if (lt === 6 || (lt & 6) !== 0) {
+                                    $('#inp-base64-vis').val(b64);
+                                    $('#img-vis-preview').attr('src', 'data:image/jpeg;base64,' + b64);
+                                    $('#vis-placeholder').addClass('d-none');
+                                    $('#vis-preview-box').removeClass('d-none');
+                                    hasImgs = true;
+                                } else if (lt === 128 || (lt & 128) !== 0) {
+                                    $('#inp-base64-uv').val(b64);
+                                    $('#img-preview-uv').attr('src', 'data:image/jpeg;base64,' + b64).show();
+                                    $('#uv-placeholder').hide();
+                                    hasImgs = true;
+                                } else if (lt === 24 || (lt & 24) !== 0) {
+                                    $('#inp-base64-ir').val(b64);
+                                    $('#img-preview-ir').attr('src', 'data:image/jpeg;base64,' + b64).show();
+                                    $('#ir-placeholder').hide();
+                                    hasImgs = true;
+                                }
+                            }
+                        }
+                        var mrz = extractMrzFromRegulaResponse(localRes);
+                        if (mrz) handleOpticalScanResult(mrz, "Regula Yerel Web API", false);
+                        if (hasImgs) {
+                            isDeviceScanInProgress = false;
+                            btnTop.prop('disabled', false);
+                            btnText.html(prevText);
+                            playScanBeep(true);
+                            msg.html('<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> Okuyucudan görseller çekildi!</span>');
+                            return;
+                        }
+                    }
+
+                    // 3. Yerelde yanıt alınamazsa sunucu donanım taramasını çalıştır
+                    doServerHardwareScan();
+                });
             });
         }
 

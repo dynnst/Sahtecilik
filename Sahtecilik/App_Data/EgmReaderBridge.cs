@@ -71,11 +71,24 @@ namespace Sahtecilik.ReaderBridge
 
             while (_isRunning)
             {
-                var key = Console.ReadKey(true);
-                if (key.Key == ConsoleKey.Q)
+                try
                 {
-                    _isRunning = false;
-                    break;
+                    if (Console.IsInputRedirected)
+                    {
+                        Thread.Sleep(2000);
+                        continue;
+                    }
+                    var key = Console.ReadKey(true);
+                    if (key.Key == ConsoleKey.Q)
+                    {
+                        _isRunning = false;
+                        break;
+                    }
+                }
+                catch
+                {
+                    // Arka planda konsolsuz (silent background daemon) çalışırken
+                    Thread.Sleep(2000);
                 }
             }
 

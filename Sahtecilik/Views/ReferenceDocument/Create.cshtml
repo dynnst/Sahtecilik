@@ -661,11 +661,24 @@
             return "";
         }
 
+        function tryLocalHardwareBridge(callback) {
+            var selectedDev = $('#sel-optical-device').val() || 'auto';
+            $.ajax({
+                url: 'http://127.0.0.1:41102/scan?device=' + encodeURIComponent(selectedDev),
+                type: 'GET',
+                dataType: 'json',
+                timeout: 25000
+            }).done(function (res) {
+                if (callback) callback(res);
+            }).fail(function () {
+                if (callback) callback(null);
+            });
+        }
+
         function tryLocalClientRegula(callback) {
             var endpoints = [
                 'http://127.0.0.1:41101/api/process',
-                'http://127.0.0.1:8080/api/process',
-                'http://127.0.0.1:41102/api/process'
+                'http://127.0.0.1:8080/api/process'
             ];
 
             function tryNext(index) {
@@ -706,14 +719,33 @@
             var btnText = $('#btn-connect-text');
             var msg = $('#optical-reader-message');
 
-
-
             btn.prop('disabled', true);
             btnText.html('<span class="spinner-border spinner-border-sm me-1"></span> Bağlanılıyor...');
 
             var targetLabel = deviceType === '3m' ? '3M Cogent/Gemalto' : (deviceType === 'regula' ? 'Regula' : (deviceType === 'desko' ? 'Desko PENTA' : '3M / Regula / Desko'));
             msg.html('<span class="text-primary fw-semibold"><i class="bi bi-arrow-repeat spinner-border spinner-border-sm me-1"></i> ' + targetLabel + ' cihaz servisi başlatılıyor... Lütfen bekleyiniz.</span>');
 
+            // 1. Önce masadaki yerel okuyucu köprüsünü (127.0.0.1:41102) sorgula
+            $.ajax({
+                url: 'http://127.0.0.1:41102/status',
+                type: 'GET',
+                dataType: 'json',
+                timeout: 1200
+            }).done(function (bRes) {
+                if (bRes && bRes.isRunning) {
+                    playScanBeep(true);
+                    updateOpticalStatusUI(true, '3M / Regula / Desko (Masaüstü)', 'Masanızdaki optik okuyucu hazır ve dinleniyor.');
+                    btn.prop('disabled', false);
+                    btnText.text('Cihaza Bağlan');
+                    return;
+                }
+                connectServerDevice(deviceType, btn, btnText);
+            }).fail(function () {
+                connectServerDevice(deviceType, btn, btnText);
+            });
+        }
+
+        function connectServerDevice(deviceType, btn, btnText) {
             $.ajax({
                 url: '@Url.Action("ConnectOpticalReader", "ReferenceDocument")',
                 type: 'POST',
@@ -728,7 +760,7 @@
                     updateOpticalStatusUI(false, res ? res.deviceName : '', failMsg, res && res.regulaDriverMissing);
                 }
             }).fail(function () {
-                updateOpticalStatusUI(false, '', 'Sunucuya bağlanırken hata oluştu.', false);
+                updateOpticalStatusUI(false, '', 'Okuyucu donanımına ulaşılamadı. Pasaportu doğrudan cihaz camına koyabilirsiniz.', false);
             }).always(function () {
                 btn.prop('disabled', false);
                 btnText.text('Cihaza Bağlan');
@@ -736,6 +768,24 @@
         }
 
         function checkOpticalReaderStatus(notifyIfFailed) {
+            // 1. Önce masadaki yerel donanım köprüsünü (127.0.0.1:41102) sorgula
+            $.ajax({
+                url: 'http://127.0.0.1:41102/status',
+                type: 'GET',
+                dataType: 'json',
+                timeout: 1000
+            }).done(function (bRes) {
+                if (bRes && bRes.isRunning) {
+                    updateOpticalStatusUI(true, '3M / Regula / Desko (Masaüstü)', 'Masanızdaki optik okuyucu hazır ve dinleniyor. Belgeyi doğrudan camın üzerine koyabilirsiniz.');
+                    return;
+                }
+                checkServerStatusFallback(notifyIfFailed);
+            }).fail(function () {
+                checkServerStatusFallback(notifyIfFailed);
+            });
+        }
+
+        function checkServerStatusFallback(notifyIfFailed) {
             $.get('@Url.Action("GetOpticalReaderStatus", "ReferenceDocument")')
                 .done(function (res) {
                     if (res && res.success && res.isRunning) {
@@ -865,33 +915,76 @@
                 });
             }
 
-            // Arka planda yerel Regula Web API (41101) varsa kontrol et, yoksa doğrudan sunucu donanım taramasını çalıştır
-            tryLocalClientRegula(function (localRes) {
-                if (localRes && localRes.ContainerList && localRes.ContainerList.List) {
-                    var hasImgs = false;
-                    var list = localRes.ContainerList.List;
-                    for (var i = 0; i < list.length; i++) {
-                        var it = list[i];
-                        var b64 = it.ImageData || it.image_data;
-                        if (b64) {
-                            var lt = it.Light || it.light || 0;
-                            if (lt === 6 || (lt & 6) !== 0) { setLayerImage('vis', b64, 'Yerel Okuyucu (VIS)'); hasImgs = true; }
-                            else if (lt === 128 || (lt & 128) !== 0) { setLayerImage('uv', b64, 'Yerel Okuyucu (UV)'); hasImgs = true; }
-                            else if (lt === 24 || (lt & 24) !== 0) { setLayerImage('ir', b64, 'Yerel Okuyucu (IR)'); hasImgs = true; }
+            // 1. Önce masadaki yerel donanım köprüsünü (127.0.0.1:41102 - 3M / Regula / Desko) dene
+            tryLocalHardwareBridge(function (bridgeRes) {
+                if (bridgeRes && bridgeRes.success) {
+                    playScanBeep(true);
+
+                    // 1) VIS
+                    if (bridgeRes.visBase64) {
+                        setLayerImage('vis', bridgeRes.visBase64, 'Masaüstü Okuyucudan Alındı (VIS)');
+                    }
+                    // 2) UV
+                    if (bridgeRes.uvBase64) {
+                        setLayerImage('uv', bridgeRes.uvBase64, 'Cihazdan Alındı (UV)');
+                    }
+                    // 3) IR
+                    if (bridgeRes.irBase64) {
+                        setLayerImage('ir', bridgeRes.irBase64, 'Cihazdan Alındı (IR)');
+                    }
+                    // 4) Filigran
+                    if (bridgeRes.watermarkBase64) {
+                        setLayerImage('watermark', bridgeRes.watermarkBase64, 'Cihazdan Alındı (Filigran)');
+                    }
+                    // 5) Mikrobaskı
+                    if (bridgeRes.microBase64) {
+                        setLayerImage('micro', bridgeRes.microBase64, 'Cihazdan Alındı (Mikrobaskı 4x)');
+                    }
+                    // Fotoğraf
+                    if (bridgeRes.photoBase64) {
+                        $('#inp-base64-photo').val(bridgeRes.photoBase64);
+                    }
+
+                    // Belge alanlarını otomatik doldur
+                    populateReferenceFields(bridgeRes, bridgeRes.deviceName || "Masaüstü Optik Okuyucu");
+
+                    isDeviceScanInProgress = false;
+                    btn.prop('disabled', false);
+                    btnText.html(prevText);
+                    msg.html('<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> Masanızdaki okuyucudan tüm 5 adli katman ve belge bilgileri başarıyla çekildi!</span>');
+                    return;
+                }
+
+                // 2. Ardından yerel Regula Web API (41101) varsa kontrol et
+                tryLocalClientRegula(function (localRes) {
+                    if (localRes && localRes.ContainerList && localRes.ContainerList.List) {
+                        var hasImgs = false;
+                        var list = localRes.ContainerList.List;
+                        for (var i = 0; i < list.length; i++) {
+                            var it = list[i];
+                            var b64 = it.ImageData || it.image_data;
+                            if (b64) {
+                                var lt = it.Light || it.light || 0;
+                                if (lt === 6 || (lt & 6) !== 0) { setLayerImage('vis', b64, 'Yerel Okuyucu (VIS)'); hasImgs = true; }
+                                else if (lt === 128 || (lt & 128) !== 0) { setLayerImage('uv', b64, 'Yerel Okuyucu (UV)'); hasImgs = true; }
+                                else if (lt === 24 || (lt & 24) !== 0) { setLayerImage('ir', b64, 'Yerel Okuyucu (IR)'); hasImgs = true; }
+                            }
+                        }
+                        var mrz = extractMrzFromRegulaResponse(localRes);
+                        if (mrz) handleOpticalScanResult(mrz, "Regula Yerel Web API", false);
+                        if (hasImgs) {
+                            isDeviceScanInProgress = false;
+                            btn.prop('disabled', false);
+                            btnText.html(prevText);
+                            playScanBeep(true);
+                            msg.html('<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> Okuyucudan katmanlar çekildi!</span>');
+                            return;
                         }
                     }
-                    var mrz = extractMrzFromRegulaResponse(localRes);
-                    if (mrz) handleOpticalScanResult(mrz, "Regula Yerel Web API", false);
-                    if (hasImgs) {
-                        isDeviceScanInProgress = false;
-                        btn.prop('disabled', false);
-                        btnText.html(prevText);
-                        playScanBeep(true);
-                        msg.html('<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> Okuyucudan katmanlar çekildi!</span>');
-                        return;
-                    }
-                }
-                doServerHardwareScan();
+
+                    // 3. Yerelde bulunamazsa sunucu donanım taramasını çalıştır
+                    doServerHardwareScan();
+                });
             });
         }
 
