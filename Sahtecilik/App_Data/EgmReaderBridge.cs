@@ -6,6 +6,7 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Net;
 using System.Reflection;
+using System.ServiceProcess;
 using System.Text;
 using System.Threading;
 
@@ -20,6 +21,11 @@ namespace Sahtecilik.ReaderBridge
 
         static void Main(string[] args)
         {
+            if (!Environment.UserInteractive)
+            {
+                ServiceBase.Run(new EgmBridgeService());
+                return;
+            }
             Console.OutputEncoding = Encoding.UTF8;
             Console.Title = "EGM Optik Okuyucu Köprüsü (3M / Regula) - Port " + Port;
 
@@ -111,6 +117,36 @@ namespace Sahtecilik.ReaderBridge
             {
                 Console.WriteLine("  [X] HTTP Dinleyici başlatılamadı: " + ex.Message);
             }
+        }
+
+        internal static void StartServiceMode()
+        {
+            try
+            {
+                _resolved3mBinDir = Find3mSdkBinDir();
+                if (_resolved3mBinDir != null)
+                {
+                    AppDomain.CurrentDomain.AssemblyResolve += (s, e) =>
+                    {
+                        try
+                        {
+                            var name = new AssemblyName(e.Name).Name;
+                            var p = Path.Combine(_resolved3mBinDir, name + ".dll");
+                            if (File.Exists(p)) return Assembly.LoadFrom(p);
+                        }
+                        catch { }
+                        return null;
+                    };
+                }
+                StartHttpServer();
+            }
+            catch { }
+        }
+
+        internal static void StopServiceMode()
+        {
+            _isRunning = false;
+            StopHttpServer();
         }
 
         private static void StopHttpServer()
@@ -243,19 +279,46 @@ namespace Sahtecilik.ReaderBridge
                 {
                     wasWedgeRunning = true;
                     foreach (var p in runningWedges) { try { p.Kill(); } catch { } }
-                    Thread.Sleep(300);
+                    Thread.Sleep(500);
                 }
 
                 try
                 {
                     MMM.Readers.FullPage.Reader.EnableLogging(false, 0, 0, "ReaderBridge.log");
                     var initRes = MMM.Readers.FullPage.Reader.Initialise(null, null, null, null, false, false);
-                    if (initRes != MMM.Readers.ErrorCode.NO_ERROR_OCCURRED || !MMM.Readers.FullPage.Reader.IsInitialised())
+                    if (initRes != MMM.Readers.ErrorCode.NO_ERROR_OCCURRED)
                     {
                         return null;
                     }
 
+                    // USB donanım el sıkışması ve hazır olma kontrolü (maks 3 saniye)
+                    bool isInit = false;
+                    for (int i = 0; i < 15; i++)
+                    {
+                        if (MMM.Readers.FullPage.Reader.IsInitialised())
+                        {
+                            isInit = true;
+                            break;
+                        }
+                        Thread.Sleep(200);
+                    }
+
+                    if (!isInit) return null;
+
+                    // Belgenin okuyucu camına yerleştirilmesini bekle (maksimum 4 saniye payı)
+                    for (int waitDoc = 0; waitDoc < 16; waitDoc++)
+                    {
+                        if (MMM.Readers.FullPage.Reader.IsDocumentOnWindow()) break;
+                        Thread.Sleep(250);
+                    }
+
                     var readRes = MMM.Readers.FullPage.Reader.ReadDocument();
+                    if (readRes != MMM.Readers.ErrorCode.NO_ERROR_OCCURRED)
+                    {
+                        Thread.Sleep(400);
+                        readRes = MMM.Readers.FullPage.Reader.ReadDocument();
+                    }
+
                     if (readRes != MMM.Readers.ErrorCode.NO_ERROR_OCCURRED)
                     {
                         MMM.Readers.FullPage.Reader.Shutdown();
@@ -646,6 +709,44 @@ namespace Sahtecilik.ReaderBridge
                     .Replace("\r", "\\r")
                     .Replace("\n", "\\n")
                     .Replace("\t", "\\t");
+        }
+    }
+
+    /// <summary>
+    /// Active Directory GPO veya SCCM ile kurumsal Windows Hizmeti (Service) olarak çalışabilirlik desteği.
+    /// sc.exe create EgmReaderBridge binPath= "..." start= auto
+    /// </summary>
+    public class EgmBridgeService : ServiceBase
+    {
+        public EgmBridgeService()
+        {
+            ServiceName = "EgmReaderBridge";
+        }
+
+        protected override void OnStart(string[] args)
+        {
+            try
+            {
+                // Background thread üzerinden HTTP Listener ve SDK başlat
+                var t = new Thread(() =>
+                {
+                    Program.StartServiceMode();
+                })
+                {
+                    IsBackground = true
+                };
+                t.Start();
+            }
+            catch { }
+        }
+
+        protected override void OnStop()
+        {
+            try
+            {
+                Program.StopServiceMode();
+            }
+            catch { }
         }
     }
 }

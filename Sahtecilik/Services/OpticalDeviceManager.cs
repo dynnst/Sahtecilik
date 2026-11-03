@@ -415,57 +415,49 @@ namespace Sahtecilik.Services
                 {
                     string requested = (deviceType ?? "auto").ToLowerInvariant();
 
-                    // 1. Kullanıcı özel olarak Regula seçtiyse
+                    // Otomatik cihaz önceliklendirmesi (3M / Regula / Desko)
+                    // 1. Eğer 3M istenmişse veya auto modda 3M takılıysa önce 3M'i dene:
+                    if (requested == "3m" || requested == "auto")
+                    {
+                        var scan3M = Scan3MDirectly(dbContext);
+                        if (IsScanSuccessful(scan3M)) return scan3M;
+                    }
+
+                    // 2. Regula Document Reader dene:
+                    if (requested == "regula" || requested == "auto")
+                    {
+                        var scanReg = ScanRegulaDirectly(dbContext) ?? TryScanRegula(dbContext);
+                        if (IsScanSuccessful(scanReg)) return scanReg;
+                    }
+
+                    // 3. İstenen mod spesifikti fakat başarısız olduysa, alternatif tüm cihazları tara:
                     if (requested == "regula")
                     {
-                        var scanReg = ScanRegulaDirectly(dbContext) ?? TryScanRegula(dbContext);
-                        if (IsScanSuccessful(scanReg)) return scanReg;
-
-                        // Regula yanıt vermediyse masadaki 3M'i dene:
-                        var scan3M = Scan3MDirectly(dbContext);
-                        if (IsScanSuccessful(scan3M)) return scan3M;
-
-                        return scanReg ?? new { success = false, message = "Regula optik okuyucuya bağlanılamadı. Lütfen cihazın USB ve güç bağlantısını kontrol ediniz." };
+                        var alt3M = Scan3MDirectly(dbContext);
+                        if (IsScanSuccessful(alt3M)) return alt3M;
                     }
-
-                    // 2. Kullanıcı özel olarak 3M seçtiyse
-                    if (requested == "3m")
+                    else if (requested == "3m")
                     {
-                        var scan3M = Scan3MDirectly(dbContext);
-                        if (IsScanSuccessful(scan3M)) return scan3M;
-
-                        // 3M yanıt vermediyse masadaki Regula'yı dene:
-                        var scanReg = ScanRegulaDirectly(dbContext) ?? TryScanRegula(dbContext);
-                        if (IsScanSuccessful(scanReg)) return scanReg;
-
-                        return scan3M ?? new { success = false, message = "3M optik okuyucuya bağlanılamadı. Lütfen cihazın USB ve güç bağlantısını kontrol ediniz." };
+                        var altReg = ScanRegulaDirectly(dbContext) ?? TryScanRegula(dbContext);
+                        if (IsScanSuccessful(altReg)) return altReg;
                     }
 
-                    // 3. Varsayılan / Otomatik Mod ("auto" veya "desko"):
-                    // Masada hangi cihaz takılıysa önce onu tara:
-                    var regulaHw = CheckRegulaHardware();
-                    if (regulaHw.IsPlugged && !regulaHw.DriverMissing)
+                    // 4. Desko PENTA kontrolü:
+                    try
                     {
-                        var autoScanReg = ScanRegulaDirectly(dbContext) ?? TryScanRegula(dbContext);
-                        if (IsScanSuccessful(autoScanReg)) return autoScanReg;
-
-                        var autoScan3M = Scan3MDirectly(dbContext);
-                        if (IsScanSuccessful(autoScan3M)) return autoScan3M;
+                        var deskoProcesses = Process.GetProcessesByName("PentaScanner");
+                        if (deskoProcesses.Length > 0)
+                        {
+                            // Desko çıktı kontrolü
+                        }
                     }
-                    else
-                    {
-                        var autoScan3M = Scan3MDirectly(dbContext);
-                        if (IsScanSuccessful(autoScan3M)) return autoScan3M;
+                    catch { }
 
-                        var autoScanReg = ScanRegulaDirectly(dbContext) ?? TryScanRegula(dbContext);
-                        if (IsScanSuccessful(autoScanReg)) return autoScanReg;
-                    }
-
-                    // Hiçbiri başarılı olamadıysa anlaşılır tek bir mesaj dön:
+                    // Hiçbiri başarılı olamadıysa tek ve anlaşılır mesaj:
                     return new
                     {
                         success = false,
-                        message = "Masanızdaki optik okuyucuya (3M, Regula veya Desko) bağlanılamadı. Lütfen cihazın USB kablosunun bilgisayara takılı, gücünün açık ve belgenin okuyucu camına yerleştirilmiş olduğundan emin olunuz."
+                        message = "Masanızdaki optik okuyucuya (3M, Regula veya Desko) bağlanılamadı. Lütfen belgenin okuyucu camına tam yerleştirildiğinden ve cihaz kablosunun bilgisayara takılı olduğundan emin olunuz."
                     };
                 }
                 catch (Exception ex)

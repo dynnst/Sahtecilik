@@ -74,37 +74,36 @@
                 </div>
             </div>
 
-            <!-- Butonlar ve Kontroller -->
+            <!-- Butonlar ve Kontroller (TEK TIKLA BAĞLAN VE TARA) -->
             <div class="d-flex align-items-center gap-2 flex-wrap">
-                <!-- Cihaz Seçim Kutusu -->
-                <div class="d-flex align-items-center gap-1 bg-white border rounded-pill px-2 py-1 shadow-sm">
-                    <span class="text-primary small fw-bold ps-1">
-                        <i class="bi bi-hdd-network-fill me-1"></i>Okuyucu:
-                    </span>
-                    <select id="sel-optical-device" class="form-select form-select-sm border-0 bg-transparent fw-bold text-dark" style="width: auto; cursor: pointer;" onchange="onOpticalDeviceChanged(this.value);">
-                        <option value="auto">⚡ Otomatik Algıla (3M / Regula / Desko)</option>
-                        <option value="3m">3M Cogent / Gemalto (AT9000/PV60)</option>
-                        <option value="regula">Regula Document Reader (70X4/70X7)</option>
-                        <option value="desko">Desko PENTA Scanner</option>
-                    </select>
+                <!-- TEK VE KESİN İŞLEM BUTONU: BAĞLAN VE GÖRSELLERİ ÇEK -->
+                <button type="button" class="btn btn-primary btn-sm rounded-pill px-4 py-2 fw-bold shadow" id="btn-fetch-scanner-images" onclick="triggerDirectDeviceScan();" title="Masanızdaki optik okuyucuya (3M, Regula veya Desko) doğrudan bağlanıp 5 spektral adli görseli ve belge bilgilerini çeker">
+                    <i class="bi bi-camera-fill me-1"></i> <span id="btn-fetch-text">Optik Okuyucuya Bağlan & Belgeyi Oku</span>
+                </button>
+
+                <!-- Gizli uyumluluk öğeleri -->
+                <button type="button" id="btn-connect-device" class="d-none" onclick="triggerDirectDeviceScan();"><span id="btn-connect-text">Cihaza Bağlan</span></button>
+                <input type="hidden" id="sel-optical-device" value="auto" />
+                <a href="@Url.Action("DownloadBridgePackage", "ReferenceDocument")" class="d-none" id="btn-download-bridge-pill"></a>
+
+                <!-- Diğer Seçenekler Dropdown -->
+                <div class="btn-group shadow-sm">
+                    <button type="button" class="btn btn-light btn-sm rounded-pill dropdown-toggle border px-3 py-2" data-bs-toggle="dropdown" aria-expanded="false" title="Diğer Araçlar">
+                        <i class="bi bi-gear-fill text-secondary"></i>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0">
+                        <li><h6 class="dropdown-header">Cihaz Modu (Varsayılan: Otomatik)</h6></li>
+                        <li><a class="dropdown-item py-1 small" href="javascript:void(0)" onclick="$('#sel-optical-device').val('auto'); triggerDirectDeviceScan();"><i class="bi bi-lightning-charge text-primary me-2"></i>⚡ Otomatik Algıla (3M / Regula / Desko)</a></li>
+                        <li><a class="dropdown-item py-1 small" href="javascript:void(0)" onclick="$('#sel-optical-device').val('3m'); triggerDirectDeviceScan();"><i class="bi bi-hdd-network text-info me-2"></i>3M Cogent / Gemalto Zorla</a></li>
+                        <li><a class="dropdown-item py-1 small" href="javascript:void(0)" onclick="$('#sel-optical-device').val('regula'); triggerDirectDeviceScan();"><i class="bi bi-hdd-network text-success me-2"></i>Regula Document Reader Zorla</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li>
+                            <a class="dropdown-item py-2" href="@Url.Action("DownloadBridgePackage", "ReferenceDocument")">
+                                <i class="bi bi-download me-2 text-warning"></i>Köprü Paketi İndir (.zip)
+                            </a>
+                        </li>
+                    </ul>
                 </div>
-
-                <!-- Cihazdan Görselleri Çek Butonu -->
-                <button type="button" class="btn btn-success btn-sm rounded-pill px-3 py-2 fw-bold shadow-sm" id="btn-fetch-scanner-images" onclick="triggerDirectDeviceScan();" title="Optik okuyucudan VIS, UV ve IR fotoğraflarını ve MRZ verilerini doğrudan bu belgeye çek">
-                    <i class="bi bi-camera-fill me-1"></i>
-                    <span id="btn-fetch-text">Cihazdan Oku & Görselleri Çek</span>
-                </button>
-
-                <!-- Yeniden Bağlan Butonu -->
-                <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3 py-2 shadow-sm" id="btn-connect-device" onclick="connectOpticalReader();" title="Okuyucu servisine yeniden bağlanmayı dene">
-                    <i class="bi bi-arrow-repeat me-1"></i>
-                    <span id="btn-connect-text">Cihaza Bağlan</span>
-                </button>
-
-                <!-- Masaüstü Köprüsü İndir Butonu (İstemci Bilgisayarlar İçin) -->
-                <a href="@Url.Action("DownloadBridgePackage", "ReferenceDocument")" class="btn btn-warning btn-sm rounded-pill px-3 py-2 fw-semibold shadow-sm d-none" id="btn-download-bridge-pill" title="Optik okuyucu bu bilgisayara takılı ise köprüyü indirip kurunuz">
-                    <i class="bi bi-download me-1"></i> <span>Masaüstü Köprüsü (.zip)</span>
-                </a>
             </div>
         </div>
     </div>
@@ -782,68 +781,11 @@
         }
 
         function connectOpticalReader(deviceType) {
-            deviceType = deviceType || $('#sel-optical-device').val() || 'auto';
-            var btn = $('#btn-connect-device');
-            var btnText = $('#btn-connect-text');
-            var msg = $('#optical-reader-message');
-
-            btn.prop('disabled', true);
-            btnText.html('<span class="spinner-border spinner-border-sm me-1"></span> Bağlanılıyor...');
-
-            var targetLabel = deviceType === '3m' ? '3M Cogent/Gemalto' : (deviceType === 'regula' ? 'Regula' : (deviceType === 'desko' ? 'Desko PENTA' : '3M / Regula / Desko'));
-            msg.html('<span class="text-primary fw-semibold"><i class="bi bi-arrow-repeat spinner-border spinner-border-sm me-1"></i> ' + targetLabel + ' cihaz servisi başlatılıyor... Lütfen bekleyiniz.</span>');
-
-            // 1. Önce masadaki yerel okuyucu köprüsünü (127.0.0.1:41102) sorgula
-            $.ajax({
-                url: 'http://127.0.0.1:41102/status',
-                type: 'GET',
-                dataType: 'json',
-                timeout: 1200
-            }).done(function (bRes) {
-                if (bRes && bRes.isRunning) {
-                    $('#btn-download-bridge-pill').addClass('d-none');
-                    playScanBeep(true);
-                    updateOpticalStatusUI(true, '3M / Regula / Desko (Masaüstü)', 'Masanızdaki optik okuyucu hazır ve dinleniyor.');
-                    btn.prop('disabled', false);
-                    btnText.text('Cihaza Bağlan');
-                    return;
-                }
-                connectServerDevice(deviceType, btn, btnText);
-            }).fail(function () {
-                connectServerDevice(deviceType, btn, btnText);
-            });
+            triggerDirectDeviceScan();
         }
 
         function connectServerDevice(deviceType, btn, btnText) {
-            var isRemote = window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
-            var msg = $('#optical-reader-message');
-            $.ajax({
-                url: '@Url.Action("ConnectOpticalReader", "ReferenceDocument")',
-                type: 'POST',
-                data: { deviceType: deviceType },
-                timeout: 10000
-            }).done(function (res) {
-                if (res && res.success && res.isRunning) {
-                    playScanBeep(true);
-                    updateOpticalStatusUI(true, res.deviceName, res.message);
-                } else {
-                    if (isRemote) {
-                        $('#btn-download-bridge-pill').removeClass('d-none');
-                        msg.html('<div class="alert alert-warning p-2 mb-0 mt-1 small shadow-sm"><i class="bi bi-laptop me-1"></i> <strong>Okuyucu bu bilgisayara takılı ise:</strong> Web sayfasının cihazla iletişim kurabilmesi için <a href="@Url.Action("DownloadBridgePackage", "ReferenceDocument")" class="fw-bold text-dark text-decoration-underline"><i class="bi bi-download me-1"></i>Masaüstü Okuyucu Köprüsü\'nü (.zip)</a> indirip bir kez başlatınız.</div>');
-                    } else {
-                        var failMsg = (res && res.message) ? res.message : 'Okuyucu servisi başlatılamadı. Lütfen USB kablosunu ve sürücülerini kontrol ediniz.';
-                        updateOpticalStatusUI(false, res ? res.deviceName : '', failMsg, res && res.regulaDriverMissing);
-                    }
-                }
-            }).fail(function () {
-                if (isRemote) {
-                    $('#btn-download-bridge-pill').removeClass('d-none');
-                }
-                updateOpticalStatusUI(false, '', 'Okuyucu donanımına ulaşılamadı. Pasaportu doğrudan cihaz camına koyabilirsiniz.', false);
-            }).always(function () {
-                btn.prop('disabled', false);
-                btnText.text('Cihaza Bağlan');
-            });
+            triggerDirectDeviceScan();
         }
 
         function checkOpticalReaderStatus(notifyIfFailed) {
@@ -983,22 +925,15 @@
                         var isRemoteClient = window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
                         if (isRemoteClient) {
                             $('#btn-download-bridge-pill').removeClass('d-none');
-                            var clientTip = 'Masanızdaki optik okuyucu köprüsü (127.0.0.1:41102) yanıt vermedi.\n\n' +
-                                'Okuyucu bu bilgisayara takılı ise, tarayıcının cihaza erişebilmesi için "Masaüstü Okuyucu Köprüsü"nün çalışıyor olması gerekir.\n\n' +
-                                'Lütfen yukarıdaki sarı "Masaüstü Köprüsü (.zip)" butonundan indirip başlatınız.\n\n' +
-                                '(Sunucudan gelen yanıt: ' + errMsg + ')';
-                            msg.html('<div class="alert alert-warning p-2 mb-0 mt-1 small shadow-sm"><i class="bi bi-laptop me-1"></i> <strong>Masanızdaki Optik Okuyucuya Doğrudan Erişilemedi!</strong><br>Optik okuyucu bu bilgisayara bağlı ise: <a href="@Url.Action("DownloadBridgePackage", "ReferenceDocument")" class="fw-bold text-dark text-decoration-underline"><i class="bi bi-download me-1"></i>Masaüstü Okuyucu Köprüsü\'nü (.zip)</a> indirip bir kez başlatınız.</div>');
-                            alert(clientTip);
+                            msg.html('<div class="alert alert-warning p-2 mb-0 mt-1 small shadow-sm"><i class="bi bi-laptop me-1"></i> <strong>Masanızdaki Optik Okuyucuya Doğrudan Erişilemedi!</strong><br>Optik okuyucu bu bilgisayara bağlı ise: Masanızdaki okuyucu köprüsünün aktif olduğundan veya belgenin okuyucu camına tam oturduğundan emin olunuz. <a href="@Url.Action("DownloadBridgePackage", "ReferenceDocument")" class="fw-bold text-dark text-decoration-underline ms-1"><i class="bi bi-download me-1"></i>Masaüstü Okuyucu Köprüsü (.zip)</a></div>');
                         } else {
                             msg.html('<span class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i> ' + errMsg + '</span>');
-                            alert(errMsg);
                         }
                     }
                 }).fail(function (xhr, status, error) {
                     playScanBeep(false);
                     var err = 'Sunucu veya donanım servisiyle iletişim hatası: ' + error;
                     msg.html('<span class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i> ' + err + '</span>');
-                    alert(err);
                 }).always(function () {
                     isDeviceScanInProgress = false;
                     btn.prop('disabled', false);

@@ -172,7 +172,7 @@ namespace Sahtecilik.ReaderScanner
                 if (runningWedges.Length > 0)
                 {
                     foreach (var p in runningWedges) { try { p.Kill(); } catch { } }
-                    System.Threading.Thread.Sleep(300);
+                    System.Threading.Thread.Sleep(500);
                 }
 
                 MMM.Readers.FullPage.Reader.EnableLogging(false, 0, 0, "ReaderScanner.log");
@@ -184,18 +184,26 @@ namespace Sahtecilik.ReaderScanner
                     return;
                 }
 
-                if (!MMM.Readers.FullPage.Reader.IsInitialised())
+                // USB donanım el sıkışması ve hazır olma kontrolü (maks 3 saniye)
+                bool isInit = false;
+                for (int i = 0; i < 15; i++)
                 {
-                    System.Threading.Thread.Sleep(400);
-                    if (!MMM.Readers.FullPage.Reader.IsInitialised())
+                    if (MMM.Readers.FullPage.Reader.IsInitialised())
                     {
-                        MMM.Readers.ErrorCode lastErr = MMM.Readers.ErrorCode.NO_ERROR_OCCURRED;
-                        string lastErrMsg = "";
-                        try { MMM.Readers.FullPage.Reader.GetLastError(ref lastErr, ref lastErrMsg); } catch { }
-                        string detail = !string.IsNullOrEmpty(lastErrMsg) ? " (" + lastErrMsg + ")" : "";
-                        Console.WriteLine("{{\"success\":false,\"message\":\"Okuyucu donanımı bağlı değil veya başka bir uygulama tarafından meşgul.{0}\"}}", EscapeJsonString(detail));
-                        return;
+                        isInit = true;
+                        break;
                     }
+                    System.Threading.Thread.Sleep(200);
+                }
+
+                if (!isInit)
+                {
+                    MMM.Readers.ErrorCode lastErr = MMM.Readers.ErrorCode.NO_ERROR_OCCURRED;
+                    string lastErrMsg = "";
+                    try { MMM.Readers.FullPage.Reader.GetLastError(ref lastErr, ref lastErrMsg); } catch { }
+                    string detail = !string.IsNullOrEmpty(lastErrMsg) ? " (" + lastErrMsg + ")" : "";
+                    Console.WriteLine("{{\"success\":false,\"message\":\"Okuyucu donanımı bağlı değil veya başka bir uygulama tarafından meşgul.{0}\"}}", EscapeJsonString(detail));
+                    return;
                 }
 
                 if (args.Length > 0 && args[0] == "--status")
@@ -206,7 +214,20 @@ namespace Sahtecilik.ReaderScanner
                     return;
                 }
 
+                // Belgenin okuyucu camına yerleştirilmesini bekle (maksimum 4 saniye payı)
+                for (int waitDoc = 0; waitDoc < 16; waitDoc++)
+                {
+                    if (MMM.Readers.FullPage.Reader.IsDocumentOnWindow()) break;
+                    System.Threading.Thread.Sleep(250);
+                }
+
                 var readRes = MMM.Readers.FullPage.Reader.ReadDocument();
+                if (readRes != MMM.Readers.ErrorCode.NO_ERROR_OCCURRED)
+                {
+                    System.Threading.Thread.Sleep(400);
+                    readRes = MMM.Readers.FullPage.Reader.ReadDocument();
+                }
+
                 if (readRes != MMM.Readers.ErrorCode.NO_ERROR_OCCURRED)
                 {
                     MMM.Readers.FullPage.Reader.Shutdown();

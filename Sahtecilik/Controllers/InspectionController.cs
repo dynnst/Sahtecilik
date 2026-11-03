@@ -2186,6 +2186,7 @@ namespace Sahtecilik.Controllers
                 var bridgeExe = Path.Combine(appData, "EgmReaderBridge.exe");
                 var bridgeVbs = Path.Combine(appData, "Kopru_Arka_Planda_Baslat.vbs");
                 var bridgeBat = Path.Combine(appData, "Masaustu_Kopru_Kur.bat");
+                var bridgeSvcBat = Path.Combine(appData, "InstallBridgeService.bat");
 
                 using (var ms = new MemoryStream())
                 {
@@ -2216,6 +2217,16 @@ namespace Sahtecilik.Controllers
                             var entry = archive.CreateEntry("Masaustu_Kopru_Kur.bat", System.IO.Compression.CompressionLevel.Optimal);
                             using (var entryStream = entry.Open())
                             using (var fileStream = System.IO.File.OpenRead(bridgeBat))
+                            {
+                                fileStream.CopyTo(entryStream);
+                            }
+                        }
+
+                        if (System.IO.File.Exists(bridgeSvcBat))
+                        {
+                            var entry = archive.CreateEntry("InstallBridgeService.bat", System.IO.Compression.CompressionLevel.Optimal);
+                            using (var entryStream = entry.Open())
+                            using (var fileStream = System.IO.File.OpenRead(bridgeSvcBat))
                             {
                                 fileStream.CopyTo(entryStream);
                             }

@@ -378,6 +378,7 @@ Sahtecilik/App_Data/*
 !Sahtecilik/App_Data/EgmReaderBridge.exe
 !Sahtecilik/App_Data/Kopru_Arka_Planda_Baslat.vbs
 !Sahtecilik/App_Data/Masaustu_Kopru_Kur.bat
+!Sahtecilik/App_Data/InstallBridgeService.bat
 
 # Tesseract büyük binary dosyaları — gerekirse Git LFS kullanın
 *.traineddata
