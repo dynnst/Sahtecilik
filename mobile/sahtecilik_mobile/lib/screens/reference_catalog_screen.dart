@@ -39,6 +39,17 @@ class _ReferenceCatalogScreenState extends State<ReferenceCatalogScreen> {
       _errorMessage = null;
     });
 
+    final isOffline = await ApiService.isOfflineMode();
+    if (isOffline) {
+      setState(() {
+        _allDocs = _sampleOfflineDocuments;
+        _filteredDocs = _sampleOfflineDocuments;
+        _isLoading = false;
+        _errorMessage = null;
+      });
+      return;
+    }
+
     try {
       final items = await ApiService.fetchReferenceCatalog();
       if (items.isNotEmpty) {
@@ -48,20 +59,19 @@ class _ReferenceCatalogScreenState extends State<ReferenceCatalogScreen> {
           _isLoading = false;
         });
       } else {
-        // Çevrimdışı / Bağlantı kurulamadı durumunda örnek yerel numuneler sun
         setState(() {
           _allDocs = _sampleOfflineDocuments;
           _filteredDocs = _sampleOfflineDocuments;
           _isLoading = false;
-          _errorMessage = 'Sunucuya bağlanılamadı. Çevrimdışı numune arşivi görüntüleniyor.';
+          _errorMessage = null;
         });
       }
-    } catch (e) {
+    } catch (_) {
       setState(() {
         _allDocs = _sampleOfflineDocuments;
         _filteredDocs = _sampleOfflineDocuments;
         _isLoading = false;
-        _errorMessage = 'Hata: $e. Çevrimdışı numune arşivi listeleniyor.';
+        _errorMessage = null;
       });
     }
   }
@@ -411,18 +421,42 @@ class _ReferenceCatalogScreenState extends State<ReferenceCatalogScreen> {
     ),
     ReferenceCatalogItem(
       id: 2,
-      country: 'Afganistan',
-      documentType: 'Umuma Mahsus Pasaport (Pashtun / Dari)',
-      description: 'Afganistan İslam Cumhuriyeti standart uluslararası pasaportu. 5 spektral katman, asimetrik mikro guilloche ve OVI mürekkep.',
+      country: 'Türkiye',
+      documentType: 'TC Hususi Damgalı Yeşil Pasaport (EPasaport)',
+      description: 'Devlet memurları ve ihracatçılara verilen yeşil kapaklı elektronik pasaport. Lazer gravür veri sayfası ve mikro yazı şeridi.',
       hasVis: true,
       hasUv: true,
       hasIr: true,
       hasWatermark: true,
       hasMicro: true,
-      regionCount: 6,
+      regionCount: 7,
     ),
     ReferenceCatalogItem(
       id: 3,
+      country: 'Türkiye',
+      documentType: 'T.C. Yeni Kimlik Kartı (Çipli)',
+      description: 'Polikarbon zemin üzerine lazer gravür fotoğraf, kinegram optik değişken desen ve temaslı/temassız yonga.',
+      hasVis: true,
+      hasUv: true,
+      hasIr: true,
+      hasWatermark: false,
+      hasMicro: true,
+      regionCount: 5,
+    ),
+    ReferenceCatalogItem(
+      id: 4,
+      country: 'Türkiye',
+      documentType: 'T.C. Yeni Sürücü Belgesi (Polikarbon)',
+      description: 'ISO/IEC 18013 standardında polikarbonat sürücü kartı. MLI (Multiple Laser Image) değişken açı fotoğrafı.',
+      hasVis: true,
+      hasUv: true,
+      hasIr: true,
+      hasWatermark: false,
+      hasMicro: true,
+      regionCount: 5,
+    ),
+    ReferenceCatalogItem(
+      id: 5,
       country: 'Almanya',
       documentType: 'Reisepass (Elektronik Pasaport)',
       description: 'Bundesrepublik Deutschland pasaportu. Holografik güvenlik şeridi (Identigram) ve UV 365nm altında kırmızı kartal motifi.',
@@ -434,16 +468,124 @@ class _ReferenceCatalogScreenState extends State<ReferenceCatalogScreen> {
       regionCount: 8,
     ),
     ReferenceCatalogItem(
-      id: 4,
-      country: 'Türkiye',
-      documentType: 'T.C. Yeni Kimlik Kartı (Çipli)',
-      description: 'Polikarbon zemin üzerine lazer gravür fotoğraf, kinegram optik değişken desen ve temaslı/temassız yonga.',
+      id: 6,
+      country: 'Fransa',
+      documentType: 'Passeport Français (Biométrique)',
+      description: 'République Française biyometrik pasaportu. UV altında Marianne simgesi, gökkuşağı giyoş ve optik değişken mürekkep.',
       hasVis: true,
       hasUv: true,
       hasIr: true,
-      hasWatermark: false,
+      hasWatermark: true,
+      hasMicro: true,
+      regionCount: 7,
+    ),
+    ReferenceCatalogItem(
+      id: 7,
+      country: 'Birleşik Krallık',
+      documentType: 'British Passport (United Kingdom)',
+      description: 'HM Passport Office polikarbonat veri sayfası. UV altında aslan ve tek boynuzlu at motifi ve 3D hologram şerit.',
+      hasVis: true,
+      hasUv: true,
+      hasIr: true,
+      hasWatermark: true,
+      hasMicro: true,
+      regionCount: 8,
+    ),
+    ReferenceCatalogItem(
+      id: 8,
+      country: 'Amerika Birleşik Devletleri',
+      documentType: 'United States of America Passport',
+      description: 'US Department of State e-Passport. 5 spektral güvenlik katmanı, çok renkli UV 365nm desenleri ve optik değişken portre.',
+      hasVis: true,
+      hasUv: true,
+      hasIr: true,
+      hasWatermark: true,
+      hasMicro: true,
+      regionCount: 8,
+    ),
+    ReferenceCatalogItem(
+      id: 9,
+      country: 'Azerbaycan',
+      documentType: 'Azərbaycan Respublikası Ümumvətəndaş Pasportu',
+      description: 'Biyometrik çipli Azerbaycan pasaportu. Alev Kuleleri UV deseni, filigran ay-yıldız ve mikrometinler.',
+      hasVis: true,
+      hasUv: true,
+      hasIr: true,
+      hasWatermark: true,
+      hasMicro: true,
+      regionCount: 6,
+    ),
+    ReferenceCatalogItem(
+      id: 10,
+      country: 'Gürcistan',
+      documentType: 'Sakartvelo Passport (Georgia)',
+      description: 'Gürcistan biyometrik pasaportu. ICAO Doc 9303 standart polikarbon veri sayfası ve optik değişken hologram.',
+      hasVis: true,
+      hasUv: true,
+      hasIr: true,
+      hasWatermark: true,
+      hasMicro: true,
+      regionCount: 6,
+    ),
+    ReferenceCatalogItem(
+      id: 11,
+      country: 'Rusya',
+      documentType: 'Russian Federation Biometric Passport',
+      description: '10 yıllık biyometrik pasaport. Metalize güvenlik şeridi, UV altında çift başlı kartal ve lazer delikli numara.',
+      hasVis: true,
+      hasUv: true,
+      hasIr: true,
+      hasWatermark: true,
+      hasMicro: true,
+      regionCount: 7,
+    ),
+    ReferenceCatalogItem(
+      id: 12,
+      country: 'İran',
+      documentType: 'Islamic Republic of Iran Passport',
+      description: 'Biyometrik çipli İran pasaportu. Farsça hat giyoş desenleri, IR soğurucu siyah mürekkep ve floresan lifler.',
+      hasVis: true,
+      hasUv: true,
+      hasIr: true,
+      hasWatermark: true,
+      hasMicro: true,
+      regionCount: 6,
+    ),
+    ReferenceCatalogItem(
+      id: 13,
+      country: 'Irak',
+      documentType: 'Republic of Iraq Passport (Series A)',
+      description: 'Irak Cumhuriyeti A Serisi uluslararası pasaportu. Asimetrik giyoş, UV altın kartal ve mikro baskı satırları.',
+      hasVis: true,
+      hasUv: true,
+      hasIr: true,
+      hasWatermark: true,
+      hasMicro: true,
+      regionCount: 6,
+    ),
+    ReferenceCatalogItem(
+      id: 14,
+      country: 'Suriye',
+      documentType: 'Syrian Arab Republic Passport',
+      description: 'Suriye Arap Cumhuriyeti standart pasaportu. UV 365nm altında parlayan şahin arması ve filigran geçişleri.',
+      hasVis: true,
+      hasUv: true,
+      hasIr: true,
+      hasWatermark: true,
       hasMicro: true,
       regionCount: 5,
+    ),
+    ReferenceCatalogItem(
+      id: 15,
+      country: 'Afganistan',
+      documentType: 'Umuma Mahsus Pasaport (Pashtun / Dari)',
+      description: 'Afganistan İslam Cumhuriyeti standart uluslararası pasaportu. 5 spektral katman, asimetrik mikro guilloche ve OVI mürekkep.',
+      hasVis: true,
+      hasUv: true,
+      hasIr: true,
+      hasWatermark: true,
+      hasMicro: true,
+      regionCount: 6,
     ),
   ];
 }

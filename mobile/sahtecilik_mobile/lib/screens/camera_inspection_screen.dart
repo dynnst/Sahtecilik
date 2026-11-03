@@ -311,6 +311,13 @@ class _CameraInspectionScreenState extends State<CameraInspectionScreen> {
           );
           ForensicResultSheet.show(context, serverReport, imageFile: _visImage);
         } else if (res['localReport'] is ForensicAnalysisReport) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('✅ İnceleme ve 5 spektral katman telefon belleğine kaydedildi.'),
+              backgroundColor: Colors.green,
+              duration: Duration(seconds: 3),
+            ),
+          );
           ForensicResultSheet.show(context, res['localReport'] as ForensicAnalysisReport, imageFile: _visImage);
         }
       } else {

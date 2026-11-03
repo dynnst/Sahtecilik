@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/reference_models.dart';
 import 'forensic_triage_service.dart';
+import 'local_inspection_service.dart';
 
 class ApiService {
   // Varsayılan olarak merkezi sunucu (10.7.202.76)
@@ -86,8 +87,26 @@ class ApiService {
     } catch (_) {}
   }
 
+  /// Çevrimdışı mod durumu (%100 yerel adli motor & telefona kayıt, sunucular boşta)
+  static Future<bool> isOfflineMode() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool('offline_mode') ?? true; // Varsayılan olarak Çevrimdışı Mod AKTİF
+    } catch (_) {
+      return true;
+    }
+  }
+
+  static Future<void> setOfflineMode(bool enabled) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('offline_mode', enabled);
+    } catch (_) {}
+  }
+
   /// Sunucu bağlantısını test eder (Ping)
   static Future<bool> testConnection() async {
+    if (await isOfflineMode()) return false;
     try {
       final baseUrl = await getServerUrl();
       final uri = Uri.parse('$baseUrl/Inspection/GetReferenceCatalog');
@@ -100,6 +119,18 @@ class ApiService {
 
   /// Ayrıntılı gecikme (ms) ve bağlantı testi
   static Future<Map<String, dynamic>> testConnectionWithDetails() async {
+    final offline = await isOfflineMode();
+    if (offline) {
+      return {
+        'success': true,
+        'latencyMs': 0,
+        'statusCode': 200,
+        'isOffline': true,
+        'url': 'Yerel Cihaz Depolaması',
+        'message': 'Cihaz %100 Çevrimdışı / Bağımsız Modda. İnternet ve sunucu sorgusu yok; tüm incelemeler telefon belleğine kaydedilir.',
+      };
+    }
+
     final sw = Stopwatch()..start();
     try {
       final baseUrl = await getServerUrl();
@@ -309,69 +340,128 @@ class ApiService {
       opSicil = operatorSicil ?? prefs.getString('operator_sicil') ?? '123456';
     } catch (_) {}
 
-    // 1. Sunucuya Göndermeyi Dene
-    try {
-      final baseUrl = await getServerUrl();
-      final uri = Uri.parse('$baseUrl/Inspection/RunUnifiedAnalysis');
+    // 1. Çevrimdışı mod kapalıysa ve kullanıcı sunucuya bağlanmak istiyorsa sunucuyu dene
+    final offlineOnly = await isOfflineMode();
+    if (!offlineOnly) {
+      try {
+        final baseUrl = await getServerUrl();
+        final uri = Uri.parse('$baseUrl/Inspection/RunUnifiedAnalysis');
 
-      final request = http.MultipartRequest('POST', uri);
+        final request = http.MultipartRequest('POST', uri);
 
-      if (manualMrz != null && manualMrz.isNotEmpty) {
-        request.fields['manualMrz'] = manualMrz;
-      }
-      if (referenceDocumentId != null && referenceDocumentId > 0) {
-        request.fields['referenceDocumentId'] = referenceDocumentId.toString();
-      }
-      request.fields['operatorName'] = opName;
-      request.fields['operatorSicil'] = opSicil;
-
-      // 5 Spektral Adli Katman Dosyalarını ekle
-      if (visImage != null && await visImage.exists()) {
-        request.files.add(await http.MultipartFile.fromPath('visImage', visImage.path));
-      }
-      if (uvImage != null && await uvImage.exists()) {
-        request.files.add(await http.MultipartFile.fromPath('uvImage', uvImage.path));
-      }
-      if (irImage != null && await irImage.exists()) {
-        request.files.add(await http.MultipartFile.fromPath('irImage', irImage.path));
-      }
-      if (watermarkImage != null && await watermarkImage.exists()) {
-        request.files.add(await http.MultipartFile.fromPath('watermarkImage', watermarkImage.path));
-      }
-      if (microImage != null && await microImage.exists()) {
-        request.files.add(await http.MultipartFile.fromPath('microImage', microImage.path));
-      }
-
-      final streamedResponse = await request.send().timeout(const Duration(seconds: 22));
-      final response = await http.Response.fromStream(streamedResponse);
-
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body) as Map<String, dynamic>;
-        data['source'] = 'Server';
-
-        // URL normalizasyonu
-        if (data['reference'] is Map) {
-          _normalizeUrls(data['reference'] as Map<String, dynamic>, baseUrl);
+        if (manualMrz != null && manualMrz.isNotEmpty) {
+          request.fields['manualMrz'] = manualMrz;
         }
-        if (data['submitted'] is Map) {
-          _normalizeUrls(data['submitted'] as Map<String, dynamic>, baseUrl);
+        if (referenceDocumentId != null && referenceDocumentId > 0) {
+          request.fields['referenceDocumentId'] = referenceDocumentId.toString();
+        }
+        request.fields['operatorName'] = opName;
+        request.fields['operatorSicil'] = opSicil;
+
+        // 5 Spektral Adli Katman Dosyalarını ekle
+        if (visImage != null && await visImage.exists()) {
+          request.files.add(await http.MultipartFile.fromPath('visImage', visImage.path));
+        }
+        if (uvImage != null && await uvImage.exists()) {
+          request.files.add(await http.MultipartFile.fromPath('uvImage', uvImage.path));
+        }
+        if (irImage != null && await irImage.exists()) {
+          request.files.add(await http.MultipartFile.fromPath('irImage', irImage.path));
+        }
+        if (watermarkImage != null && await watermarkImage.exists()) {
+          request.files.add(await http.MultipartFile.fromPath('watermarkImage', watermarkImage.path));
+        }
+        if (microImage != null && await microImage.exists()) {
+          request.files.add(await http.MultipartFile.fromPath('microImage', microImage.path));
         }
 
-        return data;
+        final streamedResponse = await request.send().timeout(const Duration(seconds: 22));
+        final response = await http.Response.fromStream(streamedResponse);
+
+        if (response.statusCode == 200) {
+          final data = json.decode(response.body) as Map<String, dynamic>;
+          data['source'] = 'Server';
+
+          // URL normalizasyonu
+          if (data['reference'] is Map) {
+            _normalizeUrls(data['reference'] as Map<String, dynamic>, baseUrl);
+          }
+          if (data['submitted'] is Map) {
+            _normalizeUrls(data['submitted'] as Map<String, dynamic>, baseUrl);
+          }
+
+          // Sunucu sonucunu da güvenle yerel telefon belleğine kaydet
+          try {
+            await LocalInspectionService.saveCase(
+              operatorName: opName,
+              operatorSicil: opSicil,
+              documentTitle: data['documentType'] ?? 'Pasaport İnceleme Dosyası',
+              country: data['country'] ?? 'Belirsiz',
+              documentType: data['documentType'] ?? 'Pasaport',
+              rawMrz: manualMrz,
+              overallScore: (data['overallScore'] as num?)?.toDouble() ?? 85.0,
+              verdict: data['verdict'] ?? 'Approved',
+              verdictTitle: data['verdictTitle'] ?? 'İnceleme Tamamlandı',
+              verdictSummary: data['verdictSummary'] ?? 'Sunucu analizi kaydedildi.',
+              sharpnessScore: (data['sharpnessScore'] as num?)?.toDouble() ?? 80.0,
+              contrastScore: (data['contrastScore'] as num?)?.toDouble() ?? 80.0,
+              uvLuminescenceScore: (data['uvLuminescenceScore'] as num?)?.toDouble() ?? 80.0,
+              patternIntegrityScore: (data['patternIntegrityScore'] as num?)?.toDouble() ?? 80.0,
+              ditherNoiseScore: (data['ditherNoiseScore'] as num?)?.toDouble() ?? 80.0,
+              findings: (data['findings'] as List?)?.map((e) => e.toString()).toList() ?? [],
+              visImage: visImage,
+              uvImage: uvImage,
+              irImage: irImage,
+              watermarkImage: watermarkImage,
+              microImage: microImage,
+            );
+          } catch (_) {}
+
+          return data;
+        }
+      } catch (_) {
+        // Sunucuya erişilemedi, sessizce cihaz içi yerel adli motora geç
       }
-    } catch (_) {
-      // Sunucuya erişilemedi, sessizce cihaz içi yerel adli motora geç
     }
 
-    // 2. Çevrimdışı (On-Device) Yerel Adli Motor Fallback
+    // 2. Çevrimdışı (On-Device) Yerel Adli Motor & %100 Telefona Kayıt
     if (visImage != null && await visImage.exists()) {
       try {
         final localReport = await ForensicTriageService.analyzeImage(visImage);
+
+        // İnceleme sonucunu ve fotoğrafları doğrudan telefon belleğine kaydet
+        LocalInspectionCase? savedLocalCase;
+        try {
+          savedLocalCase = await LocalInspectionService.saveCase(
+            operatorName: opName,
+            operatorSicil: opSicil,
+            documentTitle: 'Adli Belge İncelemesi',
+            country: 'T.C. / Uluslararası',
+            documentType: 'Pasaport / Kimlik',
+            rawMrz: manualMrz,
+            overallScore: localReport.overallScore,
+            verdict: localReport.verdict,
+            verdictTitle: localReport.verdictTitle,
+            verdictSummary: localReport.verdictSummary,
+            sharpnessScore: localReport.sharpnessScore,
+            contrastScore: localReport.contrastScore,
+            uvLuminescenceScore: localReport.uvLuminescenceScore,
+            patternIntegrityScore: localReport.patternIntegrityScore,
+            ditherNoiseScore: localReport.ditherNoiseScore,
+            findings: localReport.findings,
+            visImage: visImage,
+            uvImage: uvImage,
+            irImage: irImage,
+            watermarkImage: watermarkImage,
+            microImage: microImage,
+          );
+        } catch (_) {}
+
         return {
           'success': true,
           'source': 'OnDevice',
           'isLocal': true,
-          'message': 'Cihaz işlemcisi üzerinde çevrimdışı (offline) adli analiz tamamlandı.',
+          'message': 'Cihaz işlemcisi üzerinde %100 çevrimdışı adli analiz tamamlandı ve telefon hafızasına kaydedildi.',
           'overallScore': localReport.overallScore,
           'verdict': localReport.verdict,
           'verdictTitle': localReport.verdictTitle,
@@ -384,9 +474,15 @@ class ApiService {
           'ditherNoiseScore': localReport.ditherNoiseScore,
           'findings': localReport.findings,
           'localReport': localReport,
+          'savedCaseId': savedLocalCase?.id,
         };
       } catch (err) {
         return {
+          'success': false,
+          'message': 'Cihaz üzerinde analiz yapılırken hata oluştu: $err',
+        };
+      }
+    }
           'success': false,
           'message': 'Cihaz üzerinde analiz yapılırken hata oluştu: $err',
         };

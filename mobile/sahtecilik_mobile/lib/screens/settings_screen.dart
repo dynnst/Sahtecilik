@@ -15,6 +15,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _nameController = TextEditingController();
   final _sicilController = TextEditingController();
 
+  bool _offlineMode = true;
+
   bool _isTesting = false;
   String? _testMessage;
   bool? _testSuccess;
@@ -32,6 +34,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _loadSettings() async {
     final url = await ApiService.getServerUrl();
     final wsIp = await ApiService.getWorkstationIp();
+    final offline = await ApiService.isOfflineMode();
     String name = 'Adli İnceleme Uzmanı';
     String sicil = '123456';
     try {
@@ -41,6 +44,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (_) {}
     if (mounted) {
       setState(() {
+        _offlineMode = offline;
         _serverUrlController.text = url;
         _workstationIpController.text = wsIp;
         _nameController.text = name;
@@ -52,6 +56,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _saveSettings() async {
     await ApiService.setServerUrl(_serverUrlController.text.trim());
     await ApiService.setWorkstationIp(_workstationIpController.text.trim());
+    await ApiService.setOfflineMode(_offlineMode);
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('operator_name', _nameController.text.trim());
@@ -127,7 +132,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          // Sunucu Entegrasyonu Kartı
+          // Çevrimdışı / İnternetsiz Mod Kartı (Varsayılan ve Öncelikli)
+          Card(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            elevation: 2,
+            color: _offlineMode ? Colors.blue.shade50 : Colors.grey.shade50,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: SwitchListTile(
+                value: _offlineMode,
+                activeColor: Colors.blueAccent,
+                title: const Row(
+                  children: [
+                    Icon(Icons.wifi_off, color: Colors.blueAccent, size: 22),
+                    SizedBox(width: 8),
+                    Text('Çevrimdışı Çalışma Modu (%100 İnternetsiz)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                  ],
+                ),
+                subtitle: const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text(
+                    'Aktif olduğunda tüm sunucular boşta tutulur, hiçbir internet/ağ isteği gönderilmez. İncelenen tüm pasaportlar, fotoğraflar ve adli kararlar doğrudan telefonun kendi güvenli belleğine kaydedilir.',
+                    style: TextStyle(fontSize: 12, color: Colors.black87),
+                  ),
+                ),
+                onChanged: (val) {
+                  setState(() => _offlineMode = val);
+                  ApiService.setOfflineMode(val);
+                },
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          // Sunucu Entegrasyonu Kartı (Opsiyonel / İsteğe Bağlı)
           Card(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             elevation: 1,

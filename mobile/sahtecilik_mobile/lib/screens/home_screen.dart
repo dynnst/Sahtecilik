@@ -4,9 +4,11 @@ import 'package:image_picker/image_picker.dart';
 import '../models/forensic_models.dart';
 import '../services/forensic_triage_service.dart';
 import '../services/api_service.dart';
+import '../services/local_inspection_service.dart';
 import '../widgets/forensic_result_sheet.dart';
 import 'mrz_validator_screen.dart';
 import 'camera_inspection_screen.dart';
+import 'inspection_history_screen.dart';
 import 'reference_catalog_screen.dart';
 import 'compare_screen.dart';
 import 'security_glossary_screen.dart';
@@ -27,8 +29,8 @@ class _HomeScreenState extends State<HomeScreen> {
     const _HomeDashboardView(),
     const MrzValidatorScreen(),
     const CameraInspectionScreen(),
+    const InspectionHistoryScreen(),
     const ReferenceCatalogScreen(),
-    const SecurityGlossaryScreen(),
   ];
 
   @override
@@ -42,8 +44,8 @@ class _HomeScreenState extends State<HomeScreen> {
           NavigationDestination(icon: Icon(Icons.dashboard), label: 'Ana Panel'),
           NavigationDestination(icon: Icon(Icons.qr_code_scanner), label: 'MRZ Kontrol'),
           NavigationDestination(icon: Icon(Icons.camera_enhance), label: 'Adli Kamera'),
+          NavigationDestination(icon: Icon(Icons.history_edu), label: 'Cihaz Arşivi'),
           NavigationDestination(icon: Icon(Icons.menu_book), label: 'Referanslar'),
-          NavigationDestination(icon: Icon(Icons.shield), label: 'Güvenlik'),
         ],
       ),
     );
@@ -63,18 +65,27 @@ class _HomeDashboardViewState extends State<_HomeDashboardView> {
   bool? _isServerOnline;
   String _activeServerUrl = '';
   int? _latencyMs;
+  bool _isOffline = true;
+  Map<String, int> _localStats = {'total': 0, 'approved': 0, 'suspicious': 0, 'manualReview': 0};
 
   @override
   void initState() {
     super.initState();
-    _checkServerPing();
+    _loadDashboardData();
   }
 
-  Future<void> _checkServerPing() async {
+  Future<void> _loadDashboardData() async {
+    final stats = await LocalInspectionService.getStatistics();
+    final offline = await ApiService.isOfflineMode();
     final url = await ApiService.getServerUrl();
-    final res = await ApiService.testConnectionWithDetails();
+    Map<String, dynamic> res = {'success': false, 'latencyMs': 0};
+    if (!offline) {
+      res = await ApiService.testConnectionWithDetails();
+    }
     if (mounted) {
       setState(() {
+        _localStats = stats;
+        _isOffline = offline;
         _activeServerUrl = url;
         _isServerOnline = res['success'] == true;
         _latencyMs = res['latencyMs'] as int?;
@@ -211,7 +222,7 @@ class _HomeDashboardViewState extends State<_HomeDashboardView> {
                 context,
                 MaterialPageRoute(builder: (_) => const SettingsScreen()),
               );
-              _checkServerPing();
+              _loadDashboardData();
             },
           ),
         ],
@@ -246,30 +257,30 @@ class _HomeDashboardViewState extends State<_HomeDashboardView> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         InkWell(
-                          onTap: _checkServerPing,
+                          onTap: _loadDashboardData,
                           borderRadius: BorderRadius.circular(20),
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                             decoration: BoxDecoration(
-                              color: (_isServerOnline == true ? Colors.green : Colors.orange).withAlpha(50),
+                              color: (_isOffline ? Colors.blue : (_isServerOnline == true ? Colors.green : Colors.orange)).withAlpha(50),
                               borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: (_isServerOnline == true ? Colors.green : Colors.orange).withAlpha(100)),
+                              border: Border.all(color: (_isOffline ? Colors.blue : (_isServerOnline == true ? Colors.green : Colors.orange)).withAlpha(120)),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(
-                                  _isServerOnline == true ? Icons.cloud_done : Icons.cloud_off,
+                                  _isOffline ? Icons.phone_android : (_isServerOnline == true ? Icons.cloud_done : Icons.cloud_off),
                                   size: 14,
-                                  color: _isServerOnline == true ? Colors.greenAccent : Colors.orangeAccent,
+                                  color: _isOffline ? Colors.cyanAccent : (_isServerOnline == true ? Colors.greenAccent : Colors.orangeAccent),
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
-                                  _isServerOnline == true
-                                      ? 'Sunucu Çevrimiçi (${_latencyMs ?? 0} ms)'
-                                      : 'Cihaz İçi Motor Aktif',
+                                  _isOffline
+                                      ? '📶 %100 Çevrimdışı (Telefona Kayıt)'
+                                      : (_isServerOnline == true ? 'Sunucu Çevrimiçi (${_latencyMs ?? 0} ms)' : 'Cihaz İçi Motor Aktif'),
                                   style: TextStyle(
-                                    color: _isServerOnline == true ? Colors.greenAccent : Colors.orangeAccent,
+                                    color: _isOffline ? Colors.cyanAccent : (_isServerOnline == true ? Colors.greenAccent : Colors.orangeAccent),
                                     fontSize: 11,
                                     fontWeight: FontWeight.bold,
                                   ),
@@ -288,10 +299,45 @@ class _HomeDashboardViewState extends State<_HomeDashboardView> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      _activeServerUrl.isNotEmpty
-                          ? 'Aktif Sunucu: $_activeServerUrl\nHavalimanı, hudut kapısı ve sahada 5 katmanlı adli mikroskop ve ICAO Doc 9303 sağlama haneleri.'
-                          : 'Havalimanı, sınır kapısı ve saha operasyonlarında sahte belge tespiti, 5 katmanlı mikroskop ve kontrol hanesi doğrulaması.',
+                      _isOffline
+                          ? 'İnternetsiz bağımsız mod: Sunucular boşta tutulur, çekilen tüm fotoğraflar ve adli kararlar doğrudan telefon belleğine kaydedilir.'
+                          : 'Aktif Sunucu: $_activeServerUrl',
                       style: const TextStyle(color: Colors.white70, fontSize: 11),
+                    ),
+                    const SizedBox(height: 12),
+                    InkWell(
+                      onTap: () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const InspectionHistoryScreen()),
+                        );
+                        _loadDashboardData();
+                      },
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withAlpha(20),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Colors.white24),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(Icons.inventory_2, color: Colors.amberAccent, size: 16),
+                                const SizedBox(width: 8),
+                                Text(
+                                  'Telefonda Kayıtlı: ${_localStats["total"]} Dosya (${_localStats["approved"]} Uygun, ${_localStats["suspicious"]} Şüpheli)',
+                                  style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                                ),
+                              ],
+                            ),
+                            const Icon(Icons.arrow_forward_ios, color: Colors.white70, size: 11),
+                          ],
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -435,6 +481,22 @@ class _HomeDashboardViewState extends State<_HomeDashboardView> {
                     context,
                     MaterialPageRoute(builder: (_) => const ReportScreen()),
                   );
+                },
+              ),
+
+              // 7. Kart: Telefonda Kayıtlı Adli İnceleme Arşivi
+              _buildActionCard(
+                context: context,
+                title: '7. Telefonda Kayıtlı İnceleme Arşivi',
+                subtitle: 'İnternet bağlantısı olmadan doğrudan bu telefona kaydedilmiş ${_localStats["total"]} dosya, fotoğraflar ve adli kararlar.',
+                icon: Icons.inventory_2,
+                color: Colors.deepOrange,
+                onTap: () async {
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const InspectionHistoryScreen()),
+                  );
+                  _loadDashboardData();
                 },
               ),
             ],
