@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -403,28 +403,24 @@ namespace Sahtecilik.Services
                                         || Process.GetProcessesByName("Regula Reader").Length > 0
                                         || Process.GetProcessesByName("RegulaReaderService").Length > 0;
 
-                    // 1. Regula okuyucu takılıysa veya doğrudan 'regula' talep edildiyse:
-                    // Harici program (DocReader) açmaya GEREK KALMADAN doğrudan RegulaScanner (COM headless) ile tara
-                    if (requested == "regula" || (requested == "auto" && (regulaHw.IsPlugged || isRegulaRunning)))
+                    // 1. Doğrudan 'regula' talep edildiyse veya auto modda Regula cihazı hazırsa:
+                    if (requested == "regula" || (requested == "auto" && (regulaHw.IsPlugged || isRegulaRunning) && !regulaHw.DriverMissing))
                     {
-                        var directScan = ScanRegulaDirectly(dbContext);
+                        var directScan = ScanRegulaDirectly(dbContext) ?? TryScanRegula(dbContext);
                         if (directScan != null)
                         {
                             return directScan;
                         }
 
-                        var fallbackScan = TryScanRegula(dbContext);
-                        if (fallbackScan != null)
+                        if (requested == "regula")
                         {
-                            return fallbackScan;
+                            if (regulaHw.DriverMissing)
+                            {
+                                return new { success = false, message = "Regula optik okuyucu USB portuna takılı tespit edildi; ancak Windows sürücüsü henüz yüklenmemiş (FX3 Kod 28 hatası). Lütfen Regula Document Reader SDK & Driver Pack paketini kurunuz." };
+                            }
+                            return new { success = false, message = "Regula optik okuyucu hazır; ancak belgeden veri okunamadı. Lütfen pasaportu cihaz camına yerleştiriniz." };
                         }
-
-                        if (regulaHw.DriverMissing)
-                        {
-                            return new { success = false, message = "Regula optik okuyucu USB portuna takılı tespit edildi; ancak Windows sürücüsü henüz yüklenmemiş (FX3 Kod 28 hatası). Lütfen Regula Document Reader SDK & Driver Pack paketini kurunuz." };
-                        }
-
-                        return new { success = false, message = "Regula optik okuyucu hazır; ancak belgeden veri okunamadı. Lütfen pasaportu cihaz camına yerleştiriniz." };
+                        // auto modundaysa burada takılma, aşağıya devam edip 3M okuyucusunu dene!
                     }
 
                 // 2. 3M / Gemalto donanım tarayıcısını dene
@@ -487,7 +483,15 @@ namespace Sahtecilik.Services
                         bool success = (bool?)jsonObj["success"] ?? false;
                         if (!success)
                         {
-                            string msg = (string)jsonObj["message"] ?? "Optik okuyucudan gÃ¶rÃ¼ntÃ¼ alÄ±namadÄ±.";
+                            if (requested == "auto")
+                            {
+                                var regDirect = ScanRegulaDirectly(dbContext) ?? TryScanRegula(dbContext);
+                                if (regDirect != null)
+                                {
+                                    return regDirect;
+                                }
+                            }
+                            string msg = (string)jsonObj["message"] ?? "Optik okuyucudan görüntü alınamadı.";
                             return new { success = false, message = msg };
                         }
 

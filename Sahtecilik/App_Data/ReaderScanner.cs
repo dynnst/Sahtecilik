@@ -21,10 +21,23 @@ namespace Sahtecilik.ReaderScanner
 
         static string FindSdkBinDir()
         {
-            // 1. Bilinen standart yolları kontrol et
-            foreach (var dir in possibleBinDirs)
+            string appDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) ?? AppDomain.CurrentDomain.BaseDirectory;
+            string[] localDirs = new string[]
             {
-                if (Directory.Exists(dir) && File.Exists(Path.Combine(dir, "MMMReaderDotNet40.dll")))
+                Path.Combine(appDir, "3M"),
+                Path.Combine(appDir, "App_Data", "3M"),
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "3M"),
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "App_Data", "3M"),
+                appDir,
+                @"C:\Program Files (x86)\Thales\Gemalto Document Reader SDK\3.7.1.18\Bin",
+                @"C:\Program Files\Thales\Gemalto Document Reader SDK\3.7.1.18\Bin",
+                @"C:\Program Files (x86)\3M\3M Page Reader",
+                @"C:\Program Files\3M\3M Page Reader"
+            };
+
+            foreach (var dir in localDirs)
+            {
+                if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir) && File.Exists(Path.Combine(dir, "MMMReaderDotNet40.dll")))
                 {
                     return dir;
                 }
