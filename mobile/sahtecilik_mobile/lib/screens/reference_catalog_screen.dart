@@ -483,7 +483,6 @@ class _ReferenceCatalogScreenState extends State<ReferenceCatalogScreen> {
       ),
     );
   }
-  }
 
   Widget _buildLayerPill(String label, bool isAvailable, Color color) {
     return Container(
