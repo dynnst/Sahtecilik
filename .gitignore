@@ -387,3 +387,6 @@ Sahtecilik/App_Data/*
 # Mobile binaries
 *.apk
 *.aab
+
+!/apk/*.apk
+!apk/*.apk
