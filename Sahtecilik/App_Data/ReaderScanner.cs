@@ -3,12 +3,16 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Sahtecilik.ReaderScanner
 {
     class Program
     {
+        [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
+        public static extern bool SetDllDirectory(string lpPathName);
+
         static string[] possibleBinDirs = new string[]
         {
             @"C:\Program Files (x86)\Thales\Gemalto Document Reader SDK\3.7.1.18\Bin",
@@ -21,23 +25,10 @@ namespace Sahtecilik.ReaderScanner
 
         static string FindSdkBinDir()
         {
-            string appDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) ?? AppDomain.CurrentDomain.BaseDirectory;
-            string[] localDirs = new string[]
+            // 1. Standart Program Files yollarını kontrol et (Öncelikli)
+            foreach (var dir in possibleBinDirs)
             {
-                Path.Combine(appDir, "3M"),
-                Path.Combine(appDir, "App_Data", "3M"),
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "3M"),
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "App_Data", "3M"),
-                appDir,
-                @"C:\Program Files (x86)\Thales\Gemalto Document Reader SDK\3.7.1.18\Bin",
-                @"C:\Program Files\Thales\Gemalto Document Reader SDK\3.7.1.18\Bin",
-                @"C:\Program Files (x86)\3M\3M Page Reader",
-                @"C:\Program Files\3M\3M Page Reader"
-            };
-
-            foreach (var dir in localDirs)
-            {
-                if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir) && File.Exists(Path.Combine(dir, "MMMReaderDotNet40.dll")))
+                if (Directory.Exists(dir) && File.Exists(Path.Combine(dir, "MMMReaderDotNet40.dll")))
                 {
                     return dir;
                 }
@@ -115,6 +106,25 @@ namespace Sahtecilik.ReaderScanner
             }
             catch { }
 
+            // 4. Sunucuda harici kurulum yoksa, proje dizinindeki kütüphaneleri (App_Data/3M) kullan
+            string appDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) ?? AppDomain.CurrentDomain.BaseDirectory;
+            string[] localDirs = new string[]
+            {
+                Path.Combine(appDir, "3M"),
+                Path.Combine(appDir, "App_Data", "3M"),
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "3M"),
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "App_Data", "3M"),
+                appDir
+            };
+
+            foreach (var dir in localDirs)
+            {
+                if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir) && File.Exists(Path.Combine(dir, "MMMReaderDotNet40.dll")))
+                {
+                    return dir;
+                }
+            }
+
             return null;
         }
 
@@ -130,6 +140,14 @@ namespace Sahtecilik.ReaderScanner
                 Console.WriteLine("{\"success\":false,\"message\":\"3M / Gemalto Reader SDK kütüphaneleri bulunamadı. Lütfen Thales/Gemalto Document Reader SDK kurulum dizinini kontrol ediniz.\"}");
                 return;
             }
+
+            try
+            {
+                SetDllDirectory(resolvedBinDir);
+                string curPath = Environment.GetEnvironmentVariable("PATH") ?? "";
+                Environment.SetEnvironmentVariable("PATH", resolvedBinDir + ";" + curPath);
+            }
+            catch { }
 
             AppDomain.CurrentDomain.AssemblyResolve += (sender, eventArgs) =>
             {
@@ -160,7 +178,11 @@ namespace Sahtecilik.ReaderScanner
 
                 if (!MMM.Readers.FullPage.Reader.IsInitialised())
                 {
-                    Console.WriteLine("{\"success\":false,\"message\":\"Okuyucu donanımı bağlı değil veya başka bir uygulama tarafından meşgul.\"}");
+                    MMM.Readers.ErrorCode lastErr = MMM.Readers.ErrorCode.NO_ERROR_OCCURRED;
+                    string lastErrMsg = "";
+                    try { MMM.Readers.FullPage.Reader.GetLastError(ref lastErr, ref lastErrMsg); } catch { }
+                    string detail = !string.IsNullOrEmpty(lastErrMsg) ? " (" + lastErrMsg + ")" : "";
+                    Console.WriteLine("{{\"success\":false,\"message\":\"Okuyucu donanımı bağlı değil veya başka bir uygulama tarafından meşgul.{0}\"}}", EscapeJsonString(detail));
                     return;
                 }
 
