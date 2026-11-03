@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import '../services/local_reference_service.dart';
 import '../services/mobile_scraper_service.dart';
@@ -116,6 +117,10 @@ class _AddReferenceScreenState extends State<AddReferenceScreen> {
             _descriptionController.text = res.detectedDescription!;
           }
         });
+
+        if (res.images.isNotEmpty) {
+          _autoAssignScrapedLayers();
+        }
 
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -677,6 +682,19 @@ class _AddReferenceScreenState extends State<AddReferenceScreen> {
                     filled: true,
                     fillColor: Colors.black38,
                     prefixIcon: const Icon(Icons.link, size: 16, color: Colors.blueAccent),
+                    suffixIcon: IconButton(
+                      icon: const Icon(Icons.content_paste, size: 16, color: Colors.amberAccent),
+                      tooltip: 'Panodan Yapıştır',
+                      onPressed: () async {
+                        final data = await Clipboard.getData(Clipboard.kTextPlain);
+                        if (data?.text != null && data!.text!.trim().isNotEmpty) {
+                          _urlController.text = data.text!.trim();
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(duration: Duration(milliseconds: 700), content: Text('Panodaki bağlantı yapıştırıldı.')),
+                          );
+                        }
+                      },
+                    ),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
                   ),
                 ),
