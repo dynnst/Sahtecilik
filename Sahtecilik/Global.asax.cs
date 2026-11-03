@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Configuration;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Web;
 using System.Web.Mvc;
 using System.Web.Optimization;
@@ -42,13 +43,45 @@ namespace Sahtecilik
             RouteConfig.RegisterRoutes(RouteTable.Routes);
             BundleConfig.RegisterBundles(BundleTable.Bundles);
 
-            // No third-party SDK path handling required.
+            // Güvenlik protokolleri ve Polnet iç ağ SSL yapılandırması
+            Services.ReferenceScraperService.ConfigureSecurityProtocols();
         }
 
-        // ? Rol bilgisini authentication cookie'sinden ��kart
+        protected void Application_Error(object sender, EventArgs e)
+        {
+            var ex = Server.GetLastError();
+            if (ex == null) return;
+
+            try
+            {
+                var logDir = Server.MapPath("~/App_Data/Logs");
+                if (!Directory.Exists(logDir)) Directory.CreateDirectory(logDir);
+
+                var logPath = Path.Combine(logDir, "error_log.txt");
+                var sb = new StringBuilder();
+                sb.AppendLine("================================================================================");
+                sb.AppendLine($"[ZAMAN]: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+                sb.AppendLine($"[URL]: {Request?.HttpMethod} {Request?.RawUrl}");
+                sb.AppendLine($"[IP]: {Request?.UserHostAddress}");
+                sb.AppendLine($"[HATA]: {ex.GetType().FullName} - {ex.Message}");
+                if (ex.InnerException != null)
+                {
+                    sb.AppendLine($"[İÇ HATA]: {ex.InnerException.GetType().FullName} - {ex.InnerException.Message}");
+                }
+                sb.AppendLine("[STACK TRACE]:");
+                sb.AppendLine(ex.ToString());
+                sb.AppendLine();
+
+                File.AppendAllText(logPath, sb.ToString(), Encoding.UTF8);
+
+                HttpContext.Current.Items["LastError"] = ex;
+            }
+            catch { }
+        }
+
+        // Rol bilgisini authentication cookie'sinden çıkart
         protected void Application_PostAuthenticateRequest(Object sender, EventArgs e)
         {
-            // E�er kullan�c� authentication cookie'si varsa
             if (Request.IsAuthenticated)
             {
                 var authCookie = Request.Cookies[FormsAuthentication.FormsCookieName];
@@ -56,31 +89,25 @@ namespace Sahtecilik
                 {
                     try
                     {
-                        // Cookie'yi decrypt et
                         var authTicket = FormsAuthentication.Decrypt(authCookie.Value);
                         if (authTicket != null)
                         {
-                            // userData alan�ndan rol bilgisini al
                             var roles = authTicket.UserData.Split(',');
-                            
-                            // GenericPrincipal olu�tur ve rol bilgisini ekle
                             var principal = new System.Security.Principal.GenericPrincipal(
                                 new System.Security.Principal.GenericIdentity(authTicket.Name),
                                 roles
                             );
 
-                            // Context'e ata
                             Context.User = principal;
                             System.Threading.Thread.CurrentPrincipal = principal;
                         }
                     }
                     catch
                     {
-                        // Cookie decrypt hatas� durumunda - sessizce devam et
+                        // Cookie decrypt hatası durumunda - sessizce devam et
                     }
                 }
             }
         }
     }
 }
-

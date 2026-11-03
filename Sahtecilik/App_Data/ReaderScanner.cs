@@ -167,6 +167,14 @@ namespace Sahtecilik.ReaderScanner
         {
             try
             {
+                // 3M OutputWedgeSysTray donanım portunu meşgul ediyorsa geçici olarak durdur
+                var runningWedges = System.Diagnostics.Process.GetProcessesByName("OutputWedgeSysTray");
+                if (runningWedges.Length > 0)
+                {
+                    foreach (var p in runningWedges) { try { p.Kill(); } catch { } }
+                    System.Threading.Thread.Sleep(300);
+                }
+
                 MMM.Readers.FullPage.Reader.EnableLogging(false, 0, 0, "ReaderScanner.log");
 
                 var initRes = MMM.Readers.FullPage.Reader.Initialise(null, null, null, null, false, false);
@@ -178,12 +186,16 @@ namespace Sahtecilik.ReaderScanner
 
                 if (!MMM.Readers.FullPage.Reader.IsInitialised())
                 {
-                    MMM.Readers.ErrorCode lastErr = MMM.Readers.ErrorCode.NO_ERROR_OCCURRED;
-                    string lastErrMsg = "";
-                    try { MMM.Readers.FullPage.Reader.GetLastError(ref lastErr, ref lastErrMsg); } catch { }
-                    string detail = !string.IsNullOrEmpty(lastErrMsg) ? " (" + lastErrMsg + ")" : "";
-                    Console.WriteLine("{{\"success\":false,\"message\":\"Okuyucu donanımı bağlı değil veya başka bir uygulama tarafından meşgul.{0}\"}}", EscapeJsonString(detail));
-                    return;
+                    System.Threading.Thread.Sleep(400);
+                    if (!MMM.Readers.FullPage.Reader.IsInitialised())
+                    {
+                        MMM.Readers.ErrorCode lastErr = MMM.Readers.ErrorCode.NO_ERROR_OCCURRED;
+                        string lastErrMsg = "";
+                        try { MMM.Readers.FullPage.Reader.GetLastError(ref lastErr, ref lastErrMsg); } catch { }
+                        string detail = !string.IsNullOrEmpty(lastErrMsg) ? " (" + lastErrMsg + ")" : "";
+                        Console.WriteLine("{{\"success\":false,\"message\":\"Okuyucu donanımı bağlı değil veya başka bir uygulama tarafından meşgul.{0}\"}}", EscapeJsonString(detail));
+                        return;
+                    }
                 }
 
                 if (args.Length > 0 && args[0] == "--status")

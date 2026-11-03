@@ -2176,6 +2176,80 @@ namespace Sahtecilik.Controllers
             return LargeJson(OpticalDeviceManager.ScanWithImages(_dbContext, deviceType), JsonRequestBehavior.DenyGet);
         }
 
+        [HttpGet]
+        [AllowAnonymous]
+        public ActionResult DownloadBridgePackage()
+        {
+            try
+            {
+                var appData = Server.MapPath("~/App_Data");
+                var bridgeExe = Path.Combine(appData, "EgmReaderBridge.exe");
+                var bridgeVbs = Path.Combine(appData, "Kopru_Arka_Planda_Baslat.vbs");
+                var bridgeBat = Path.Combine(appData, "Masaustu_Kopru_Kur.bat");
+
+                using (var ms = new MemoryStream())
+                {
+                    using (var archive = new System.IO.Compression.ZipArchive(ms, System.IO.Compression.ZipArchiveMode.Create, true))
+                    {
+                        if (System.IO.File.Exists(bridgeExe))
+                        {
+                            var entry = archive.CreateEntry("EgmReaderBridge.exe", System.IO.Compression.CompressionLevel.Optimal);
+                            using (var entryStream = entry.Open())
+                            using (var fileStream = System.IO.File.OpenRead(bridgeExe))
+                            {
+                                fileStream.CopyTo(entryStream);
+                            }
+                        }
+
+                        if (System.IO.File.Exists(bridgeVbs))
+                        {
+                            var entry = archive.CreateEntry("Kopru_Arka_Planda_Baslat.vbs", System.IO.Compression.CompressionLevel.Optimal);
+                            using (var entryStream = entry.Open())
+                            using (var fileStream = System.IO.File.OpenRead(bridgeVbs))
+                            {
+                                fileStream.CopyTo(entryStream);
+                            }
+                        }
+
+                        if (System.IO.File.Exists(bridgeBat))
+                        {
+                            var entry = archive.CreateEntry("Masaustu_Kopru_Kur.bat", System.IO.Compression.CompressionLevel.Optimal);
+                            using (var entryStream = entry.Open())
+                            using (var fileStream = System.IO.File.OpenRead(bridgeBat))
+                            {
+                                fileStream.CopyTo(entryStream);
+                            }
+                        }
+
+                        var readmeEntry = archive.CreateEntry("KULLANIM_KILAVUZU.txt", System.IO.Compression.CompressionLevel.Optimal);
+                        using (var entryStream = readmeEntry.Open())
+                        using (var writer = new StreamWriter(entryStream, System.Text.Encoding.UTF8))
+                        {
+                            writer.WriteLine("====================================================================");
+                            writer.WriteLine("  EGM PASAPORT VE ADLI BELGE INCELEME SISTEMI");
+                            writer.WriteLine("  Masaustu Optik Okuyucu Donanim Koprusu (3M / Regula / Desko)");
+                            writer.WriteLine("====================================================================");
+                            writer.WriteLine();
+                            writer.WriteLine("KURULUM:");
+                            writer.WriteLine("1. Bu arsivdeki tum dosyalari masaustunde bir klasore cikartiniz.");
+                            writer.WriteLine("2. 'Masaustu_Kopru_Kur.bat' dosyasina cift tiklayiniz.");
+                            writer.WriteLine("3. Kopru arka planda calismaya baslayacak ve bilgisayar her acildiginda");
+                            writer.WriteLine("   otomatik olarak devreye girecektir.");
+                            writer.WriteLine("4. Merkezi sunucudaki (76 vb.) web sayfasindan 'Cihazdan Oku'");
+                            writer.WriteLine("   butonuyla masanizdaki okuyucu dogrudan taranacaktir.");
+                            writer.WriteLine("====================================================================");
+                        }
+                    }
+
+                    return File(ms.ToArray(), "application/zip", "EgmOptikOkuyucuKoprusu.zip");
+                }
+            }
+            catch (Exception ex)
+            {
+                return Content("Köprü paketi oluşturulamadı: " + ex.Message);
+            }
+        }
+
         [HttpPost]
         [Authorize]
         public JsonResult SaveScanAsReferenceDocument(string visBase64, string uvBase64, string irBase64, string photoBase64, string country, string documentType, string description, string watermarkBase64 = null, string microBase64 = null)

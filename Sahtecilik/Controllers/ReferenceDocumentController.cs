@@ -1895,10 +1895,8 @@ namespace Sahtecilik.Controllers
             {
                 var uploadDir = UploadStorage.GetUploadDirectory("References");
 
-                // .NET Framework için bazı sunucularda TLS sürümü zorunluluğu olabiliyor.
-                ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls
-                    | SecurityProtocolType.Tls11
-                    | SecurityProtocolType.Tls12;
+                // .NET Framework & Polnet güvenli iletişim protokolleri yapılandırması
+                Services.ReferenceScraperService.ConfigureSecurityProtocols();
 
                 var normalizedUrl = url.Trim();
                 if (!normalizedUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
@@ -1920,6 +1918,12 @@ namespace Sahtecilik.Controllers
                 // URL'den dosyayı indir.
                 string tempPath = Path.Combine(uploadDir, $"{prefix}_{Guid.NewGuid()}_temp.bin");
                 var request = (HttpWebRequest)WebRequest.Create(uri);
+                try
+                {
+                    request.Proxy = WebRequest.GetSystemWebProxy();
+                    request.Proxy.Credentials = CredentialCache.DefaultNetworkCredentials;
+                }
+                catch { }
                 request.AllowAutoRedirect = true;
                 request.Timeout = 60000;
                 request.UserAgent = "Mozilla/5.0";
@@ -2216,6 +2220,80 @@ namespace Sahtecilik.Controllers
         public JsonResult ScanOpticalReaderWithImages(string deviceType = "auto")
         {
             return JsonLarge(OpticalDeviceManager.ScanWithImages(_dbContext, deviceType));
+        }
+
+        [HttpGet]
+        [AllowAnonymous]
+        public ActionResult DownloadBridgePackage()
+        {
+            try
+            {
+                var appData = Server.MapPath("~/App_Data");
+                var bridgeExe = Path.Combine(appData, "EgmReaderBridge.exe");
+                var bridgeVbs = Path.Combine(appData, "Kopru_Arka_Planda_Baslat.vbs");
+                var bridgeBat = Path.Combine(appData, "Masaustu_Kopru_Kur.bat");
+
+                using (var ms = new MemoryStream())
+                {
+                    using (var archive = new System.IO.Compression.ZipArchive(ms, System.IO.Compression.ZipArchiveMode.Create, true))
+                    {
+                        if (System.IO.File.Exists(bridgeExe))
+                        {
+                            var entry = archive.CreateEntry("EgmReaderBridge.exe", System.IO.Compression.CompressionLevel.Optimal);
+                            using (var entryStream = entry.Open())
+                            using (var fileStream = System.IO.File.OpenRead(bridgeExe))
+                            {
+                                fileStream.CopyTo(entryStream);
+                            }
+                        }
+
+                        if (System.IO.File.Exists(bridgeVbs))
+                        {
+                            var entry = archive.CreateEntry("Kopru_Arka_Planda_Baslat.vbs", System.IO.Compression.CompressionLevel.Optimal);
+                            using (var entryStream = entry.Open())
+                            using (var fileStream = System.IO.File.OpenRead(bridgeVbs))
+                            {
+                                fileStream.CopyTo(entryStream);
+                            }
+                        }
+
+                        if (System.IO.File.Exists(bridgeBat))
+                        {
+                            var entry = archive.CreateEntry("Masaustu_Kopru_Kur.bat", System.IO.Compression.CompressionLevel.Optimal);
+                            using (var entryStream = entry.Open())
+                            using (var fileStream = System.IO.File.OpenRead(bridgeBat))
+                            {
+                                fileStream.CopyTo(entryStream);
+                            }
+                        }
+
+                        var readmeEntry = archive.CreateEntry("KULLANIM_KILAVUZU.txt", System.IO.Compression.CompressionLevel.Optimal);
+                        using (var entryStream = readmeEntry.Open())
+                        using (var writer = new StreamWriter(entryStream, System.Text.Encoding.UTF8))
+                        {
+                            writer.WriteLine("====================================================================");
+                            writer.WriteLine("  EGM PASAPORT VE ADLİ BELGE İNCELEME SİSTEMİ");
+                            writer.WriteLine("  Masaüstü Optik Okuyucu Donanım Köprüsü (3M / Regula / Desko)");
+                            writer.WriteLine("====================================================================");
+                            writer.WriteLine();
+                            writer.WriteLine("KURULUM:");
+                            writer.WriteLine("1. Bu arşivdeki tüm dosyaları masaüstünüzde bir klasöre çıkartınız.");
+                            writer.WriteLine("2. 'Masaustu_Kopru_Kur.bat' dosyasına çift tıklayınız.");
+                            writer.WriteLine("3. Köprü otomatik olarak arka planda çalışmaya başlayacak ve");
+                            writer.WriteLine("   bilgisayar her açıldığında otomatik olarak devreye girecektir.");
+                            writer.WriteLine("4. Merkezi sunucudaki (76 vb.) web sayfasından pasaport tarama işlemini");
+                            writer.WriteLine("   masanızdaki okuyucuyla kesintisiz gerçekleştirebilirsiniz.");
+                            writer.WriteLine("====================================================================");
+                        }
+                    }
+
+                    return File(ms.ToArray(), "application/zip", "EgmOptikOkuyucuKoprusu.zip");
+                }
+            }
+            catch (Exception ex)
+            {
+                return Content("Köprü paketi oluşturulamadı: " + ex.Message);
+            }
         }
 
         private string SaveBase64Image(string base64Data, string prefix)

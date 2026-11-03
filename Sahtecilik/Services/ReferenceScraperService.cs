@@ -14,6 +14,52 @@ namespace Sahtecilik.Services
     /// </summary>
     public static class ReferenceScraperService
     {
+        public static void ConfigureSecurityProtocols()
+        {
+            try
+            {
+                // Standart TLS protokolleri (TLS 1.0, 1.1, 1.2)
+                ServicePointManager.SecurityProtocol =
+                    SecurityProtocolType.Tls |
+                    SecurityProtocolType.Tls11 |
+                    SecurityProtocolType.Tls12;
+
+                // TLS 1.3 (0x3000 = 12288) işletim sistemi ve .NET Framework 4.8 tarafından destekleniyorsa güvenle ekle
+                try
+                {
+                    ServicePointManager.SecurityProtocol |= (SecurityProtocolType)12288;
+                }
+                catch { }
+            }
+            catch
+            {
+                try
+                {
+                    ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+                }
+                catch { }
+            }
+
+            // Polnet kapalı devre ağ kök sertifikaları veya vekil sunucu (proxy) SSL denetimi için sertifika doğrulama toleransı
+            try
+            {
+                ServicePointManager.ServerCertificateValidationCallback = (sender, certificate, chain, sslPolicyErrors) => true;
+                ServicePointManager.Expect100Continue = true;
+            }
+            catch { }
+        }
+
+        private static void ConfigureRequest(HttpWebRequest request)
+        {
+            if (request == null) return;
+            try
+            {
+                request.Proxy = WebRequest.GetSystemWebProxy();
+                request.Proxy.Credentials = CredentialCache.DefaultNetworkCredentials;
+            }
+            catch { }
+        }
+
         public static object ScrapeMediaUrl(string mediaUrl, string uploadDir)
         {
             if (string.IsNullOrWhiteSpace(mediaUrl))
@@ -29,11 +75,7 @@ namespace Sahtecilik.Services
 
             try
             {
-                ServicePointManager.SecurityProtocol =
-                    SecurityProtocolType.Tls |
-                    SecurityProtocolType.Tls11 |
-                    SecurityProtocolType.Tls12 |
-                    (SecurityProtocolType)12288; // TLS 1.3
+                ConfigureSecurityProtocols();
 
                 var normalizedUrl = mediaUrl.Trim();
                 if (!normalizedUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
@@ -62,6 +104,7 @@ namespace Sahtecilik.Services
                 }
 
                 var request = (HttpWebRequest)WebRequest.Create(uri);
+                ConfigureRequest(request);
                 request.AllowAutoRedirect = true;
                 request.Timeout = 25000;
                 request.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
@@ -286,14 +329,11 @@ namespace Sahtecilik.Services
             try
             {
                 var cookies = new CookieContainer();
-                ServicePointManager.SecurityProtocol =
-                    SecurityProtocolType.Tls |
-                    SecurityProtocolType.Tls11 |
-                    SecurityProtocolType.Tls12 |
-                    (SecurityProtocolType)12288;
+                ConfigureSecurityProtocols();
 
                 // 1. GET /about to establish session and get csrf token
                 var req1 = (HttpWebRequest)WebRequest.Create("https://www.edisontd.nl/about");
+                ConfigureRequest(req1);
                 req1.CookieContainer = cookies;
                 req1.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
                 req1.Accept = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8";
@@ -313,6 +353,7 @@ namespace Sahtecilik.Services
 
                     // 2. POST /about to accept disclaimer
                     var req2 = (HttpWebRequest)WebRequest.Create("https://www.edisontd.nl/about");
+                    ConfigureRequest(req2);
                     req2.Method = "POST";
                     req2.CookieContainer = cookies;
                     req2.ContentType = "application/x-www-form-urlencoded";
@@ -332,6 +373,7 @@ namespace Sahtecilik.Services
 
                 // 3. GET target document page
                 var reqDoc = (HttpWebRequest)WebRequest.Create(uri);
+                ConfigureRequest(reqDoc);
                 reqDoc.CookieContainer = cookies;
                 reqDoc.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
                 reqDoc.Timeout = 20000;
@@ -673,12 +715,17 @@ namespace Sahtecilik.Services
 
         public static string DownloadCandidateImageAsBase64(string imageUrl)
         {
+            if (string.IsNullOrWhiteSpace(imageUrl)) return null;
+
             if (imageUrl.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
             {
                 return imageUrl;
             }
 
+            ConfigureSecurityProtocols();
+
             var req = (HttpWebRequest)WebRequest.Create(imageUrl);
+            ConfigureRequest(req);
             req.Timeout = 6000;
             req.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
             req.AllowAutoRedirect = true;

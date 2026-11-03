@@ -100,6 +100,11 @@
                     <i class="bi bi-arrow-repeat me-1"></i>
                     <span id="btn-connect-text">Cihaza Bağlan</span>
                 </button>
+
+                <!-- Masaüstü Köprüsü İndir Butonu (İstemci Bilgisayarlar İçin) -->
+                <a href="@Url.Action("DownloadBridgePackage", "ReferenceDocument")" class="btn btn-warning btn-sm rounded-pill px-3 py-2 fw-semibold shadow-sm d-none" id="btn-download-bridge-pill" title="Optik okuyucu bu bilgisayara takılı ise köprüyü indirip kurunuz">
+                    <i class="bi bi-download me-1"></i> <span>Masaüstü Köprüsü (.zip)</span>
+                </a>
             </div>
         </div>
     </div>
@@ -796,6 +801,7 @@
                 timeout: 1200
             }).done(function (bRes) {
                 if (bRes && bRes.isRunning) {
+                    $('#btn-download-bridge-pill').addClass('d-none');
                     playScanBeep(true);
                     updateOpticalStatusUI(true, '3M / Regula / Desko (Masaüstü)', 'Masanızdaki optik okuyucu hazır ve dinleniyor.');
                     btn.prop('disabled', false);
@@ -809,6 +815,8 @@
         }
 
         function connectServerDevice(deviceType, btn, btnText) {
+            var isRemote = window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
+            var msg = $('#optical-reader-message');
             $.ajax({
                 url: '@Url.Action("ConnectOpticalReader", "ReferenceDocument")',
                 type: 'POST',
@@ -819,10 +827,18 @@
                     playScanBeep(true);
                     updateOpticalStatusUI(true, res.deviceName, res.message);
                 } else {
-                    var failMsg = (res && res.message) ? res.message : 'Okuyucu servisi başlatılamadı. Lütfen USB kablosunu ve sürücülerini kontrol ediniz.';
-                    updateOpticalStatusUI(false, res ? res.deviceName : '', failMsg, res && res.regulaDriverMissing);
+                    if (isRemote) {
+                        $('#btn-download-bridge-pill').removeClass('d-none');
+                        msg.html('<div class="alert alert-warning p-2 mb-0 mt-1 small shadow-sm"><i class="bi bi-laptop me-1"></i> <strong>Okuyucu bu bilgisayara takılı ise:</strong> Web sayfasının cihazla iletişim kurabilmesi için <a href="@Url.Action("DownloadBridgePackage", "ReferenceDocument")" class="fw-bold text-dark text-decoration-underline"><i class="bi bi-download me-1"></i>Masaüstü Okuyucu Köprüsü\'nü (.zip)</a> indirip bir kez başlatınız.</div>');
+                    } else {
+                        var failMsg = (res && res.message) ? res.message : 'Okuyucu servisi başlatılamadı. Lütfen USB kablosunu ve sürücülerini kontrol ediniz.';
+                        updateOpticalStatusUI(false, res ? res.deviceName : '', failMsg, res && res.regulaDriverMissing);
+                    }
                 }
             }).fail(function () {
+                if (isRemote) {
+                    $('#btn-download-bridge-pill').removeClass('d-none');
+                }
                 updateOpticalStatusUI(false, '', 'Okuyucu donanımına ulaşılamadı. Pasaportu doğrudan cihaz camına koyabilirsiniz.', false);
             }).always(function () {
                 btn.prop('disabled', false);
@@ -831,6 +847,7 @@
         }
 
         function checkOpticalReaderStatus(notifyIfFailed) {
+            var isRemote = window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
             // 1. Önce masadaki yerel donanım köprüsünü (127.0.0.1:41102) sorgula
             $.ajax({
                 url: 'http://127.0.0.1:41102/status',
@@ -839,11 +856,14 @@
                 timeout: 1000
             }).done(function (bRes) {
                 if (bRes && bRes.isRunning) {
+                    $('#btn-download-bridge-pill').addClass('d-none');
                     updateOpticalStatusUI(true, '3M / Regula / Desko (Masaüstü)', 'Masanızdaki optik okuyucu hazır ve dinleniyor. Belgeyi doğrudan camın üzerine koyabilirsiniz.');
                     return;
                 }
+                if (isRemote) $('#btn-download-bridge-pill').removeClass('d-none');
                 checkServerStatusFallback(notifyIfFailed);
             }).fail(function () {
+                if (isRemote) $('#btn-download-bridge-pill').removeClass('d-none');
                 checkServerStatusFallback(notifyIfFailed);
             });
         }
@@ -960,8 +980,19 @@
                     } else {
                         playScanBeep(false);
                         var errMsg = (res && res.message) ? res.message : 'Okuyucudan görüntü alınamadı. Pasaportu okuyucu camına tam yerleştiriniz.';
-                        msg.html('<span class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i> ' + errMsg + '</span>');
-                        alert(errMsg);
+                        var isRemoteClient = window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
+                        if (isRemoteClient) {
+                            $('#btn-download-bridge-pill').removeClass('d-none');
+                            var clientTip = 'Masanızdaki optik okuyucu köprüsü (127.0.0.1:41102) yanıt vermedi.\n\n' +
+                                'Okuyucu bu bilgisayara takılı ise, tarayıcının cihaza erişebilmesi için "Masaüstü Okuyucu Köprüsü"nün çalışıyor olması gerekir.\n\n' +
+                                'Lütfen yukarıdaki sarı "Masaüstü Köprüsü (.zip)" butonundan indirip başlatınız.\n\n' +
+                                '(Sunucudan gelen yanıt: ' + errMsg + ')';
+                            msg.html('<div class="alert alert-warning p-2 mb-0 mt-1 small shadow-sm"><i class="bi bi-laptop me-1"></i> <strong>Masanızdaki Optik Okuyucuya Doğrudan Erişilemedi!</strong><br>Optik okuyucu bu bilgisayara bağlı ise: <a href="@Url.Action("DownloadBridgePackage", "ReferenceDocument")" class="fw-bold text-dark text-decoration-underline"><i class="bi bi-download me-1"></i>Masaüstü Okuyucu Köprüsü\'nü (.zip)</a> indirip bir kez başlatınız.</div>');
+                            alert(clientTip);
+                        } else {
+                            msg.html('<span class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i> ' + errMsg + '</span>');
+                            alert(errMsg);
+                        }
                     }
                 }).fail(function (xhr, status, error) {
                     playScanBeep(false);

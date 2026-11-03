@@ -24,7 +24,16 @@ namespace Sahtecilik.Controllers
         public ActionResult Login(string returnUrl)
         {
             if (Request.IsAuthenticated)
-                return RedirectToAction("Dashboard", "Home");
+            {
+                try
+                {
+                    return RedirectToAction("Dashboard", "Home");
+                }
+                catch
+                {
+                    FormsAuthentication.SignOut();
+                }
+            }
 
             ViewBag.ReturnUrl = returnUrl;
             return View();
@@ -38,67 +47,79 @@ namespace Sahtecilik.Controllers
 
             if (!ModelState.IsValid) return View(model);
 
-            // Sorgu artık doğrudan CEZA veritabanındaki E_User tablosuna gidiyor
-            var user = _cezaContext.E_Users.FirstOrDefault(u => u.fldSicil == model.Sicil && u.IsActive);
-
-            if (user != null)
+            try
             {
-                // Şifre hash kontrolü (CryptoHelper sınıfını kullanır)
-                bool isPasswordValid = CryptoHelper.VerifyHashedPassword(user.fldPassword, model.Password);
+                // Sorgu doğrudan CEZA veritabanındaki E_User tablosuna gidiyor
+                var user = _cezaContext.E_Users.FirstOrDefault(u => u.fldSicil == model.Sicil && u.IsActive);
 
-                if (isPasswordValid)
+                if (user != null)
                 {
-                    var issuedAt = DateTime.Now;
-                    var expiresAt = model.RememberMe
-                        ? issuedAt.AddDays(7)
-                        : issuedAt.AddHours(12);
+                    // Şifre hash kontrolü (CryptoHelper sınıfını kullanır)
+                    bool isPasswordValid = CryptoHelper.VerifyHashedPassword(user.fldPassword, model.Password);
 
-                    // Rol bilgisini içeren FormsAuthenticationTicket oluştur
-                    var authTicket = new FormsAuthenticationTicket(
-                        version: 1,
-                        name: user.fldSicil,
-                        issueDate: issuedAt,
-                        expiration: expiresAt,
-                        isPersistent: model.RememberMe,
-                        userData: user.Role
-                    );
-
-                    // Ticket'ı şifrele ve cookie oluştur
-                    string encryptedTicket = FormsAuthentication.Encrypt(authTicket);
-                    var authCookie = new HttpCookie(FormsAuthentication.FormsCookieName, encryptedTicket)
+                    if (isPasswordValid)
                     {
-                        HttpOnly = true,
-                        Secure = FormsAuthentication.RequireSSL
-                    };
+                        var issuedAt = DateTime.Now;
+                        var expiresAt = model.RememberMe
+                            ? issuedAt.AddDays(7)
+                            : issuedAt.AddHours(12);
 
-                    if (model.RememberMe)
-                    {
-                        authCookie.Expires = authTicket.Expiration;
+                        // Rol bilgisini içeren FormsAuthenticationTicket oluştur
+                        var authTicket = new FormsAuthenticationTicket(
+                            version: 1,
+                            name: user.fldSicil,
+                            issueDate: issuedAt,
+                            expiration: expiresAt,
+                            isPersistent: model.RememberMe,
+                            userData: user.Role
+                        );
+
+                        // Ticket'ı şifrele ve cookie oluştur
+                        string encryptedTicket = FormsAuthentication.Encrypt(authTicket);
+                        var authCookie = new HttpCookie(FormsAuthentication.FormsCookieName, encryptedTicket)
+                        {
+                            HttpOnly = true,
+                            Secure = FormsAuthentication.RequireSSL
+                        };
+
+                        if (model.RememberMe)
+                        {
+                            authCookie.Expires = authTicket.Expiration;
+                        }
+
+                        // Cookie'yi response'a ekle
+                        Response.Cookies.Add(authCookie);
+
+                        // Arayüzlerde (Layout vb.) hoş geldin mesajı göstermek için Session dolduruyoruz
+                        Session["UserFullName"] = $"{user.fldName} {user.fldLastName}";
+                        Session["UserRole"] = user.Role;
+                        Session["UserGate"] = user.fldBorder;
+                        Session["UserSicil"] = user.fldSicil;
+
+                        // CEZA veritabanındaki son giriş tarihini güncelle ve kaydet
+                        try
+                        {
+                            user.LastLogin = DateTime.Now;
+                            _cezaContext.SaveChanges();
+                        }
+                        catch { }
+
+                        if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
+                        {
+                            return Redirect(returnUrl);
+                        }
+                        return RedirectToAction("Dashboard", "Home");
                     }
-
-                    // Cookie'yi response'a ekle
-                    Response.Cookies.Add(authCookie);
-
-                    // Arayüzlerde (Layout vb.) hoş geldin mesajı göstermek için Session dolduruyoruz
-                    Session["UserFullName"] = $"{user.fldName} {user.fldLastName}";
-                    Session["UserRole"] = user.Role;
-                    Session["UserGate"] = user.fldBorder;
-                    Session["UserSicil"] = user.fldSicil;
-
-                    // CEZA veritabanındaki son giriş tarihini güncelle ve kaydet
-                    user.LastLogin = DateTime.Now;
-                    _cezaContext.SaveChanges();
-
-                    if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
-                    {
-                        return Redirect(returnUrl);
-                    }
-                    return RedirectToAction("Dashboard", "Home");
                 }
-            }
 
-            ModelState.AddModelError("", "Sicil numarası veya şifre hatalı.");
-            return View(model);
+                ModelState.AddModelError("", "Sicil numarası veya şifre hatalı.");
+                return View(model);
+            }
+            catch (Exception ex)
+            {
+                ModelState.AddModelError("", "Veritabanı veya kullanıcı doğrulama servisine bağlanılamadı: " + ex.Message);
+                return View(model);
+            }
         }
 
         [HttpPost]
