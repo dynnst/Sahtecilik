@@ -483,11 +483,6 @@ class ApiService {
         };
       }
     }
-          'success': false,
-          'message': 'Cihaz üzerinde analiz yapılırken hata oluştu: $err',
-        };
-      }
-    }
 
     return {
       'success': false,

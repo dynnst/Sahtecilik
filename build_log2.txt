@@ -1,0 +1,608 @@
+﻿2026-11-03T17:27:24.6036261Z Current runner version: '2.338.2'
+2026-11-03T17:27:24.6121909Z ##[group]Runner Image Provisioner
+2026-11-03T17:27:24.6123275Z Hosted Compute Agent
+2026-11-03T17:27:24.6124199Z Version: 20261021.618
+2026-11-03T17:27:24.6125154Z Commit: 21505ad2541d5be6135ed84fc33697146cf75b8e
+2026-11-03T17:27:24.6126268Z Build Date: 2026-10-21T00:45:21Z
+2026-11-03T17:27:24.6127374Z Worker ID: {7cb65b01-2bf2-44ed-a1b0-94f438b0880b}
+2026-11-03T17:27:24.6148988Z Region: westus3
+2026-11-03T17:27:24.6150012Z Cloud: Azure
+2026-11-03T17:27:24.6150829Z ##[endgroup]
+2026-11-03T17:27:24.6153143Z ##[group]Operating System
+2026-11-03T17:27:24.6154102Z Ubuntu
+2026-11-03T17:27:24.6154835Z 26.04.1
+2026-11-03T17:27:24.6156168Z LTS
+2026-11-03T17:27:24.6156951Z ##[endgroup]
+2026-11-03T17:27:24.6158065Z ##[group]Runner Image
+2026-11-03T17:27:24.6159013Z Image: ubuntu-26.04
+2026-11-03T17:27:24.6159915Z Version: 20261025.179.1
+2026-11-03T17:27:24.6161948Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261025.179/images/ubuntu/Ubuntu2604-Readme.md
+2026-11-03T17:27:24.6164468Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261025.179
+2026-11-03T17:27:24.6166059Z ##[endgroup]
+2026-11-03T17:27:24.6188226Z ##[group]GITHUB_TOKEN Permissions
+2026-11-03T17:27:24.6191435Z Contents: write
+2026-11-03T17:27:24.6192281Z Metadata: read
+2026-11-03T17:27:24.6193254Z ##[endgroup]
+2026-11-03T17:27:24.6196117Z Secret source: Actions
+2026-11-03T17:27:24.6197906Z Cache mode: write
+2026-11-03T17:27:24.6199414Z Prepare workflow directory
+2026-11-03T17:27:24.6766871Z Prepare all required actions
+2026-11-03T17:27:24.6840721Z Getting action download info
+2026-11-03T17:27:25.0233703Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-11-03T17:27:25.1149063Z Download action repository 'actions/setup-java@v4' (SHA:cf277c60eb25467037889841efdb72551f06f6c3)
+2026-11-03T17:27:25.7648061Z Download action repository 'subosito/flutter-action@v2' (SHA:1a449444c387b1966244ae4d4f8c696479add0b2)
+2026-11-03T17:27:26.1504144Z Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+2026-11-03T17:27:26.2180404Z Download action repository 'softprops/action-gh-release@v2' (SHA:3bb12739c298aeb8a4eeaf626c5b8d85266b0e65)
+2026-11-03T17:27:26.7503152Z Getting action download info
+2026-11-03T17:27:26.8652730Z Download action repository 'actions/cache@v5' (SHA:caa296126883cff596d87d8935842f9db880ef25)
+2026-11-03T17:27:27.0175383Z Complete job name: Build Android Release APK
+2026-11-03T17:27:27.0940538Z ##[group]Run actions/checkout@v4
+2026-11-03T17:27:27.0941351Z with:
+2026-11-03T17:27:27.0941866Z   ref: master
+2026-11-03T17:27:27.0942272Z   fetch-depth: 0
+2026-11-03T17:27:27.0942702Z   repository: dynnst/Sahtecilik
+2026-11-03T17:27:27.0945887Z   token: ***
+2026-11-03T17:27:27.0946282Z   ssh-strict: true
+2026-11-03T17:27:27.0946703Z   ssh-user: git
+2026-11-03T17:27:27.0947168Z   persist-credentials: true
+2026-11-03T17:27:27.0947619Z   clean: true
+2026-11-03T17:27:27.0948369Z   sparse-checkout-cone-mode: true
+2026-11-03T17:27:27.0948843Z   fetch-tags: false
+2026-11-03T17:27:27.0949291Z   show-progress: true
+2026-11-03T17:27:27.0949696Z   lfs: false
+2026-11-03T17:27:27.0950061Z   submodules: false
+2026-11-03T17:27:27.0950525Z   set-safe-directory: true
+2026-11-03T17:27:27.0950992Z   allow-unsafe-pr-checkout: false
+2026-11-03T17:27:27.0951814Z ##[endgroup]
+2026-11-03T17:27:27.3847141Z Syncing repository: dynnst/Sahtecilik
+2026-11-03T17:27:27.3850327Z ##[group]Getting Git version info
+2026-11-03T17:27:27.3851613Z Working directory is '/home/runner/work/Sahtecilik/Sahtecilik'
+2026-11-03T17:27:27.3853087Z [command]/usr/bin/git version
+2026-11-03T17:27:27.3877343Z git version 2.56.0
+2026-11-03T17:27:27.3921212Z ##[endgroup]
+2026-11-03T17:27:27.3951004Z Temporarily overriding HOME='/home/runner/work/_temp/d36a7a8a-2713-483b-a900-01c48273f9e0' before making global git config changes
+2026-11-03T17:27:27.3959302Z Adding repository directory to the temporary git global config as a safe directory
+2026-11-03T17:27:27.3989363Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Sahtecilik/Sahtecilik
+2026-11-03T17:27:27.4049206Z Deleting the contents of '/home/runner/work/Sahtecilik/Sahtecilik'
+2026-11-03T17:27:27.4051305Z ##[group]Initializing the repository
+2026-11-03T17:27:27.4069050Z [command]/usr/bin/git init /home/runner/work/Sahtecilik/Sahtecilik
+2026-11-03T17:27:27.4248249Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-11-03T17:27:27.4259122Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-11-03T17:27:27.4269417Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-11-03T17:27:27.4278511Z hint: call:
+2026-11-03T17:27:27.4279404Z hint:
+2026-11-03T17:27:27.4280377Z hint: 	git config --global init.defaultBranch <name>
+2026-11-03T17:27:27.4281515Z hint:
+2026-11-03T17:27:27.4289305Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-11-03T17:27:27.4291314Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-11-03T17:27:27.4292606Z hint:
+2026-11-03T17:27:27.4293546Z hint: 	git branch -m <name>
+2026-11-03T17:27:27.4294471Z hint:
+2026-11-03T17:27:27.4295550Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-11-03T17:27:27.4297544Z Initialized empty Git repository in /home/runner/work/Sahtecilik/Sahtecilik/.git/
+2026-11-03T17:27:27.4300747Z [command]/usr/bin/git remote add origin https://github.com/dynnst/Sahtecilik
+2026-11-03T17:27:27.4377237Z ##[endgroup]
+2026-11-03T17:27:27.4379086Z ##[group]Disabling automatic garbage collection
+2026-11-03T17:27:27.4380492Z [command]/usr/bin/git config --local gc.auto 0
+2026-11-03T17:27:27.4432667Z ##[endgroup]
+2026-11-03T17:27:27.4434498Z ##[group]Setting up auth
+2026-11-03T17:27:27.4435933Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-11-03T17:27:27.4486384Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-11-03T17:27:27.5075270Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-11-03T17:27:27.5110838Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-11-03T17:27:27.5324289Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-11-03T17:27:27.5356862Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-11-03T17:27:27.5621382Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-11-03T17:27:27.5689478Z ##[endgroup]
+2026-11-03T17:27:27.5704207Z ##[group]Fetching the repository
+2026-11-03T17:27:27.5705637Z [command]/usr/bin/git -c protocol.version=2 fetch --prune --no-recurse-submodules origin +refs/heads/*:refs/remotes/origin/* +refs/tags/*:refs/tags/*
+2026-11-03T17:27:48.6619847Z From https://github.com/dynnst/Sahtecilik
+2026-11-03T17:27:48.6640418Z  * [new branch]      master     -> origin/master
+2026-11-03T17:27:48.6659663Z ##[endgroup]
+2026-11-03T17:27:48.6669465Z ##[group]Determining the checkout info
+2026-11-03T17:27:48.6670997Z [command]/usr/bin/git branch --list --remote origin/master
+2026-11-03T17:27:48.6688755Z   origin/master
+2026-11-03T17:27:48.6708958Z ##[endgroup]
+2026-11-03T17:27:48.6719140Z [command]/usr/bin/git sparse-checkout disable
+2026-11-03T17:27:48.6753509Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-11-03T17:27:48.6822111Z ##[group]Checking out the ref
+2026-11-03T17:27:48.6823351Z [command]/usr/bin/git checkout --progress --force -B master refs/remotes/origin/master
+2026-11-03T17:27:49.1106574Z Reset branch 'master'
+2026-11-03T17:27:49.1128837Z branch 'master' set up to track 'origin/master'.
+2026-11-03T17:27:49.1131488Z ##[endgroup]
+2026-11-03T17:27:49.1171565Z [command]/usr/bin/git log -1 --format=%H
+2026-11-03T17:27:49.1196632Z c46c19e97f6eb41e057dc678980a1675569c98e2
+2026-11-03T17:27:49.1596383Z ##[group]Run actions/setup-java@v4
+2026-11-03T17:27:49.1596945Z with:
+2026-11-03T17:27:49.1597316Z   distribution: temurin
+2026-11-03T17:27:49.1597888Z   java-version: 17
+2026-11-03T17:27:49.1598252Z   java-package: jdk
+2026-11-03T17:27:49.1598643Z   check-latest: false
+2026-11-03T17:27:49.1599036Z   server-id: github
+2026-11-03T17:27:49.1599408Z   server-username: GITHUB_ACTOR
+2026-11-03T17:27:49.1599873Z   server-password: GITHUB_TOKEN
+2026-11-03T17:27:49.1600331Z   overwrite-settings: true
+2026-11-03T17:27:49.1600743Z   job-status: success
+2026-11-03T17:27:49.1604279Z   token: ***
+2026-11-03T17:27:49.1604504Z ##[endgroup]
+2026-11-03T17:27:49.3608674Z ##[warning]setup-java v4 is deprecated and will no longer receive updates. Please migrate to actions/setup-java@v5.
+2026-11-03T17:27:49.3633829Z ##[group]Installed distributions
+2026-11-03T17:27:49.3739643Z Resolved Java 17.0.21+9 from tool-cache
+2026-11-03T17:27:49.3740564Z Setting Java 17.0.21+9 as the default
+2026-11-03T17:27:49.3749626Z (node:2160) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-11-03T17:27:49.3750949Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-11-03T17:27:49.3754481Z Creating toolchains.xml for JDK version 17 from temurin
+2026-11-03T17:27:49.3826399Z Writing to /home/runner/.m2/toolchains.xml
+2026-11-03T17:27:49.3827046Z 
+2026-11-03T17:27:49.3827279Z Java configuration:
+2026-11-03T17:27:49.3827908Z   Distribution: temurin
+2026-11-03T17:27:49.3828431Z   Version: 17.0.21+9
+2026-11-03T17:27:49.3829081Z   Path: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-03T17:27:49.3829719Z 
+2026-11-03T17:27:49.3830285Z ##[endgroup]
+2026-11-03T17:27:49.3871087Z Creating settings.xml with server-id: github
+2026-11-03T17:27:49.3905436Z Writing to /home/runner/.m2/settings.xml
+2026-11-03T17:27:49.4383878Z ##[group]Run subosito/flutter-action@v2
+2026-11-03T17:27:49.4384549Z with:
+2026-11-03T17:27:49.4384960Z   channel: stable
+2026-11-03T17:27:49.4385481Z   cache: true
+2026-11-03T17:27:49.4385834Z   architecture: X64
+2026-11-03T17:27:49.4386189Z   pub-cache-path: default
+2026-11-03T17:27:49.4386677Z   dry-run: false
+2026-11-03T17:27:49.4387146Z   git-source: https://github.com/flutter/flutter.git
+2026-11-03T17:27:49.4387934Z env:
+2026-11-03T17:27:49.4388500Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-03T17:27:49.4389505Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-03T17:27:49.4390406Z ##[endgroup]
+2026-11-03T17:27:49.4471078Z ##[start-action display=Make yq tool available on Windows runners;id=__subosito_flutter-action.__run]
+2026-11-03T17:27:49.4482113Z ##[end-action id=__subosito_flutter-action.__run;outcome=skipped;conclusion=skipped;duration_ms=0]
+2026-11-03T17:27:49.4484355Z ##[start-action display=Make setup script executable;id=__subosito_flutter-action.__run_2]
+2026-11-03T17:27:49.4521542Z ##[group]Run chmod +x "$GITHUB_ACTION_PATH/setup.sh"
+2026-11-03T17:27:49.4522047Z [36;1mchmod +x "$GITHUB_ACTION_PATH/setup.sh"[0m
+2026-11-03T17:27:49.4546549Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-11-03T17:27:49.4546900Z env:
+2026-11-03T17:27:49.4547213Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-03T17:27:49.4547957Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-03T17:27:49.4548337Z ##[endgroup]
+2026-11-03T17:27:49.4656709Z ##[end-action id=__subosito_flutter-action.__run_2;outcome=success;conclusion=success;duration_ms=17]
+2026-11-03T17:27:49.4659308Z ##[start-action display=Set action inputs;id=__subosito_flutter-action.flutter-action]
+2026-11-03T17:27:49.4698485Z ##[group]Run $GITHUB_ACTION_PATH/setup.sh -p \
+2026-11-03T17:27:49.4698873Z [36;1m$GITHUB_ACTION_PATH/setup.sh -p \[0m
+2026-11-03T17:27:49.4699187Z [36;1m  -n '' \[0m
+2026-11-03T17:27:49.4699397Z [36;1m  -f '' \[0m
+2026-11-03T17:27:49.4699601Z [36;1m  -a 'X64' \[0m
+2026-11-03T17:27:49.4699813Z [36;1m  -k '' \[0m
+2026-11-03T17:27:49.4700017Z [36;1m  -c '' \[0m
+2026-11-03T17:27:49.4700219Z [36;1m  -l '' \[0m
+2026-11-03T17:27:49.4700429Z [36;1m  -d 'default' \[0m
+2026-11-03T17:27:49.4700739Z [36;1m  -g 'https://github.com/flutter/flutter.git' \[0m
+2026-11-03T17:27:49.4701057Z [36;1m  stable[0m
+2026-11-03T17:27:49.4718760Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-11-03T17:27:49.4719095Z env:
+2026-11-03T17:27:49.4719405Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-03T17:27:49.4719881Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-03T17:27:49.4720254Z ##[endgroup]
+2026-11-03T17:27:49.6292198Z ##[end-action id=__subosito_flutter-action.flutter-action;outcome=success;conclusion=success;duration_ms=163]
+2026-11-03T17:27:49.6297537Z ##[start-action display=Cache Flutter;id=__subosito_flutter-action.cache-flutter]
+2026-11-03T17:27:49.6351620Z ##[group]Run actions/cache@v5
+2026-11-03T17:27:49.6351886Z with:
+2026-11-03T17:27:49.6352146Z   path: /opt/hostedtoolcache/flutter/stable-3.47.9-x64
+2026-11-03T17:27:49.6352617Z   key: flutter-linux-stable-3.47.9-x64-c197ca5199e9ee5661e865596c9c07294dfab51c
+2026-11-03T17:27:49.6353052Z   enableCrossOsArchive: false
+2026-11-03T17:27:49.6353318Z   fail-on-cache-miss: false
+2026-11-03T17:27:49.6353559Z   lookup-only: false
+2026-11-03T17:27:49.6353775Z   save-always: false
+2026-11-03T17:27:49.6353982Z env:
+2026-11-03T17:27:49.6354281Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-03T17:27:49.6354771Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-03T17:27:49.6355143Z ##[endgroup]
+2026-11-03T17:27:50.0451982Z Cache not found for input keys: flutter-linux-stable-3.47.9-x64-c197ca5199e9ee5661e865596c9c07294dfab51c
+2026-11-03T17:27:50.0506987Z ##[end-action id=__subosito_flutter-action.cache-flutter;outcome=success;conclusion=success;duration_ms=420]
+2026-11-03T17:27:50.0509970Z ##[start-action display=Cache pub dependencies;id=__subosito_flutter-action.cache-pub]
+2026-11-03T17:27:50.1727356Z ##[group]Run actions/cache@v5
+2026-11-03T17:27:50.1727623Z with:
+2026-11-03T17:27:50.1728659Z   path: /home/runner/.pub-cache
+2026-11-03T17:27:50.1729092Z   key: flutter-pub-linux-stable-3.47.9-x64-c197ca5199e9ee5661e865596c9c07294dfab51c-
+2026-11-03T17:27:50.1729547Z   enableCrossOsArchive: false
+2026-11-03T17:27:50.1729812Z   fail-on-cache-miss: false
+2026-11-03T17:27:50.1730055Z   lookup-only: false
+2026-11-03T17:27:50.1730285Z   save-always: false
+2026-11-03T17:27:50.1730494Z env:
+2026-11-03T17:27:50.1730798Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-03T17:27:50.1731276Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-03T17:27:50.1731665Z ##[endgroup]
+2026-11-03T17:27:50.5660982Z Cache not found for input keys: flutter-pub-linux-stable-3.47.9-x64-c197ca5199e9ee5661e865596c9c07294dfab51c-
+2026-11-03T17:27:50.5757466Z ##[end-action id=__subosito_flutter-action.cache-pub;outcome=success;conclusion=success;duration_ms=524]
+2026-11-03T17:27:50.5761811Z ##[start-action display=Run setup script;id=__subosito_flutter-action.__run_3]
+2026-11-03T17:27:50.5800122Z ##[group]Run $GITHUB_ACTION_PATH/setup.sh \
+2026-11-03T17:27:50.5800469Z [36;1m$GITHUB_ACTION_PATH/setup.sh \[0m
+2026-11-03T17:27:50.5800752Z [36;1m  -n '3.47.9' \[0m
+2026-11-03T17:27:50.5800984Z [36;1m  -a 'x64' \[0m
+2026-11-03T17:27:50.5801281Z [36;1m  -c '/opt/hostedtoolcache/flutter/stable-3.47.9-x64' \[0m
+2026-11-03T17:27:50.5801634Z [36;1m  -d '/home/runner/.pub-cache' \[0m
+2026-11-03T17:27:50.5801899Z [36;1m  stable[0m
+2026-11-03T17:27:50.5820627Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-11-03T17:27:50.5821110Z env:
+2026-11-03T17:27:50.5821443Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-03T17:27:50.5821927Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-03T17:27:50.5822298Z ##[endgroup]
+2026-11-03T17:27:50.7102979Z   % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
+2026-11-03T17:27:50.7103914Z                                  Dload  Upload  Total   Spent   Left   Speed
+2026-11-03T17:27:50.7104604Z 
+2026-11-03T17:27:51.7087013Z   0      0   0      0   0      0      0      0                              0
+2026-11-03T17:27:52.7079108Z  21  1.47G  21 329.6M   0      0 329.8M      0   00:04           00:04 329.6M
+2026-11-03T17:27:53.7068782Z  45  1.47G  45 679.2M   0      0 339.9M      0   00:04   00:01   00:03 339.8M
+2026-11-03T17:27:54.7121695Z  63  1.47G  63 958.6M   0      0 319.8M      0   00:04   00:02   00:02 319.7M
+2026-11-03T17:27:55.1045414Z  89  1.47G  89  1.31G   0      0 336.1M      0   00:04   00:03   00:01 336.0M
+2026-11-03T17:27:55.1050011Z 100  1.47G 100  1.47G   0      0 343.4M      0   00:04   00:04         336.0M
+2026-11-03T17:27:55.1051904Z 100  1.47G 100  1.47G   0      0 343.4M      0   00:04   00:04         336.0M
+2026-11-03T17:27:55.1052549Z 100  1.47G 100  1.47G   0      0 343.4M      0   00:04   00:04         336.0M
+2026-11-03T17:28:25.4559743Z ##[end-action id=__subosito_flutter-action.__run_3;outcome=success;conclusion=success;duration_ms=34879]
+2026-11-03T17:28:25.4649925Z ##[group]Run flutter clean
+2026-11-03T17:28:25.4650436Z [36;1mflutter clean[0m
+2026-11-03T17:28:25.4650848Z [36;1mflutter pub get[0m
+2026-11-03T17:28:25.4674440Z shell: /usr/bin/bash -e {0}
+2026-11-03T17:28:25.4674729Z env:
+2026-11-03T17:28:25.4675045Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-03T17:28:25.4675539Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-03T17:28:25.4676039Z   FLUTTER_ROOT: /opt/hostedtoolcache/flutter/stable-3.47.9-x64/flutter
+2026-11-03T17:28:25.4676416Z   PUB_CACHE: /home/runner/.pub-cache
+2026-11-03T17:28:25.4676675Z ##[endgroup]
+2026-11-03T17:28:29.8348755Z Resolving dependencies...
+2026-11-03T17:28:30.1150240Z Downloading packages...
+2026-11-03T17:28:32.7938929Z + archive 4.6.0
+2026-11-03T17:28:32.7939771Z + args 2.7.0
+2026-11-03T17:28:32.7940279Z + async 2.13.1
+2026-11-03T17:28:32.7950485Z + barcode 2.2.9
+2026-11-03T17:28:32.7951142Z + bidi 2.0.13
+2026-11-03T17:28:32.7951828Z + boolean_selector 2.1.2
+2026-11-03T17:28:32.7952422Z + characters 1.4.1
+2026-11-03T17:28:32.7952973Z + clock 1.1.3
+2026-11-03T17:28:32.7953498Z + code_assets 2.1.0
+2026-11-03T17:28:32.7954029Z + collection 1.19.1
+2026-11-03T17:28:32.7954606Z + cross_file 0.3.5+5 (0.4.0 available)
+2026-11-03T17:28:32.7955239Z + crypto 3.0.8
+2026-11-03T17:28:32.7955793Z + cupertino_icons 1.0.9 (2.0.0 available)
+2026-11-03T17:28:32.7956436Z + fake_async 1.3.3
+2026-11-03T17:28:32.7956901Z + ffi 2.2.0
+2026-11-03T17:28:32.7957338Z + file 7.0.1
+2026-11-03T17:28:32.7958026Z + file_selector_linux 0.9.4+1
+2026-11-03T17:28:32.7958646Z + file_selector_macos 0.9.5+2
+2026-11-03T17:28:32.7959504Z + file_selector_platform_interface 2.7.0
+2026-11-03T17:28:32.7960349Z + file_selector_windows 0.9.3+6
+2026-11-03T17:28:32.7978409Z + flutter 0.0.0 from sdk flutter
+2026-11-03T17:28:32.7981054Z + flutter_lints 6.0.0
+2026-11-03T17:28:32.7981777Z + flutter_localizations 0.0.0 from sdk flutter
+2026-11-03T17:28:32.7982514Z + flutter_plugin_android_lifecycle 2.0.35
+2026-11-03T17:28:32.7983162Z + flutter_test 0.0.0 from sdk flutter
+2026-11-03T17:28:32.7983793Z + flutter_web_plugins 0.0.0 from sdk flutter
+2026-11-03T17:28:32.7984406Z + hooks 2.2.0
+2026-11-03T17:28:32.7984876Z + http 1.6.0
+2026-11-03T17:28:32.7985326Z + http_parser 4.1.2
+2026-11-03T17:28:32.7985803Z + image 4.12.0
+2026-11-03T17:28:32.7986255Z + image_picker 1.2.4
+2026-11-03T17:28:32.7986772Z + image_picker_android 0.8.13+25
+2026-11-03T17:28:32.7987476Z + image_picker_for_web 3.1.1
+2026-11-03T17:28:32.8002353Z + image_picker_ios 0.8.13+14
+2026-11-03T17:28:32.8003060Z + image_picker_linux 0.2.2
+2026-11-03T17:28:32.8003606Z + image_picker_macos 0.2.2+1
+2026-11-03T17:28:32.8004180Z + image_picker_platform_interface 2.11.2
+2026-11-03T17:28:32.8004794Z + image_picker_windows 0.2.2
+2026-11-03T17:28:32.8005314Z + intl 0.20.3
+2026-11-03T17:28:32.8005784Z + leak_tracker 11.0.2
+2026-11-03T17:28:32.8007306Z + leak_tracker_flutter_testing 3.0.10
+2026-11-03T17:28:32.8008160Z + leak_tracker_testing 3.0.2
+2026-11-03T17:28:32.8008943Z + lints 6.1.0
+2026-11-03T17:28:32.8009391Z + logging 1.3.0
+2026-11-03T17:28:32.8010075Z + matcher 0.12.20
+2026-11-03T17:28:32.8010797Z + material_color_utilities 0.13.0 (0.13.1 available)
+2026-11-03T17:28:32.8011583Z + meta 1.19.0
+2026-11-03T17:28:32.8012019Z + mime 2.1.0
+2026-11-03T17:28:32.8012667Z + objective_c 9.6.2
+2026-11-03T17:28:32.8013344Z + path 1.9.1
+2026-11-03T17:28:32.8013788Z + path_parsing 1.1.0
+2026-11-03T17:28:32.8014488Z + path_provider_linux 2.2.2
+2026-11-03T17:28:32.8015249Z + path_provider_platform_interface 2.1.3
+2026-11-03T17:28:32.8016048Z + path_provider_windows 2.3.0
+2026-11-03T17:28:32.8016770Z + pdf 3.13.1
+2026-11-03T17:28:32.8017447Z + pdf_widget_wrapper 1.0.4
+2026-11-03T17:28:32.8018354Z + petitparser 7.1.0
+2026-11-03T17:28:32.8019240Z + platform 3.2.0
+2026-11-03T17:28:32.8019734Z + plugin_platform_interface 2.1.8
+2026-11-03T17:28:32.8020277Z + posix 6.5.4
+2026-11-03T17:28:32.8020804Z + printing 5.15.1
+2026-11-03T17:28:32.8021598Z + pub_semver 2.2.1
+2026-11-03T17:28:32.8022083Z + qr 3.0.3 (4.0.1 available)
+2026-11-03T17:28:32.8022590Z + record_use 1.1.1
+2026-11-03T17:28:32.8023145Z + shared_preferences 2.5.6
+2026-11-03T17:28:32.8023914Z ! shared_preferences_android 2.4.28 (overridden) (2.5.4 available)
+2026-11-03T17:28:32.8024683Z + shared_preferences_foundation 2.6.1
+2026-11-03T17:28:32.8025215Z + shared_preferences_linux 2.4.1
+2026-11-03T17:28:32.8025782Z + shared_preferences_platform_interface 2.4.2
+2026-11-03T17:28:32.8026411Z + shared_preferences_web 2.4.3
+2026-11-03T17:28:32.8026943Z + shared_preferences_windows 2.4.1
+2026-11-03T17:28:32.8027503Z + sky_engine 0.0.0 from sdk flutter
+2026-11-03T17:28:32.8028724Z + source_span 1.10.2
+2026-11-03T17:28:32.8029233Z + stack_trace 1.12.2
+2026-11-03T17:28:32.8029707Z + stream_channel 2.1.4
+2026-11-03T17:28:32.8030179Z + string_scanner 1.4.1
+2026-11-03T17:28:32.8030807Z + term_glyph 1.2.2
+2026-11-03T17:28:32.8031275Z + test_api 0.7.12 (0.7.15 available)
+2026-11-03T17:28:32.8031803Z + typed_data 1.4.0
+2026-11-03T17:28:32.8032266Z + vector_math 2.4.4
+2026-11-03T17:28:32.8036126Z + vm_service 15.4.0
+2026-11-03T17:28:32.8036652Z + web 1.1.2
+2026-11-03T17:28:32.8037084Z + xdg_directories 1.1.0
+2026-11-03T17:28:32.8037552Z + xml 7.1.0
+2026-11-03T17:28:32.8038257Z + yaml 3.1.4
+2026-11-03T17:28:32.8038744Z Changed 84 dependencies!
+2026-11-03T17:28:32.8039424Z 6 packages have newer versions incompatible with dependency constraints.
+2026-11-03T17:28:32.8040223Z Try `flutter pub outdated` for more information.
+2026-11-03T17:28:32.9509266Z Upgrading analysis_options.yaml to exclude build and platform directories.
+2026-11-03T17:28:33.1492225Z ##[group]Run flutter build apk --release
+2026-11-03T17:28:33.1492580Z [36;1mflutter build apk --release[0m
+2026-11-03T17:28:33.1510912Z shell: /usr/bin/bash -e {0}
+2026-11-03T17:28:33.1511173Z env:
+2026-11-03T17:28:33.1511485Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-03T17:28:33.1511968Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-03T17:28:33.1512435Z   FLUTTER_ROOT: /opt/hostedtoolcache/flutter/stable-3.47.9-x64/flutter
+2026-11-03T17:28:33.1512813Z   PUB_CACHE: /home/runner/.pub-cache
+2026-11-03T17:28:33.1513080Z ##[endgroup]
+2026-11-03T17:31:04.7448773Z Running Gradle task 'assembleRelease'...                        
+2026-11-03T17:31:04.7451814Z Loading package information...                                                  
+2026-11-03T17:31:04.8185613Z Loading local repository...                                                     
+2026-11-03T17:31:04.8187439Z [                                       ] 3% Loading local repository...        
+2026-11-03T17:31:05.2184549Z [                                       ] 3% Fetch remote repository...         
+2026-11-03T17:31:05.9188675Z [=                                      ] 3% Fetch remote repository...         
+2026-11-03T17:31:06.0188978Z [=                                      ] 4% Fetch remote repository...         
+2026-11-03T17:31:06.0208501Z [=                                      ] 5% Fetch remote repository...         
+2026-11-03T17:31:06.1178926Z [==                                     ] 5% Fetch remote repository...         
+2026-11-03T17:31:06.2186229Z [==                                     ] 6% Fetch remote repository...         
+2026-11-03T17:31:06.5188919Z [==                                     ] 7% Fetch remote repository...         
+2026-11-03T17:31:06.5198845Z [==                                     ] 7% Computing updates...               
+2026-11-03T17:31:06.5218640Z [===                                    ] 8% Computing updates...               
+2026-11-03T17:31:06.5219333Z [===                                    ] 10% Computing updates...              
+2026-11-03T17:31:06.6171479Z [===                                    ] 10% Installing NDK (Side by side) 28.2
+2026-11-03T17:31:06.9179151Z [===                                    ] 10% Downloading android-ndk-r28c-linux
+2026-11-03T17:31:07.1174644Z [====                                   ] 10% Downloading android-ndk-r28c-linux
+2026-11-03T17:31:07.2208737Z [====                                   ] 11% Downloading android-ndk-r28c-linux
+2026-11-03T17:31:07.3198927Z [====                                   ] 12% Downloading android-ndk-r28c-linux
+2026-11-03T17:31:07.4175220Z [=====                                  ] 13% Downloading android-ndk-r28c-linux
+2026-11-03T17:31:07.5189100Z [=====                                  ] 14% Downloading android-ndk-r28c-linux
+2026-11-03T17:31:07.5218604Z [=====                                  ] 15% Downloading android-ndk-r28c-linux
+2026-11-03T17:31:07.6185980Z [======                                 ] 15% Downloading android-ndk-r28c-linux
+2026-11-03T17:31:07.7177152Z [======                                 ] 16% Downloading android-ndk-r28c-linux
+2026-11-03T17:31:07.8189388Z [======                                 ] 17% Downloading android-ndk-r28c-linux
+2026-11-03T17:31:07.9188874Z [=======                                ] 18% Downloading android-ndk-r28c-linux
+2026-11-03T17:31:07.9208667Z [=======                                ] 19% Downloading android-ndk-r28c-linux
+2026-11-03T17:31:08.0198250Z [=======                                ] 20% Downloading android-ndk-r28c-linux
+2026-11-03T17:31:08.0199389Z [========                               ] 20% Downloading android-ndk-r28c-linux
+2026-11-03T17:31:08.1188356Z [========                               ] 21% Downloading android-ndk-r28c-linux
+2026-11-03T17:31:08.1189204Z [========                               ] 22% Downloading android-ndk-r28c-linux
+2026-11-03T17:31:08.2180580Z [=========                              ] 23% Downloading android-ndk-r28c-linux
+2026-11-03T17:31:08.2184073Z [=========                              ] 24% Downloading android-ndk-r28c-linux
+2026-11-03T17:31:08.3172412Z [=========                              ] 25% Downloading android-ndk-r28c-linux
+2026-11-03T17:31:08.3182088Z [==========                             ] 25% Downloading android-ndk-r28c-linux
+2026-11-03T17:31:08.4172973Z [==========                             ] 26% Downloading android-ndk-r28c-linux
+2026-11-03T17:31:08.5170843Z [==========                             ] 27% Downloading android-ndk-r28c-linux
+2026-11-03T17:31:08.6179738Z [===========                            ] 28% Downloading android-ndk-r28c-linux
+2026-11-03T17:31:08.8171104Z [===========                            ] 29% Downloading android-ndk-r28c-linux
+2026-11-03T17:31:08.8174848Z [===========                            ] 30% Downloading android-ndk-r28c-linux
+2026-11-03T17:31:08.9172850Z [============                           ] 30% Downloading android-ndk-r28c-linux
+2026-11-03T17:31:09.0171985Z [============                           ] 31% Downloading android-ndk-r28c-linux
+2026-11-03T17:31:09.1179053Z [============                           ] 32% Downloading android-ndk-r28c-linux
+2026-11-03T17:31:09.1198854Z [============                           ] 33% Downloading android-ndk-r28c-linux
+2026-11-03T17:31:10.7198765Z [============                           ] 33% Unzipping...                      
+2026-11-03T17:31:10.7226383Z [============                           ] 33% Unzipping... android-ndk-r28c/    
+2026-11-03T17:31:10.7244809Z [============                           ] 33% Unzipping... android-ndk-r28c/READ
+2026-11-03T17:31:10.7277313Z [=============                          ] 33% Unzipping... android-ndk-r28c/READ
+2026-11-03T17:31:10.7278606Z [=============                          ] 33% Unzipping... android-ndk-r28c/meta
+2026-11-03T17:31:10.9188867Z [=============                          ] 33% Unzipping... android-ndk-r28c/shad
+2026-11-03T17:31:10.9194792Z [=============                          ] 33% Unzipping... android-ndk-r28c/ndk-
+2026-11-03T17:31:10.9218556Z [=============                          ] 33% Unzipping... android-ndk-r28c/wrap
+2026-11-03T17:31:10.9228377Z [=============                          ] 33% Unzipping... android-ndk-r28c/ndk-
+2026-11-03T17:31:11.5172188Z [=============                          ] 33% Unzipping... android-ndk-r28c/tool
+2026-11-03T17:31:12.1176023Z [=============                          ] 34% Unzipping... android-ndk-r28c/tool
+2026-11-03T17:31:12.9172753Z [=============                          ] 35% Unzipping... android-ndk-r28c/tool
+2026-11-03T17:31:13.1172098Z [==============                         ] 35% Unzipping... android-ndk-r28c/tool
+2026-11-03T17:31:13.6171006Z [==============                         ] 36% Unzipping... android-ndk-r28c/tool
+2026-11-03T17:31:14.8172821Z [==============                         ] 37% Unzipping... android-ndk-r28c/tool
+2026-11-03T17:31:15.2170747Z [===============                        ] 38% Unzipping... android-ndk-r28c/tool
+2026-11-03T17:31:16.5208746Z [===============                        ] 39% Unzipping... android-ndk-r28c/tool
+2026-11-03T17:31:16.7171746Z [===============                        ] 40% Unzipping... android-ndk-r28c/tool
+2026-11-03T17:31:17.0172534Z [================                       ] 40% Unzipping... android-ndk-r28c/tool
+2026-11-03T17:31:17.5172180Z [================                       ] 41% Unzipping... android-ndk-r28c/tool
+2026-11-03T17:31:18.0182009Z [================                       ] 42% Unzipping... android-ndk-r28c/tool
+2026-11-03T17:31:19.0173022Z [=================                      ] 43% Unzipping... android-ndk-r28c/tool
+2026-11-03T17:31:19.5172116Z [=================                      ] 44% Unzipping... android-ndk-r28c/tool
+2026-11-03T17:31:19.8173171Z [=================                      ] 45% Unzipping... android-ndk-r28c/tool
+2026-11-03T17:31:20.6196205Z [==================                     ] 45% Unzipping... android-ndk-r28c/tool
+2026-11-03T17:31:21.1172152Z [==================                     ] 46% Unzipping... android-ndk-r28c/tool
+2026-11-03T17:31:21.5171857Z [==================                     ] 47% Unzipping... android-ndk-r28c/tool
+2026-11-03T17:31:21.9171608Z [===================                    ] 48% Unzipping... android-ndk-r28c/tool
+2026-11-03T17:31:22.4171815Z [===================                    ] 49% Unzipping... android-ndk-r28c/tool
+2026-11-03T17:31:22.6171805Z [===================                    ] 50% Unzipping... android-ndk-r28c/tool
+2026-11-03T17:31:22.8179765Z [====================                   ] 50% Unzipping... android-ndk-r28c/tool
+2026-11-03T17:31:23.4171241Z [====================                   ] 51% Unzipping... android-ndk-r28c/tool
+2026-11-03T17:31:23.8171408Z [====================                   ] 52% Unzipping... android-ndk-r28c/tool
+2026-11-03T17:31:24.5171885Z [=====================                  ] 53% Unzipping... android-ndk-r28c/tool
+2026-11-03T17:31:24.8176449Z [=====================                  ] 54% Unzipping... android-ndk-r28c/tool
+2026-11-03T17:31:24.8177836Z [=====================                  ] 54% Unzipping... android-ndk-r28c/buil
+2026-11-03T17:31:25.1177166Z [=====================                  ] 54% Unzipping... android-ndk-r28c/sour
+2026-11-03T17:31:25.1185990Z [=====================                  ] 54% Unzipping... android-ndk-r28c/NOTI
+2026-11-03T17:31:25.1186949Z [=====================                  ] 54% Unzipping... android-ndk-r28c/ndk-
+2026-11-03T17:31:25.1187921Z [=====================                  ] 54% Unzipping... android-ndk-r28c/NOTI
+2026-11-03T17:31:25.1188745Z [=====================                  ] 54% Unzipping... android-ndk-r28c/pyth
+2026-11-03T17:31:25.1189547Z [=====================                  ] 54% Unzipping... android-ndk-r28c/preb
+2026-11-03T17:31:25.1190377Z [=====================                  ] 54% Unzipping... android-ndk-r28c/ndk-
+2026-11-03T17:31:25.1191173Z [=====================                  ] 54% Unzipping... android-ndk-r28c/sour
+2026-11-03T17:31:25.2170635Z [=====================                  ] 54% Unzipping... android-ndk-r28c/simp
+2026-11-03T17:31:25.3179265Z [=====================                  ] 55% Unzipping... android-ndk-r28c/simp
+2026-11-03T17:31:25.4175308Z [=====================                  ] 55% Unzipping... android-ndk-r28c/CHAN
+2026-11-03T17:31:25.4176470Z [=======================================] 100% Unzipping... android-ndk-r28c/CHA
+2026-11-03T17:31:25.7170705Z 
+2026-11-03T17:32:22.4349089Z lib/services/api_service.dart:488:10: Error: Expected a class member, but got ';'.
+2026-11-03T17:32:22.4364823Z         };
+2026-11-03T17:32:22.4397822Z          ^
+2026-11-03T17:32:22.4478673Z lib/services/api_service.dart:490:5: Error: Expected a declaration, but got '}'.
+2026-11-03T17:32:22.4498504Z     }
+2026-11-03T17:32:22.4508940Z     ^
+2026-11-03T17:32:22.4538690Z lib/services/api_service.dart:492:5: Error: 'return' can't be used as an identifier because it's a keyword.
+2026-11-03T17:32:22.4540049Z Try renaming this to be an identifier that isn't a keyword.
+2026-11-03T17:32:22.4546079Z     return {
+2026-11-03T17:32:22.4578168Z     ^^^^^^
+2026-11-03T17:32:22.4598670Z lib/services/api_service.dart:492:5: Error: A function declaration needs an explicit list of parameters.
+2026-11-03T17:32:22.4599927Z Try adding a parameter list to the function declaration.
+2026-11-03T17:32:22.4601442Z     return {
+2026-11-03T17:32:22.4638130Z     ^^^^^^
+2026-11-03T17:32:22.4658419Z lib/services/api_service.dart:495:6: Error: Unexpected token ';'.
+2026-11-03T17:32:22.4659284Z     };
+2026-11-03T17:32:22.4661344Z      ^
+2026-11-03T17:32:22.4698415Z lib/services/api_service.dart:496:3: Error: Expected a declaration, but got '}'.
+2026-11-03T17:32:22.4718455Z   }
+2026-11-03T17:32:22.4718972Z   ^
+2026-11-03T17:32:22.4728401Z lib/services/api_service.dart:498:3: Error: Can't have modifier 'static' here.
+2026-11-03T17:32:22.4758134Z Try removing 'static'.
+2026-11-03T17:32:22.4768918Z   static void _normalizeUrls(Map<String, dynamic> map, String baseUrl) {
+2026-11-03T17:32:22.4778276Z   ^^^^^^
+2026-11-03T17:32:22.4798436Z lib/services/api_service.dart:509:1: Error: Expected a declaration, but got '}'.
+2026-11-03T17:32:22.4803611Z }
+2026-11-03T17:32:22.4818264Z ^
+2026-11-03T17:32:29.9283046Z lib/services/api_service.dart:486:11: Error: Expected ';' after this.
+2026-11-03T17:32:29.9293134Z           'success': false,
+2026-11-03T17:32:29.9381915Z           ^^^^^^^^^
+2026-11-03T17:32:29.9438725Z lib/services/api_service.dart:486:20: Error: Expected an identifier, but got ':'.
+2026-11-03T17:32:29.9465011Z Try inserting an identifier before ':'.
+2026-11-03T17:32:29.9466756Z           'success': false,
+2026-11-03T17:32:29.9467294Z                    ^
+2026-11-03T17:32:29.9468104Z lib/services/api_service.dart:486:20: Error: Unexpected token ';'.
+2026-11-03T17:32:29.9469722Z           'success': false,
+2026-11-03T17:32:29.9488294Z                    ^
+2026-11-03T17:32:29.9495875Z lib/services/api_service.dart:486:22: Error: Expected ';' after this.
+2026-11-03T17:32:29.9496759Z           'success': false,
+2026-11-03T17:32:29.9497300Z                      ^^^^^
+2026-11-03T17:32:29.9498319Z lib/services/api_service.dart:486:27: Error: Expected an identifier, but got ','.
+2026-11-03T17:32:29.9499274Z Try inserting an identifier before ','.
+2026-11-03T17:32:29.9499870Z           'success': false,
+2026-11-03T17:32:29.9500373Z                           ^
+2026-11-03T17:32:29.9501036Z lib/services/api_service.dart:486:27: Error: Unexpected token ';'.
+2026-11-03T17:32:29.9501850Z           'success': false,
+2026-11-03T17:32:29.9502337Z                           ^
+2026-11-03T17:32:29.9503017Z lib/services/api_service.dart:487:11: Error: Expected ';' after this.
+2026-11-03T17:32:29.9510896Z           'message': 'Cihaz üzerinde analiz yapılırken hata oluştu: $err',
+2026-11-03T17:32:29.9511604Z           ^^^^^^^^^
+2026-11-03T17:32:29.9512218Z lib/services/api_service.dart:487:20: Error: Expected an identifier, but got ':'.
+2026-11-03T17:32:29.9512901Z Try inserting an identifier before ':'.
+2026-11-03T17:32:29.9513954Z           'message': 'Cihaz üzerinde analiz yapılırken hata oluştu: $err',
+2026-11-03T17:32:29.9514513Z                    ^
+2026-11-03T17:32:29.9515020Z lib/services/api_service.dart:487:20: Error: Unexpected token ';'.
+2026-11-03T17:32:29.9515806Z           'message': 'Cihaz üzerinde analiz yapılırken hata oluştu: $err',
+2026-11-03T17:32:29.9516325Z                    ^
+2026-11-03T17:32:29.9516800Z lib/services/api_service.dart:487:70: Error: Undefined name 'err'.
+2026-11-03T17:32:29.9517856Z           'message': 'Cihaz üzerinde analiz yapılırken hata oluştu: $err',
+2026-11-03T17:32:29.9519421Z                                                                      ^^^
+2026-11-03T17:32:29.9520104Z lib/services/api_service.dart:487:73: Error: Expected ';' after this.
+2026-11-03T17:32:29.9521012Z           'message': 'Cihaz üzerinde analiz yapılırken hata oluştu: $err',
+2026-11-03T17:32:29.9521642Z                                                                         ^
+2026-11-03T17:32:29.9522325Z lib/services/api_service.dart:487:74: Error: Expected an identifier, but got ','.
+2026-11-03T17:32:29.9522978Z Try inserting an identifier before ','.
+2026-11-03T17:32:29.9523676Z           'message': 'Cihaz üzerinde analiz yapılırken hata oluştu: $err',
+2026-11-03T17:32:29.9524271Z                                                                          ^
+2026-11-03T17:32:29.9526031Z lib/services/api_service.dart:487:74: Error: Unexpected token ';'.
+2026-11-03T17:32:29.9526854Z           'message': 'Cihaz üzerinde analiz yapılırken hata oluştu: $err',
+2026-11-03T17:32:29.9527411Z                                                                          ^
+2026-11-03T17:32:29.9537780Z lib/services/api_service.dart:324:39: Error: A non-null value must be returned since the return type 'Map<String, dynamic>' doesn't allow null.
+2026-11-03T17:32:29.9538935Z  - 'Map' is from 'dart:core'.
+2026-11-03T17:32:29.9539903Z   static Future<Map<String, dynamic>> uploadAndAnalyze({
+2026-11-03T17:32:29.9540473Z                                       ^
+2026-11-03T17:32:29.9541090Z lib/services/api_service.dart:493:7: Error: Expected ';' after this.
+2026-11-03T17:32:29.9541733Z       'success': false,
+2026-11-03T17:32:29.9542095Z       ^^^^^^^^^
+2026-11-03T17:32:29.9542677Z lib/services/api_service.dart:493:16: Error: Expected an identifier, but got ':'.
+2026-11-03T17:32:29.9543420Z Try inserting an identifier before ':'.
+2026-11-03T17:32:29.9543894Z       'success': false,
+2026-11-03T17:32:29.9544246Z                ^
+2026-11-03T17:32:29.9544758Z lib/services/api_service.dart:493:16: Error: Unexpected token ';'.
+2026-11-03T17:32:29.9545382Z       'success': false,
+2026-11-03T17:32:29.9545740Z                ^
+2026-11-03T17:32:29.9546232Z lib/services/api_service.dart:493:18: Error: Expected ';' after this.
+2026-11-03T17:32:29.9547035Z       'success': false,
+2026-11-03T17:32:29.9547379Z                  ^^^^^
+2026-11-03T17:32:29.9548104Z lib/services/api_service.dart:493:23: Error: Expected an identifier, but got ','.
+2026-11-03T17:32:29.9548756Z Try inserting an identifier before ','.
+2026-11-03T17:32:29.9549162Z       'success': false,
+2026-11-03T17:32:29.9549486Z                       ^
+2026-11-03T17:32:29.9549967Z lib/services/api_service.dart:493:23: Error: Unexpected token ';'.
+2026-11-03T17:32:29.9550509Z       'success': false,
+2026-11-03T17:32:29.9550828Z                       ^
+2026-11-03T17:32:29.9551319Z lib/services/api_service.dart:494:7: Error: Expected ';' after this.
+2026-11-03T17:32:29.9552144Z       'message': 'İncelenecek görsel bulunamadı.',
+2026-11-03T17:32:29.9552619Z       ^^^^^^^^^
+2026-11-03T17:32:29.9553176Z lib/services/api_service.dart:494:16: Error: Expected an identifier, but got ':'.
+2026-11-03T17:32:29.9553879Z Try inserting an identifier before ':'.
+2026-11-03T17:32:29.9554462Z       'message': 'İncelenecek görsel bulunamadı.',
+2026-11-03T17:32:29.9554932Z                ^
+2026-11-03T17:32:30.0191137Z lib/services/api_service.dart:494:16: Error: Unexpected token ';'.
+2026-11-03T17:32:30.0208816Z       'message': 'İncelenecek görsel bulunamadı.',
+2026-11-03T17:32:30.0228305Z                ^
+2026-11-03T17:32:30.0248457Z lib/services/api_service.dart:494:18: Error: Expected ';' after this.
+2026-11-03T17:32:30.0268503Z       'message': 'İncelenecek görsel bulunamadı.',
+2026-11-03T17:32:30.0269291Z                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-11-03T17:32:30.0288623Z lib/services/api_service.dart:494:50: Error: Expected an identifier, but got ','.
+2026-11-03T17:32:30.0308228Z Try inserting an identifier before ','.
+2026-11-03T17:32:30.0328502Z       'message': 'İncelenecek görsel bulunamadı.',
+2026-11-03T17:32:30.0329358Z                                                  ^
+2026-11-03T17:32:30.0348534Z lib/services/api_service.dart:494:50: Error: Unexpected token ';'.
+2026-11-03T17:32:30.0368584Z       'message': 'İncelenecek görsel bulunamadı.',
+2026-11-03T17:32:30.0388322Z                                                  ^
+2026-11-03T17:32:30.0389558Z lib/screens/inspection_history_screen.dart:112:11: Error: No named parameter with the name 'rawMrz'.
+2026-11-03T17:32:30.0408356Z           rawMrz: item.rawMrz!,
+2026-11-03T17:32:30.0428216Z           ^^^^^^
+2026-11-03T17:32:30.0448456Z lib/models/mrz_models.dart:35:3: Context: Found this candidate, but the arguments don't match.
+2026-11-03T17:32:30.0449615Z   MrzValidationResult({
+2026-11-03T17:32:30.0467866Z   ^^^^^^^^^^^^^^^^^^^
+2026-11-03T17:32:37.0228999Z Target kernel_snapshot_program failed: Exception
+2026-11-03T17:32:37.0238414Z 
+2026-11-03T17:32:37.1194661Z 
+2026-11-03T17:32:37.1239693Z FAILURE: Build failed with an exception.
+2026-11-03T17:32:37.1298027Z 
+2026-11-03T17:32:37.1310620Z * What went wrong:
+2026-11-03T17:32:37.1348607Z Execution failed for task ':app:compileFlutterBuildRelease'.
+2026-11-03T17:32:37.1358988Z > Process 'command '/opt/hostedtoolcache/flutter/stable-3.47.9-x64/flutter/bin/flutter'' finished with non-zero exit value 1
+2026-11-03T17:32:37.1372359Z 
+2026-11-03T17:32:37.1372835Z * Try:
+2026-11-03T17:32:37.1373465Z > Run with --stacktrace option to get the stack trace.
+2026-11-03T17:32:37.1374186Z > Run with --info or --debug option to get more log output.
+2026-11-03T17:32:37.1375033Z > Run with --scan to generate a Build Scan (Powered by Develocity).
+2026-11-03T17:32:37.1375823Z > Get more help at https://help.gradle.org.
+2026-11-03T17:32:37.1376314Z 
+2026-11-03T17:32:37.1376580Z BUILD FAILED in 4m 1s
+2026-11-03T17:32:37.6001975Z Running Gradle task 'assembleRelease'...                          243.8s
+2026-11-03T17:32:37.6639156Z Gradle task assembleRelease failed with exit code 1
+2026-11-03T17:32:37.6696649Z ##[error]Process completed with exit code 1.
+2026-11-03T17:32:37.6883751Z Post job cleanup.
+2026-11-03T17:32:37.6887931Z ##[start-action display=Cache pub dependencies;id=__6d1e7e3b-a5f1-4037-b2fb-3fbd7a28eaf9.cache-pub]
+2026-11-03T17:32:37.6890208Z ##[end-action id=__6d1e7e3b-a5f1-4037-b2fb-3fbd7a28eaf9.cache-pub;outcome=skipped;conclusion=skipped;duration_ms=0]
+2026-11-03T17:32:37.6892117Z ##[start-action display=Cache Flutter;id=__6d1e7e3b-a5f1-4037-b2fb-3fbd7a28eaf9.cache-flutter]
+2026-11-03T17:32:37.6894048Z ##[end-action id=__6d1e7e3b-a5f1-4037-b2fb-3fbd7a28eaf9.cache-flutter;outcome=skipped;conclusion=skipped;duration_ms=0]
+2026-11-03T17:32:37.6955230Z Post job cleanup.
+2026-11-03T17:32:37.8377868Z (node:3169) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-11-03T17:32:37.8379333Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-11-03T17:32:37.8633121Z Post job cleanup.
+2026-11-03T17:32:37.9857024Z [command]/usr/bin/git version
+2026-11-03T17:32:37.9948651Z git version 2.56.0
+2026-11-03T17:32:38.0061561Z Temporarily overriding HOME='/home/runner/work/_temp/db16796c-0a6a-4ff9-a07f-744d651fbab8' before making global git config changes
+2026-11-03T17:32:38.0092751Z Adding repository directory to the temporary git global config as a safe directory
+2026-11-03T17:32:38.0104594Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Sahtecilik/Sahtecilik
+2026-11-03T17:32:38.0188713Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-11-03T17:32:38.0279008Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-11-03T17:32:38.1168992Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-11-03T17:32:38.1218652Z http.https://github.com/.extraheader
+2026-11-03T17:32:38.1287316Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-11-03T17:32:38.1434717Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-11-03T17:32:38.1978675Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-11-03T17:32:38.2058589Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-11-03T17:32:38.2563946Z Cleaning up orphan processes
+2026-11-03T17:32:38.2967582Z Terminate orphan process: pid (2743) (java)
+2026-11-03T17:32:38.3019688Z Terminate orphan process: pid (2831) (java)
+2026-11-03T17:32:38.3184210Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-java@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

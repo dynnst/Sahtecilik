@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../services/local_inspection_service.dart';
 import '../services/pdf_report_service.dart';
+import '../services/mrz_calculator_service.dart';
 import '../models/mrz_models.dart';
 
 class InspectionHistoryScreen extends StatefulWidget {
@@ -107,19 +108,8 @@ class _InspectionHistoryScreenState extends State<InspectionHistoryScreen> {
   Future<void> _exportPdfReport(LocalInspectionCase item) async {
     try {
       MrzValidationResult? mrzRes;
-      if (item.rawMrz != null && item.rawMrz!.isNotEmpty) {
-        mrzRes = MrzValidationResult(
-          rawMrz: item.rawMrz!,
-          isValid: item.overallScore >= 70,
-          documentType: item.documentType,
-          issuingCountry: item.country,
-          documentNumber: item.documentNumber ?? 'BELİRSİZ',
-          nationality: item.country,
-          birthDate: '01.01.1985',
-          sex: 'M',
-          expiryDate: '01.01.2030',
-          lineCount: 2,
-        );
+      if (item.rawMrz != null && item.rawMrz!.trim().isNotEmpty) {
+        mrzRes = MrzCalculatorService.validateMrz(item.rawMrz!);
       }
 
       await PdfReportService.printOrShareReport(
