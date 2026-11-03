@@ -177,7 +177,7 @@ class MobileReferenceScraperService {
 
       // Fallback: /media/documents/ linklerini tara
       if (items.isEmpty) {
-        final fallbackRegex = RegExp(r'(/media/documents/[^"\'\s>]+)');
+        final fallbackRegex = RegExp(r'''(/media/documents/[^"'\s>]+)''');
         for (final m in fallbackRegex.allMatches(html)) {
           final relUrl = m.group(1);
           if (relUrl == null) continue;
@@ -435,14 +435,14 @@ class MobileReferenceScraperService {
     final seen = <String>{};
 
     // 1. og:image Meta Etiketleri
-    final ogRegex = RegExp(r'<meta[^>]+(?:property|name)=["'']og:image["''][^>]+content=["'']([^"''>\s]+)["'']', caseSensitive: false);
+    final ogRegex = RegExp(r'''<meta[^>]+(?:property|name)=["']og:image["'][^>]+content=["']([^"'>\s]+)["']''', caseSensitive: false);
     for (final m in ogRegex.allMatches(html)) {
       final raw = m.group(1)?.trim();
       if (raw != null) _addCandidateImage(raw, baseUri, 'Web Önizleme (VIS)', 'VIS', results, seen);
     }
 
     // 2. img etiketleri
-    final imgRegex = RegExp(r'<img[^>]+src=["'']([^"''>\s]+)["''][^>]*>', caseSensitive: false);
+    final imgRegex = RegExp(r'''<img[^>]+src=["']([^"'>\s]+)["'][^>]*>''', caseSensitive: false);
     for (final m in imgRegex.allMatches(html)) {
       final tag = m.group(0) ?? '';
       final src = m.group(1)?.trim();
@@ -450,7 +450,7 @@ class MobileReferenceScraperService {
 
       // Alt veya title özniteliği var mı?
       String title = 'Adli Belge Görseli';
-      final altMatch = RegExp(r'alt=["'']([^"'']+)["'']', caseSensitive: false).firstMatch(tag);
+      final altMatch = RegExp(r'''alt=["']([^"']+)["']''', caseSensitive: false).firstMatch(tag);
       if (altMatch != null && altMatch.group(1)!.trim().isNotEmpty) {
         title = altMatch.group(1)!.trim();
       }
