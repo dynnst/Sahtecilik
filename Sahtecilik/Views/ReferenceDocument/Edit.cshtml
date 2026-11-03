@@ -727,6 +727,20 @@
             return "";
         }
 
+        function tryLocalHardwareBridge(callback) {
+            var selectedDev = $('#sel-optical-device').val() || 'auto';
+            $.ajax({
+                url: 'http://127.0.0.1:41102/scan?device=' + encodeURIComponent(selectedDev),
+                type: 'GET',
+                dataType: 'json',
+                timeout: 18000
+            }).done(function (res) {
+                if (callback) callback(res);
+            }).fail(function () {
+                if (callback) callback(null);
+            });
+        }
+
         function tryLocalClientRegula(callback) {
             var endpoints = [
                 'http://127.0.0.1:41101/api/process',
@@ -800,6 +814,24 @@
         }
 
         function checkOpticalReaderStatus(notifyIfFailed) {
+            // 1. Önce masadaki yerel donanım köprüsünü kontrol et (41102)
+            $.ajax({
+                url: 'http://127.0.0.1:41102/status',
+                type: 'GET',
+                dataType: 'json',
+                timeout: 1200
+            }).done(function (bridgeRes) {
+                if (bridgeRes && bridgeRes.isRunning) {
+                    updateOpticalStatusUI(true, 'Masaüstü Okuyucu Köprüsü (3M/Regula)', 'Masanızdaki okuyucu köprüsü aktif. Belgeyi koyup taratabilirsiniz.');
+                    return;
+                }
+                checkServerStatusFallback(notifyIfFailed);
+            }).fail(function () {
+                checkServerStatusFallback(notifyIfFailed);
+            });
+        }
+
+        function checkServerStatusFallback(notifyIfFailed) {
             $.get('@Url.Action("GetOpticalReaderStatus", "ReferenceDocument")')
                 .done(function (res) {
                     if (res && res.success && res.isRunning) {
@@ -936,33 +968,78 @@
                 });
             }
 
-            // Önce yerel Regula Web API var mı kontrol et, yoksa doğrudan sunucu donanım servisine yönlendir
-            tryLocalClientRegula(function (localRes) {
-                if (localRes && localRes.ContainerList && localRes.ContainerList.List) {
-                    var hasImgs = false;
-                    var list = localRes.ContainerList.List;
-                    for (var i = 0; i < list.length; i++) {
-                        var it = list[i];
-                        var b64 = it.ImageData || it.image_data;
-                        if (b64) {
-                            var lt = it.Light || it.light || 0;
-                            if (lt === 6 || (lt & 6) !== 0) { setLayerImage('vis', b64, 'Yerel Okuyucu (VIS)'); hasImgs = true; }
-                            else if (lt === 128 || (lt & 128) !== 0) { setLayerImage('uv', b64, 'Yerel Okuyucu (UV)'); hasImgs = true; }
-                            else if (lt === 24 || (lt & 24) !== 0) { setLayerImage('ir', b64, 'Yerel Okuyucu (IR)'); hasImgs = true; }
+            // 1. Önce masadaki yerel donanım köprüsünü (127.0.0.1:41102 - 3M ve Regula) sorgula
+            tryLocalHardwareBridge(function (bridgeRes) {
+                if (bridgeRes && bridgeRes.success) {
+                    playScanBeep(true);
+                    if (bridgeRes.visBase64) setLayerImage('vis', bridgeRes.visBase64, 'Masaüstü Cihazı (VIS)');
+                    if (bridgeRes.uvBase64) setLayerImage('uv', bridgeRes.uvBase64, 'Masaüstü Cihazı (UV)');
+                    if (bridgeRes.irBase64) setLayerImage('ir', bridgeRes.irBase64, 'Masaüstü Cihazı (IR)');
+                    if (bridgeRes.watermarkBase64) setLayerImage('watermark', bridgeRes.watermarkBase64, 'Masaüstü Cihazı (Filigran)');
+                    if (bridgeRes.microBase64) setLayerImage('micro', bridgeRes.microBase64, 'Masaüstü Cihazı (Mikrobaskı 4x)');
+                    if (bridgeRes.photoBase64) $('#inp-base64-photo').val(bridgeRes.photoBase64);
+
+                    // MRZ satırları varsa sunucuya gönderip formu otomatik doldur
+                    var rawMrz = "";
+                    if (bridgeRes.line1) rawMrz += bridgeRes.line1 + "\n";
+                    if (bridgeRes.line2) rawMrz += bridgeRes.line2 + "\n";
+                    if (bridgeRes.line3) rawMrz += bridgeRes.line3 + "\n";
+                    if (rawMrz.trim()) {
+                        handleOpticalScanResult(rawMrz, bridgeRes.deviceName || "Masaüstü Okuyucu", false);
+                    }
+
+                    isDeviceScanInProgress = false;
+                    btn.prop('disabled', false);
+                    btnText.html(prevText);
+                    msg.html('<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> Masanızdaki okuyucudan tüm 5 adli katman ve belge bilgileri başarıyla çekildi!</span>');
+                    return;
+                }
+
+                // 2. Ardından yerel Regula Web API var mı kontrol et
+                tryLocalClientRegula(function (localRes) {
+                    if (localRes && localRes.ContainerList && localRes.ContainerList.List) {
+                        var hasImgs = false;
+                        var list = localRes.ContainerList.List;
+                        for (var i = 0; i < list.length; i++) {
+                            var it = list[i];
+                            var b64 = it.ImageData || it.image_data;
+                            if (b64) {
+                                var lt = it.Light || it.light || 0;
+                                if (lt === 6 || (lt & 6) !== 0) { setLayerImage('vis', b64, 'Yerel Okuyucu (VIS)'); hasImgs = true; }
+                                else if (lt === 128 || (lt & 128) !== 0) { setLayerImage('uv', b64, 'Yerel Okuyucu (UV)'); hasImgs = true; }
+                                else if (lt === 24 || (lt & 24) !== 0) { setLayerImage('ir', b64, 'Yerel Okuyucu (IR)'); hasImgs = true; }
+                            }
+                        }
+                        var mrz = extractMrzFromRegulaResponse(localRes);
+                        if (mrz) handleOpticalScanResult(mrz, "Regula Yerel Web API", false);
+                        if (hasImgs) {
+                            isDeviceScanInProgress = false;
+                            btn.prop('disabled', false);
+                            btnText.html(prevText);
+                            playScanBeep(true);
+                            msg.html('<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> Yerel okuyucudan katmanlar çekildi!</span>');
+                            return;
                         }
                     }
-                    var mrz = extractMrzFromRegulaResponse(localRes);
-                    if (mrz) handleOpticalScanResult(mrz, "Regula Yerel Web API", false);
-                    if (hasImgs) {
-                        isDeviceScanInProgress = false;
-                        btn.prop('disabled', false);
-                        btnText.html(prevText);
-                        playScanBeep(true);
-                        msg.html('<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> Yerel okuyucudan katmanlar çekildi!</span>');
+
+                    // 3. Eğer kullanıcı localhost'taysa (sunucunun kendi masasındaysa) sunucu taramasını çalıştır
+                    if (!isRemoteClient) {
+                        doServerHardwareScan();
                         return;
                     }
-                }
-                doServerHardwareScan();
+
+                    // 4. Uzak kabinde (138 gibi) oturuyorsa ve yerel köprü açık değilse net bilgi ver
+                    isDeviceScanInProgress = false;
+                    btn.prop('disabled', false);
+                    btnText.html(prevText);
+                    playScanBeep(false);
+
+                    var bridgeMsg = 'Masanızdaki optik okuyucudan fotoğrafları çekebilmek için lütfen masaüstünüzdeki "EgmReaderBridge.exe" uygulamasını açınız.';
+                    msg.html('<span class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i> ' + bridgeMsg + '</span>');
+                    alert('🟢 Masanızdaki Okuyucu Köprüsü (EgmReaderBridge) Açık Değil:\n\n' +
+                          'Web sitesi merkezi sunucuda (10.7.202.76) çalıştığı için, masanızdaki USB optik okuyucudan (3M / Regula) fotoğrafları alabilmek amacıyla bilgisayarınızda "EgmReaderBridge.exe" uygulamasını çalıştırınız.\n\n' +
+                          '(Not: Pasaportu cihaz camına yerleştirdiğinizde MRZ metin verisi klavye modunda otomatik okunacaktır.)');
+                });
             });
         }
 
