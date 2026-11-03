@@ -442,13 +442,24 @@ namespace Sahtecilik.Services
                     }
 
                     // 3. Varsayılan / Otomatik Mod ("auto" veya "desko"):
-                    // Önce masadaki 3M cihazını tara:
-                    var autoScan3M = Scan3MDirectly(dbContext);
-                    if (IsScanSuccessful(autoScan3M)) return autoScan3M;
+                    // Masada hangi cihaz takılıysa önce onu tara:
+                    var regulaHw = CheckRegulaHardware();
+                    if (regulaHw.IsPlugged && !regulaHw.DriverMissing)
+                    {
+                        var autoScanReg = ScanRegulaDirectly(dbContext) ?? TryScanRegula(dbContext);
+                        if (IsScanSuccessful(autoScanReg)) return autoScanReg;
 
-                    // Ardından Regula cihazını tara:
-                    var autoScanReg = ScanRegulaDirectly(dbContext) ?? TryScanRegula(dbContext);
-                    if (IsScanSuccessful(autoScanReg)) return autoScanReg;
+                        var autoScan3M = Scan3MDirectly(dbContext);
+                        if (IsScanSuccessful(autoScan3M)) return autoScan3M;
+                    }
+                    else
+                    {
+                        var autoScan3M = Scan3MDirectly(dbContext);
+                        if (IsScanSuccessful(autoScan3M)) return autoScan3M;
+
+                        var autoScanReg = ScanRegulaDirectly(dbContext) ?? TryScanRegula(dbContext);
+                        if (IsScanSuccessful(autoScanReg)) return autoScanReg;
+                    }
 
                     // Hiçbiri başarılı olamadıysa anlaşılır tek bir mesaj dön:
                     return new
