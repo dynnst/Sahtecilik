@@ -71,10 +71,11 @@ jobs:
           tag_name: latest
           name: "Pasaport İnceleme Mobil Uygulaması (En Son Kararlı Sürüm)"
           body: |
-            ### 📱 Pasaport ve Adli Belge İnceleme Mobil APK (v1.0.2)
-            * **Düzeltme:** SharedPreferences NoSuchMethodError platform çakışması giderildi (shared_preferences_android: 2.4.28).
-            * **%100 Çevrimdışı Çalışma:** Sunucu ve internet gereksinimi yok; tüm fotoğraflar ve inceleme sonuçları doğrudan telefon hafızasında saklanır.
-            * **Özellikler:** 5 Spektral katman inceleme, 15 ülke referans kütüphanesi, Cihaz Arşivi ve yerel PDF tutanak üretimi.
+            ### 📱 Pasaport ve Adli Belge İnceleme Mobil APK (v1.0.4)
+            * **Görsel Bölgesel Analiz & Bounding Box:** Şüpheli ve referans belgeler üzerinde 6 kritik adli bölge (Biyometrik Fotoğraf, Pasaport No, MRZ Satırları, Devlet Arması & Giyoş, OVI / Hologram, İmza & Mühür) renkli vizör kutuları ve skor rozetleriyle doğrudan resimler üzerinde gösterilir.
+            * **Adli Mukayese Masası (Çift Panel & Perde Modu):** İki görsel yan yana veya interaktif perde (curtain wipe) kaydırıcısı ile senkronize yakınlaştırılarak (pinch-to-zoom) incelenebilir.
+            * **Özel Referans Ekleme:** Kullanıcı dilediği yeni pasaport/kimlik referansını 5 spektral katmanıyla telefon hafızasına ekleyebilir ve hemen karşılaştırmaya başlayabilir.
+            * **%100 Çevrimdışı Çalışma:** Sunucu ve internet gereksinimi yok; tüm analizler, fotoğraflar ve PDF tutanaklar yerel çalışır.
           files: mobile/sahtecilik_mobile/build/app/outputs/flutter-apk/app-release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,9 +1,13 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../models/forensic_models.dart';
+import '../models/forensic_region_model.dart';
+import '../screens/compare_screen.dart';
 import '../screens/report_screen.dart';
+import '../services/regional_analysis_service.dart';
+import 'forensic_image_overlay.dart';
 
-class ForensicResultSheet extends StatelessWidget {
+class ForensicResultSheet extends StatefulWidget {
   final ForensicAnalysisReport report;
   final File? imageFile;
 
@@ -23,16 +27,52 @@ class ForensicResultSheet extends StatelessWidget {
   }
 
   @override
+  State<ForensicResultSheet> createState() => _ForensicResultSheetState();
+}
+
+class _ForensicResultSheetState extends State<ForensicResultSheet> {
+  List<ForensicRegion> _regions = [];
+  ForensicRegion? _selectedRegion;
+  bool _isLoadingRegions = false;
+  bool _showOverlay = true;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.imageFile != null) {
+      _loadRegions();
+    }
+  }
+
+  Future<void> _loadRegions() async {
+    setState(() => _isLoadingRegions = true);
+    try {
+      final res = await RegionalAnalysisService.analyzeRegions(suspectFile: widget.imageFile);
+      if (mounted) {
+        setState(() {
+          _regions = res;
+          _isLoadingRegions = false;
+          if (_regions.isNotEmpty) {
+            _selectedRegion = _regions.first;
+          }
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoadingRegions = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isApproved = report.badgeColor == 'green';
-    final isSuspicious = report.badgeColor == 'yellow';
+    final isApproved = widget.report.badgeColor == 'green';
+    final isSuspicious = widget.report.badgeColor == 'yellow';
     final mainColor = isApproved
         ? Colors.green
         : (isSuspicious ? Colors.orange : Colors.red);
 
     return Container(
-      height: MediaQuery.of(context).size.height * 0.88,
+      height: MediaQuery.of(context).size.height * 0.92,
       decoration: BoxDecoration(
         color: theme.scaffoldBackgroundColor,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
@@ -42,7 +82,7 @@ class ForensicResultSheet extends StatelessWidget {
       ),
       child: Column(
         children: [
-          // Drag handle
+          // Sürükleme Çubuğu
           Container(
             margin: const EdgeInsets.only(top: 12, bottom: 8),
             width: 44,
@@ -53,7 +93,7 @@ class ForensicResultSheet extends StatelessWidget {
             ),
           ),
 
-          // Header
+          // Başlık
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
             child: Row(
@@ -78,7 +118,7 @@ class ForensicResultSheet extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        report.verdictTitle,
+                        widget.report.verdictTitle,
                         style: TextStyle(
                           color: mainColor,
                           fontWeight: FontWeight.bold,
@@ -86,7 +126,7 @@ class ForensicResultSheet extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        'Motor: ${report.source == "OnDevice" ? "Cihaz İçi Çevrimdışı Triage" : "Merkezi Adli Sunucu"}',
+                        'Motor: ${widget.report.source == "OnDevice" ? "Cihaz İçi Çevrimdışı Triage" : "Merkezi Adli Sunucu"}',
                         style: const TextStyle(fontSize: 11, color: Colors.grey),
                       ),
                     ],
@@ -105,9 +145,15 @@ class ForensicResultSheet extends StatelessWidget {
           // İçerik
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(16),
               children: [
-                // Büyük Skor Göstergesi
+                // 1. GÖRSEL ADLİ İNCELEME & BÖLGESEL OVERLAY ALANI (Kullanıcı Talebi)
+                if (widget.imageFile != null && widget.imageFile!.existsSync()) ...[
+                  _buildVisualDocumentCard(mainColor),
+                  const SizedBox(height: 16),
+                ],
+
+                // 2. Büyük Skor Göstergesi
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
@@ -117,7 +163,6 @@ class ForensicResultSheet extends StatelessWidget {
                   ),
                   child: Row(
                     children: [
-                      // Dairesel veya Büyük Sayısal Skor
                       Container(
                         width: 76,
                         height: 76,
@@ -128,7 +173,7 @@ class ForensicResultSheet extends StatelessWidget {
                         ),
                         child: Center(
                           child: Text(
-                            '%${report.overallScore.toStringAsFixed(0)}',
+                            '%${widget.report.overallScore.toStringAsFixed(0)}',
                             style: TextStyle(
                               color: mainColor,
                               fontSize: 22,
@@ -148,7 +193,7 @@ class ForensicResultSheet extends StatelessWidget {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              report.verdictSummary,
+                              widget.report.verdictSummary,
                               style: const TextStyle(fontSize: 12, height: 1.3),
                             ),
                           ],
@@ -160,7 +205,7 @@ class ForensicResultSheet extends StatelessWidget {
 
                 const SizedBox(height: 20),
 
-                // 5 Boyutlu Güvenlik Analiz Metrikleri
+                // 3. 5 Boyutlu Güvenlik Analiz Metrikleri
                 const Text(
                   '5 Boyutlu Adli Spektral Metrikler',
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
@@ -169,33 +214,33 @@ class ForensicResultSheet extends StatelessWidget {
 
                 _buildMetricBar(
                   title: '🔍 Baskı Keskinliği & Mikro Yazı',
-                  score: report.sharpnessScore,
+                  score: widget.report.sharpnessScore,
                   hint: 'Laser/Gravür kenar netliği ve çözünürlük',
                 ),
                 _buildMetricBar(
                   title: '⚖ Kontrast & Dinamik Aralık',
-                  score: report.contrastScore,
+                  score: widget.report.contrastScore,
                   hint: 'Ton geçişleri ve metin-zemin ayrımı',
                 ),
                 _buildMetricBar(
                   title: '💡 UV Floresans & Kağıt Substratı',
-                  score: report.uvLuminescenceScore,
+                  score: widget.report.uvLuminescenceScore,
                   hint: 'Optik parlatıcı (OBA) ve kağıt floresansı',
                 ),
                 _buildMetricBar(
                   title: '🛡 Giyoş / Güvenlik Deseni Sürekliliği',
-                  score: report.patternIntegrityScore,
+                  score: widget.report.patternIntegrityScore,
                   hint: 'Arka plan giyoş çizgilerinde bütünlük',
                 ),
                 _buildMetricBar(
                   title: '🖨 Mürekkep Püskürtme (Inkjet) Direnci',
-                  score: report.ditherNoiseScore,
+                  score: widget.report.ditherNoiseScore,
                   hint: 'Ev tipi yazıcı dithering ve nokta dokusu koruması',
                 ),
 
                 const SizedBox(height: 20),
 
-                // Adli Teşhis Bulguları
+                // 4. Adli Teşhis Bulguları
                 const Text(
                   'Adli İnceleme Bulguları & Gözlemler',
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
@@ -209,7 +254,7 @@ class ForensicResultSheet extends StatelessWidget {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Column(
-                    children: report.findings.map((f) {
+                    children: widget.report.findings.map((f) {
                       final isPositive = f.startsWith('✓') || f.contains('uyumlu') || f.contains('bulunmadı') || f.contains('yüksek');
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 8),
@@ -235,9 +280,46 @@ class ForensicResultSheet extends StatelessWidget {
                   ),
                 ),
 
-                const SizedBox(height: 24),
+                const SizedBox(height: 20),
 
-                // Butonlar
+                // 5. İki Resmi Yan Yana Karşılaştırma Butonu (Mukayese Masası)
+                Container(
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF1E3A8A), Color(0xFF2563EB)],
+                    ),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => CompareScreen(
+                            submittedFile: widget.imageFile,
+                          ),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.compare, color: Colors.white),
+                    label: const Text(
+                      'ADLİ MUKAYESE MASASINDA AÇ (İKİ RESMİ YAN YANA İNCELE)',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5, color: Colors.white),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.transparent,
+                      shadowColor: Colors.transparent,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 10),
+
+                // Resmi PDF Tutanak Düzenle Butonu
                 ElevatedButton.icon(
                   onPressed: () {
                     Navigator.pop(context);
@@ -245,9 +327,9 @@ class ForensicResultSheet extends StatelessWidget {
                       context,
                       MaterialPageRoute(
                         builder: (_) => ReportScreen(
-                          initialSpectralScore: report.overallScore,
-                          initialFindings: report.findings,
-                          initialDecision: report.verdict,
+                          initialSpectralScore: widget.report.overallScore,
+                          initialFindings: widget.report.findings,
+                          initialDecision: widget.report.verdict,
                         ),
                       ),
                     );
@@ -276,6 +358,109 @@ class ForensicResultSheet extends StatelessWidget {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  /// Görsel Belge İnceleme Kartı: Fotoğraf üzerinde bölgesel kutucuklar ve skorlar
+  Widget _buildVisualDocumentCard(Color mainColor) {
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFF13171F),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Kart Başlığı ve Toggle
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 10, 6),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Row(
+                  children: [
+                    Icon(Icons.crop_free, size: 16, color: Colors.amber),
+                    SizedBox(width: 6),
+                    Text(
+                      'Görsel Belge Analizi (6 Kritik Bölge)',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.white),
+                    ),
+                  ],
+                ),
+                TextButton.icon(
+                  onPressed: () => setState(() => _showOverlay = !_showOverlay),
+                  icon: Icon(_showOverlay ? Icons.visibility : Icons.visibility_off, size: 14, color: Colors.amber),
+                  label: Text(_showOverlay ? 'Gizle' : 'Göster', style: const TextStyle(fontSize: 11, color: Colors.amber)),
+                  style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                ),
+              ],
+            ),
+          ),
+
+          // Görsel Görüntüleyici (Pinch to zoom + Bounding Boxes)
+          Container(
+            height: 240,
+            width: double.infinity,
+            color: Colors.black,
+            child: _isLoadingRegions
+                ? const Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        CircularProgressIndicator(color: Colors.amber),
+                        SizedBox(height: 8),
+                        Text('6 Adli Bölge Taranıyor...', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                      ],
+                    ),
+                  )
+                : ForensicImageOverlay(
+                    imageFile: widget.imageFile,
+                    regions: _regions,
+                    selectedRegion: _selectedRegion,
+                    showRegions: _showOverlay,
+                    onRegionTapped: (reg) => setState(() => _selectedRegion = reg),
+                  ),
+          ),
+
+          // Seçili Bölge Detayı Rozeti
+          if (_selectedRegion != null)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: _selectedRegion!.color.withAlpha(20),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: _selectedRegion!.color.withAlpha(100)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          _selectedRegion!.name,
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: _selectedRegion!.color),
+                        ),
+                        Text(
+                          '%${_selectedRegion!.similarityScore.toInt()} ${_selectedRegion!.statusLabel}',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: _selectedRegion!.color),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _selectedRegion!.findings.firstOrNull ?? _selectedRegion!.description,
+                      style: const TextStyle(fontSize: 11, color: Colors.white70),
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );

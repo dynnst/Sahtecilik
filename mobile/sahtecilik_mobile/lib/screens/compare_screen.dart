@@ -1,13 +1,16 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import '../models/forensic_region_model.dart';
 import '../models/reference_models.dart';
+import '../services/regional_analysis_service.dart';
+import '../widgets/forensic_image_overlay.dart';
 import 'reference_catalog_screen.dart';
 import 'report_screen.dart';
 
 enum CompareViewMode {
-  sideBySide, // Yan yana (dikey ekranlar için)
-  vertical,   // Alt alta
+  sideBySide, // Yan yana (çift panel)
+  vertical,   // Alt alta (dikey çift panel)
   curtainWipe // İnteraktif Perde / Kaydırıcı (Overlay Wipe)
 }
 
@@ -45,7 +48,7 @@ class _CompareScreenState extends State<CompareScreen> {
   String _activeLayer = 'VIS';
   CompareViewMode _viewMode = CompareViewMode.sideBySide;
   bool _isSyncZoom = true;
-  double _curtainSlider = 0.5; // Perde pozisyonu (%50)
+  double _curtainSlider = 0.5;
 
   File? _currentSubmittedFile;
   ReferenceCatalogItem? _currentReferenceDoc;
@@ -57,6 +60,12 @@ class _CompareScreenState extends State<CompareScreen> {
   bool _isUpdatingFromRef = false;
 
   String _selectedVerdict = 'Approved';
+
+  // Bölgesel Adli Analiz Durumu
+  List<ForensicRegion> _regions = [];
+  ForensicRegion? _selectedRegion;
+  bool _showRegions = true;
+  bool _isAnalyzingRegions = false;
 
   final List<Map<String, dynamic>> _checklist = [
     {'title': 'Giyoş Çizgi Deseni', 'desc': 'Kopukluk, leke veya pikselleşme olmamalı.', 'checked': true},
@@ -72,9 +81,13 @@ class _CompareScreenState extends State<CompareScreen> {
     _currentSubmittedFile = widget.submittedVisFile ?? widget.submittedFile;
     _currentReferenceDoc = widget.referenceDoc;
 
-    // Senkronize Zoom Listener
     _subController.addListener(_onSubControllerChanged);
     _refController.addListener(_onRefControllerChanged);
+
+    // Açılışta otomatik bölgesel analiz başlat
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _runRegionalAnalysis();
+    });
   }
 
   void _onSubControllerChanged() {
@@ -105,6 +118,33 @@ class _CompareScreenState extends State<CompareScreen> {
       _subController.value = Matrix4.identity();
       _refController.value = Matrix4.identity();
     });
+  }
+
+  /// 2 Resmi yan yana ICAO 9303'e göre 6 bölgede analiz eder
+  Future<void> _runRegionalAnalysis() async {
+    final subFile = _getSubmittedLayerFile();
+    setState(() => _isAnalyzingRegions = true);
+
+    try {
+      final results = await RegionalAnalysisService.analyzeRegions(
+        suspectFile: subFile,
+        referenceDoc: _currentReferenceDoc,
+      );
+
+      if (mounted) {
+        setState(() {
+          _regions = results;
+          _isAnalyzingRegions = false;
+          if (_regions.isNotEmpty && _selectedRegion == null) {
+            _selectedRegion = _regions.first;
+          }
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isAnalyzingRegions = false);
+      }
+    }
   }
 
   File? _getSubmittedLayerFile() {
@@ -144,11 +184,14 @@ class _CompareScreenState extends State<CompareScreen> {
       final picked = await _picker.pickImage(source: source, imageQuality: 95);
       if (picked != null) {
         setState(() => _currentSubmittedFile = File(picked.path));
+        _runRegionalAnalysis();
       }
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Fotoğraf seçilemedi: $e')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Fotoğraf seçilemedi: $e')),
+        );
+      }
     }
   }
 
@@ -159,7 +202,122 @@ class _CompareScreenState extends State<CompareScreen> {
     );
     if (selected != null) {
       setState(() => _currentReferenceDoc = selected);
+      _runRegionalAnalysis();
     }
+  }
+
+  void _onRegionTapped(ForensicRegion region) {
+    setState(() => _selectedRegion = region);
+    _showRegionDetailModal(region);
+  }
+
+  void _showRegionDetailModal(ForensicRegion region) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF1A1F26),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      region.name,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: region.color.withAlpha(40),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: region.color),
+                    ),
+                    child: Text(
+                      '%${region.similarityScore.toInt()} ${region.statusLabel}',
+                      style: TextStyle(
+                        color: region.color,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                region.description,
+                style: const TextStyle(color: Colors.white70, fontSize: 13),
+              ),
+              const Divider(color: Colors.white12, height: 24),
+              const Text(
+                'Adli İnceleme Bulguları & Tutanak:',
+                style: TextStyle(color: Colors.blueAccent, fontWeight: FontWeight.bold, fontSize: 12),
+              ),
+              const SizedBox(height: 6),
+              ...region.findings.map(
+                (f) => Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        region.similarityScore >= 80 ? Icons.check_circle : Icons.warning_amber_rounded,
+                        size: 16,
+                        color: region.color,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          f,
+                          style: const TextStyle(color: Colors.white, fontSize: 12.5),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () => Navigator.pop(ctx),
+                  icon: const Icon(Icons.check, size: 16),
+                  label: const Text('Anladım, İncelemeye Devam Et'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.blueAccent,
+                    foregroundColor: Colors.white,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   @override
@@ -173,6 +331,24 @@ class _CompareScreenState extends State<CompareScreen> {
       appBar: AppBar(
         title: const Text('Adli Mukayese Masası', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
         actions: [
+          // Bölgesel Bounding Box'ları Göster / Gizle Toggle Butonu
+          IconButton(
+            icon: Icon(
+              _showRegions ? Icons.visibility : Icons.visibility_off,
+              color: _showRegions ? Colors.yellowAccent : Colors.grey,
+            ),
+            tooltip: _showRegions ? 'Bölge Kutularını Gizle' : 'Bölge Kutularını Göster',
+            onPressed: () {
+              setState(() => _showRegions = !_showRegions);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  duration: const Duration(milliseconds: 700),
+                  content: Text(_showRegions ? '👁️ Bölgesel Adli Analiz Kutuları Açık' : 'Bölge Kutuları Gizlendi'),
+                ),
+              );
+            },
+          ),
+
           // Senkron Zoom Aç/Kapa
           IconButton(
             icon: Icon(
@@ -184,7 +360,7 @@ class _CompareScreenState extends State<CompareScreen> {
               setState(() => _isSyncZoom = !_isSyncZoom);
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  duration: const Duration(milliseconds: 900),
+                  duration: const Duration(milliseconds: 700),
                   content: Text(_isSyncZoom ? '🔗 Senkron Yakınlaştırma Açık' : '🔓 Bağımsız Yakınlaştırma Açık'),
                 ),
               );
@@ -230,7 +406,7 @@ class _CompareScreenState extends State<CompareScreen> {
           // 5 Spektral Katman Seçici Çubuk
           Container(
             color: theme.colorScheme.surface,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
@@ -248,6 +424,9 @@ class _CompareScreenState extends State<CompareScreen> {
               ),
             ),
           ),
+
+          // Bölgesel Adli Analiz Çubuğu (6 Bölge Çipleri)
+          _buildRegionalAnalysisBar(),
 
           // Karşılaştırma Alanı (Moda göre değişir)
           Expanded(
@@ -281,12 +460,91 @@ class _CompareScreenState extends State<CompareScreen> {
     final isSelected = _activeLayer == key;
     return FilterChip(
       avatar: Icon(icon, size: 14, color: isSelected ? Colors.white : color),
-      label: Text(label, style: TextStyle(fontSize: 12, fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
+      label: Text(label, style: TextStyle(fontSize: 11.5, fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
       selected: isSelected,
       selectedColor: color.withAlpha(200),
       onSelected: (val) {
-        if (val) setState(() => _activeLayer = key);
+        if (val) {
+          setState(() => _activeLayer = key);
+          _runRegionalAnalysis();
+        }
       },
+    );
+  }
+
+  /// 6 Bölge Çipleri ve "Yeniden Analiz Et" Butonu
+  Widget _buildRegionalAnalysisBar() {
+    return Container(
+      color: const Color(0xFF13171F),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      child: Row(
+        children: [
+          // Analiz Et / Yenile Butonu
+          InkWell(
+            onTap: _isAnalyzingRegions ? null : _runRegionalAnalysis,
+            borderRadius: BorderRadius.circular(6),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              decoration: BoxDecoration(
+                color: Colors.amber.shade800,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Row(
+                children: [
+                  _isAnalyzingRegions
+                      ? const SizedBox(
+                          width: 12,
+                          height: 12,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Icon(Icons.flash_on, size: 14, color: Colors.white),
+                  const SizedBox(width: 4),
+                  const Text('Bölgesel Analiz', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+
+          // 6 Bölge Çipi
+          Expanded(
+            child: _regions.isEmpty
+                ? const Text('Bölgeler taranıyor...', style: TextStyle(color: Colors.white54, fontSize: 11))
+                : SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: _regions.map((reg) {
+                        final isSelected = _selectedRegion?.id == reg.id;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ActionChip(
+                            avatar: Icon(
+                              reg.similarityScore >= 80 ? Icons.check : (reg.similarityScore >= 55 ? Icons.warning : Icons.close),
+                              size: 12,
+                              color: reg.color,
+                            ),
+                            label: Text(
+                              '${_getShortTitle(reg.name)} (%${reg.similarityScore.toInt()})',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                                color: isSelected ? Colors.yellowAccent : Colors.white70,
+                              ),
+                            ),
+                            backgroundColor: isSelected ? reg.color.withAlpha(50) : const Color(0xFF1E2430),
+                            side: BorderSide(
+                              color: isSelected ? Colors.yellowAccent : reg.color.withAlpha(120),
+                              width: isSelected ? 1.5 : 1.0,
+                            ),
+                            onPressed: () => _onRegionTapped(reg),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -380,7 +638,7 @@ class _CompareScreenState extends State<CompareScreen> {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(color: Colors.green.withAlpha(210), borderRadius: BorderRadius.circular(6)),
-                child: Text('ALTIN STANDART REFERANS ▶', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
+                child: const Text('ALTIN STANDART REFERANS ▶', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
               ),
             ),
           ],
@@ -390,26 +648,22 @@ class _CompareScreenState extends State<CompareScreen> {
   }
 
   Widget _buildSubmittedPanel(File? file, {bool showHeader = true}) {
-    final hasFile = file != null && file.existsSync();
-
     return Container(
       color: Colors.black,
       child: Stack(
         children: [
-          InteractiveViewer(
+          ForensicImageOverlay(
+            imageFile: file,
+            imageUrl: widget.submittedUrl,
+            regions: _regions,
+            selectedRegion: _selectedRegion,
+            showRegions: _showRegions,
+            onRegionTapped: _onRegionTapped,
             transformationController: _subController,
-            minScale: 0.8,
-            maxScale: 6.0,
-            child: Center(
-              child: hasFile
-                  ? Image.file(file, fit: BoxFit.contain)
-                  : (widget.submittedUrl != null && widget.submittedUrl!.isNotEmpty
-                      ? Image.network(widget.submittedUrl!, fit: BoxFit.contain)
-                      : _buildNoImage(
-                          'İncelenen Şüpheli Belge Fotoğrafı Yok',
-                          onTap: () => _pickNewSuspectImage(ImageSource.gallery),
-                          buttonText: 'Fotoğraf Yükle / Çek',
-                        )),
+            placeholder: _buildNoImage(
+              'İncelenen Şüpheli Belge Fotoğrafı Yok',
+              onTap: () => _pickNewSuspectImage(ImageSource.gallery),
+              buttonText: 'Fotoğraf Yükle / Çek',
             ),
           ),
           if (showHeader)
@@ -452,24 +706,19 @@ class _CompareScreenState extends State<CompareScreen> {
       color: Colors.black,
       child: Stack(
         children: [
-          InteractiveViewer(
+          ForensicImageOverlay(
+            imageFile: hasLocal ? File(localPath) : null,
+            imageUrl: hasUrl ? refUrl : null,
+            regions: _regions,
+            selectedRegion: _selectedRegion,
+            showRegions: _showRegions,
+            onRegionTapped: _onRegionTapped,
             transformationController: _refController,
-            minScale: 0.8,
-            maxScale: 6.0,
-            child: Center(
-              child: hasLocal
-                  ? Image.file(File(localPath), fit: BoxFit.contain)
-                  : (hasUrl
-                      ? Image.network(
-                          refUrl,
-                          fit: BoxFit.contain,
-                          errorBuilder: (ctx, err, stack) => _buildNoImage('Referans Görseline Ulaşılamadı', onTap: _chooseReferenceDocument, buttonText: 'Referans Seç'),
-                        )
-                      : _buildNoImage(
-                          'Bu Katman İçin Referans Görseli Yok',
-                          onTap: _chooseReferenceDocument,
-                          buttonText: 'Referans Değiştir',
-                        )),
+            isReference: true,
+            placeholder: _buildNoImage(
+              'Bu Katman İçin Referans Görseli Yok',
+              onTap: _chooseReferenceDocument,
+              buttonText: 'Referans Değiştir',
             ),
           ),
           if (showHeader)
@@ -525,7 +774,14 @@ class _CompareScreenState extends State<CompareScreen> {
 
   Widget _buildBottomActionPanel(ThemeData theme) {
     final verifiedCount = _checklist.where((c) => c['checked'] == true).length;
-    final score = (verifiedCount / _checklist.length) * 100.0;
+    final checklistScore = (verifiedCount / _checklist.length) * 100.0;
+
+    // Bölgesel skor ortalaması
+    final regionalAvg = _regions.isNotEmpty
+        ? _regions.map((r) => r.similarityScore).reduce((a, b) => a + b) / _regions.length
+        : checklistScore;
+
+    final overallScore = (checklistScore * 0.4) + (regionalAvg * 0.6);
 
     return Container(
       color: theme.colorScheme.surface,
@@ -533,13 +789,26 @@ class _CompareScreenState extends State<CompareScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Kriter Sayacı & Hızlı Karar Butonları
+          // Kriter Sayacı, Ortalama Adli Skor & Hızlı Karar Butonları
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Adli Kriterler: $verifiedCount/${_checklist.length} (%${score.toInt()})',
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Genel Güvenlik Skoru: %${overallScore.toInt()}',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                      color: overallScore >= 80 ? Colors.green : (overallScore >= 55 ? Colors.orange : Colors.red),
+                    ),
+                  ),
+                  Text(
+                    'Kriter: $verifiedCount/${_checklist.length} | 6 Bölge Ort: %${regionalAvg.toInt()}',
+                    style: const TextStyle(color: Colors.white54, fontSize: 10),
+                  ),
+                ],
               ),
               Row(
                 children: [
@@ -556,7 +825,7 @@ class _CompareScreenState extends State<CompareScreen> {
 
           // Yatay Kriter Çipleri
           SizedBox(
-            height: 38,
+            height: 36,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
               itemCount: _checklist.length,
@@ -576,30 +845,35 @@ class _CompareScreenState extends State<CompareScreen> {
               },
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
 
           // Rapor Oluştur Butonu
           SizedBox(
             width: double.infinity,
-            height: 44,
+            height: 42,
             child: ElevatedButton.icon(
               onPressed: () {
+                final findingsList = <String>[];
+                for (final item in _checklist.where((c) => c['checked'] == true)) {
+                  findingsList.add('✓ ${item["title"]} - Altın standart numune ile tam uyumlu.');
+                }
+                for (final reg in _regions) {
+                  findingsList.add('${reg.name}: %${reg.similarityScore.toInt()} - ${reg.statusLabel} (${reg.findings.firstOrNull ?? ""})');
+                }
+
                 Navigator.push(
                   context,
                   MaterialPageRoute(
                     builder: (_) => ReportScreen(
-                      initialSpectralScore: score,
+                      initialSpectralScore: overallScore,
                       initialDecision: _selectedVerdict,
-                      initialFindings: _checklist
-                          .where((c) => c['checked'] == true)
-                          .map((c) => '✓ ${c["title"]} - Altın standart numune ile tam uyumlu.')
-                          .toList(),
+                      initialFindings: findingsList,
                     ),
                   ),
                 );
               },
               icon: const Icon(Icons.picture_as_pdf, size: 18),
-              label: const Text('RESMİ KARŞILAŞTIRMA RAPORU & TUTANAK OLUŞTUR', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+              label: const Text('RESMİ KARŞILAŞTIRMA RAPORU & TUTANAK OLUŞTUR', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5)),
               style: ElevatedButton.styleFrom(
                 backgroundColor: theme.colorScheme.primary,
                 foregroundColor: Colors.white,
@@ -633,5 +907,13 @@ class _CompareScreenState extends State<CompareScreen> {
         ),
       ),
     );
+  }
+
+  String _getShortTitle(String name) {
+    if (name.contains('.')) {
+      final parts = name.split('.');
+      return parts.length > 1 ? parts[1].trim() : name;
+    }
+    return name;
   }
 }
