@@ -701,7 +701,6 @@
            CİHAZ VE DONANIM DURUM YÖNETİMİ
            ========================================================================== */
         function onOpticalDeviceChanged(val) {
-            try { localStorage.setItem('selected_optical_device', val); } catch(e){}
             connectOpticalReader(val);
         }
 
@@ -1885,9 +1884,8 @@
         }
 
         $(document).ready(function () {
-            var savedDev = 'auto';
-            try { savedDev = localStorage.getItem('selected_optical_device') || 'auto'; } catch(e){}
-            if ($('#sel-optical-device').length) { $('#sel-optical-device').val(savedDev); }
+            try { localStorage.removeItem('selected_optical_device'); } catch(e){}
+            if ($('#sel-optical-device').length) { $('#sel-optical-device').val('auto'); }
             checkOpticalReaderStatus(false);
             initHardwareScannerListener();
         });

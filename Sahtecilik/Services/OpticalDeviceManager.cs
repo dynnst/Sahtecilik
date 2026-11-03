@@ -387,9 +387,25 @@ namespace Sahtecilik.Services
             }
         }
 
+        private static bool IsScanSuccessful(object result)
+        {
+            if (result == null) return false;
+            try
+            {
+                var prop = result.GetType().GetProperty("success");
+                if (prop != null)
+                {
+                    var val = prop.GetValue(result, null);
+                    if (val is bool b) return b;
+                }
+            }
+            catch { }
+            return false;
+        }
+
         /// <summary>
-        /// DoÄŸrudan optik okuyucudan (3M AT9000/PV40/PV60, Regula 70X4/70X7 veya Desko PENTA) yÃ¼ksek Ã§Ã¶zÃ¼nÃ¼rlÃ¼klÃ¼ VIS, UV ve IR fotoÄŸraflarÄ±nÄ±
-        /// ve MRZ kod satÄ±rlarÄ±nÄ± donanÄ±m SDK'sÄ± Ã¼zerinden doÄŸrudan yakalar.
+        /// Doğrudan optik okuyucudan (3M AT9000/PV40/PV60, Regula 70X4/70X7 veya Desko PENTA) yüksek çözünürlüklü VIS, UV ve IR fotoğraflarını
+        /// ve MRZ kod satırlarını donanım SDK'sı üzerinden doğrudan yakalar.
         /// </summary>
         public static object ScanWithImages(AppDbContext dbContext = null, string deviceType = "auto")
         {
@@ -398,244 +414,251 @@ namespace Sahtecilik.Services
                 try
                 {
                     string requested = (deviceType ?? "auto").ToLowerInvariant();
-                    var regulaHw = CheckRegulaHardware();
-                    bool isRegulaRunning = Process.GetProcessesByName("DocReader").Length > 0
-                                        || Process.GetProcessesByName("Regula Reader").Length > 0
-                                        || Process.GetProcessesByName("RegulaReaderService").Length > 0;
 
-                    // 1. Doğrudan 'regula' talep edildiyse veya auto modda Regula cihazı hazırsa:
-                    if (requested == "regula" || (requested == "auto" && (regulaHw.IsPlugged || isRegulaRunning) && !regulaHw.DriverMissing))
+                    // 1. Kullanıcı özel olarak Regula seçtiyse
+                    if (requested == "regula")
                     {
-                        var directScan = ScanRegulaDirectly(dbContext) ?? TryScanRegula(dbContext);
-                        if (directScan != null)
-                        {
-                            return directScan;
-                        }
+                        var scanReg = ScanRegulaDirectly(dbContext) ?? TryScanRegula(dbContext);
+                        if (IsScanSuccessful(scanReg)) return scanReg;
 
-                        if (requested == "regula")
-                        {
-                            if (regulaHw.DriverMissing)
-                            {
-                                return new { success = false, message = "Regula optik okuyucu USB portuna takılı tespit edildi; ancak Windows sürücüsü henüz yüklenmemiş (FX3 Kod 28 hatası). Lütfen Regula Document Reader SDK & Driver Pack paketini kurunuz." };
-                            }
-                            return new { success = false, message = "Regula optik okuyucu hazır; ancak belgeden veri okunamadı. Lütfen pasaportu cihaz camına yerleştiriniz." };
-                        }
-                        // auto modundaysa burada takılma, aşağıya devam edip 3M okuyucusunu dene!
+                        // Regula yanıt vermediyse masadaki 3M'i dene:
+                        var scan3M = Scan3MDirectly(dbContext);
+                        if (IsScanSuccessful(scan3M)) return scan3M;
+
+                        return scanReg ?? new { success = false, message = "Regula optik okuyucuya bağlanılamadı. Lütfen cihazın USB ve güç bağlantısını kontrol ediniz." };
                     }
 
-                // 2. 3M / Gemalto donanım tarayıcısını dene
-                string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-                string scannerExe = Path.Combine(baseDir, "App_Data", "ReaderScanner.exe");
-                if (!File.Exists(scannerExe))
-                {
-                    return new { success = false, message = "Optik tarayÄ±cÄ± yÃ¼rÃ¼tÃ¼cÃ¼sÃ¼ (ReaderScanner.exe) bulunamadÄ±." };
-                }
-
-                // 3M OutputWedge donanÄ±m portunu meÅŸgul ediyorsa geÃ§ici olarak durdur
-                bool was3MRunning = false;
-                var runningWedges = Process.GetProcessesByName("OutputWedgeSysTray");
-                if (runningWedges.Length > 0)
-                {
-                    was3MRunning = true;
-                    foreach (var p in runningWedges)
+                    // 2. Kullanıcı özel olarak 3M seçtiyse
+                    if (requested == "3m")
                     {
-                        try { p.Kill(); } catch { }
+                        var scan3M = Scan3MDirectly(dbContext);
+                        if (IsScanSuccessful(scan3M)) return scan3M;
+
+                        // 3M yanıt vermediyse masadaki Regula'yı dene:
+                        var scanReg = ScanRegulaDirectly(dbContext) ?? TryScanRegula(dbContext);
+                        if (IsScanSuccessful(scanReg)) return scanReg;
+
+                        return scan3M ?? new { success = false, message = "3M optik okuyucuya bağlanılamadı. Lütfen cihazın USB ve güç bağlantısını kontrol ediniz." };
                     }
-                    System.Threading.Thread.Sleep(350);
-                }
 
-                try
-                {
-                    var psi = new ProcessStartInfo
+                    // 3. Varsayılan / Otomatik Mod ("auto" veya "desko"):
+                    // Önce masadaki 3M cihazını tara:
+                    var autoScan3M = Scan3MDirectly(dbContext);
+                    if (IsScanSuccessful(autoScan3M)) return autoScan3M;
+
+                    // Ardından Regula cihazını tara:
+                    var autoScanReg = ScanRegulaDirectly(dbContext) ?? TryScanRegula(dbContext);
+                    if (IsScanSuccessful(autoScanReg)) return autoScanReg;
+
+                    // Hiçbiri başarılı olamadıysa anlaşılır tek bir mesaj dön:
+                    return new
                     {
-                        FileName = scannerExe,
-                        Arguments = "--scan",
-                        UseShellExecute = false,
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true,
-                        CreateNoWindow = true,
-                        StandardOutputEncoding = System.Text.Encoding.UTF8
+                        success = false,
+                        message = "Masanızdaki optik okuyucuya (3M, Regula veya Desko) bağlanılamadı. Lütfen cihazın USB kablosunun bilgisayara takılı, gücünün açık ve belgenin okuyucu camına yerleştirilmiş olduğundan emin olunuz."
                     };
+                }
+                catch (Exception ex)
+                {
+                    return new { success = false, message = "Cihazdan görsel tarama hatası: " + ex.Message };
+                }
+            }
+        }
 
-                    using (var proc = Process.Start(psi))
+        /// <summary>
+        /// 3M / Gemalto / Cogent (AT9000, PV40, PV60) optik okuyucusundan ReaderScanner aracılığıyla tarama yapar.
+        /// </summary>
+        private static object Scan3MDirectly(AppDbContext dbContext)
+        {
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            string scannerExe = Path.Combine(baseDir, "App_Data", "ReaderScanner.exe");
+            if (!File.Exists(scannerExe))
+            {
+                return new { success = false, message = "Optik tarayıcı yürütücüsü (ReaderScanner.exe) bulunamadı." };
+            }
+
+            // 3M OutputWedge donanım portunu meşgul ediyorsa geçici olarak durdur
+            bool was3MRunning = false;
+            var runningWedges = Process.GetProcessesByName("OutputWedgeSysTray");
+            if (runningWedges.Length > 0)
+            {
+                was3MRunning = true;
+                foreach (var p in runningWedges)
+                {
+                    try { p.Kill(); } catch { }
+                }
+                System.Threading.Thread.Sleep(350);
+            }
+
+            try
+            {
+                var psi = new ProcessStartInfo
+                {
+                    FileName = scannerExe,
+                    Arguments = "--scan",
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true,
+                    StandardOutputEncoding = System.Text.Encoding.UTF8
+                };
+
+                using (var proc = Process.Start(psi))
+                {
+                    string output = proc.StandardOutput.ReadToEnd();
+                    string errOutput = proc.StandardError.ReadToEnd();
+                    proc.WaitForExit(14000);
+
+                    if (string.IsNullOrWhiteSpace(output))
                     {
-                        string output = proc.StandardOutput.ReadToEnd();
-                        string errOutput = proc.StandardError.ReadToEnd();
-                        proc.WaitForExit(14000);
+                        string detail = !string.IsNullOrWhiteSpace(errOutput) ? " (" + errOutput.Trim() + ")" : "";
+                        return new { success = false, message = "3M optik okuyucudan veri yanıtı alınamadı." + detail };
+                    }
 
-                        if (string.IsNullOrWhiteSpace(output))
-                        {
-                            string detail = !string.IsNullOrWhiteSpace(errOutput) ? " (" + errOutput.Trim() + ")" : "";
-                            return new { success = false, message = "Optik okuyucudan veri yanıtı alınamadı." + detail };
-                        }
+                    int jsonStart = output.IndexOf('{');
+                    int jsonEnd = output.LastIndexOf('}');
+                    if (jsonStart < 0 || jsonEnd <= jsonStart)
+                    {
+                        string detail = !string.IsNullOrWhiteSpace(errOutput) ? " [Hata: " + errOutput.Trim() + "]" : "";
+                        return new { success = false, message = "3M okuyucu çıktısı ayrıştırılamadı: " + output + detail };
+                    }
 
-                        int jsonStart = output.IndexOf('{');
-                        int jsonEnd = output.LastIndexOf('}');
-                        if (jsonStart < 0 || jsonEnd <= jsonStart)
-                        {
-                            string detail = !string.IsNullOrWhiteSpace(errOutput) ? " [Hata: " + errOutput.Trim() + "]" : "";
-                            return new { success = false, message = "Okuyucu çıktısı ayrıştırılamadı: " + output + detail };
-                        }
+                    string jsonStr = output.Substring(jsonStart, jsonEnd - jsonStart + 1);
+                    var jsonObj = JObject.Parse(jsonStr);
 
-                        string jsonStr = output.Substring(jsonStart, jsonEnd - jsonStart + 1);
-                        var jsonObj = JObject.Parse(jsonStr);
+                    bool success = (bool?)jsonObj["success"] ?? false;
+                    if (!success)
+                    {
+                        string msg = (string)jsonObj["message"] ?? "3M optik okuyucudan görüntü alınamadı.";
+                        return new { success = false, message = msg };
+                    }
 
-                        bool success = (bool?)jsonObj["success"] ?? false;
-                        if (!success)
-                        {
-                            if (requested == "auto")
-                            {
-                                var regDirect = ScanRegulaDirectly(dbContext) ?? TryScanRegula(dbContext);
-                                if (regDirect != null)
-                                {
-                                    return regDirect;
-                                }
-                            }
-                            string msg = (string)jsonObj["message"] ?? "Optik okuyucudan görüntü alınamadı.";
-                            return new { success = false, message = msg };
-                        }
+                    string visBase64 = (string)jsonObj["visBase64"] ?? "";
+                    string uvBase64 = (string)jsonObj["uvBase64"] ?? "";
+                    string irBase64 = (string)jsonObj["irBase64"] ?? "";
+                    string photoBase64 = (string)jsonObj["photoBase64"] ?? "";
+                    string coaxVisBase64 = (string)jsonObj["coaxVisBase64"] ?? "";
+                    string line1 = (string)jsonObj["line1"] ?? "";
+                    string line2 = (string)jsonObj["line2"] ?? "";
+                    string line3 = (string)jsonObj["line3"] ?? "";
 
-                        string visBase64 = (string)jsonObj["visBase64"] ?? "";
-                        string uvBase64 = (string)jsonObj["uvBase64"] ?? "";
-                        string irBase64 = (string)jsonObj["irBase64"] ?? "";
-                        string photoBase64 = (string)jsonObj["photoBase64"] ?? "";
-                        string coaxVisBase64 = (string)jsonObj["coaxVisBase64"] ?? "";
-                        string line1 = (string)jsonObj["line1"] ?? "";
-                        string line2 = (string)jsonObj["line2"] ?? "";
-                        string line3 = (string)jsonObj["line3"] ?? "";
-                    int? regSecStatus = (int?)jsonObj["regulaSecurityStatus"];
-                    int? regMrzStatus = (int?)jsonObj["regulaMrzStatus"];
-                    int? regOptStatus = (int?)jsonObj["regulaOpticalStatus"];
-                    int? regTxtStatus = (int?)jsonObj["regulaTextStatus"];
-                    string regAuthRaw = (string)jsonObj["regulaAuthenticityRaw"];
+                    string rawMrz = "";
+                    if (!string.IsNullOrWhiteSpace(line1)) rawMrz += line1 + "\r\n";
+                    if (!string.IsNullOrWhiteSpace(line2)) rawMrz += line2 + "\r\n";
+                    if (!string.IsNullOrWhiteSpace(line3)) rawMrz += line3 + "\r\n";
 
-                        string rawMrz = "";
-                        if (!string.IsNullOrWhiteSpace(line1)) rawMrz += line1 + "\r\n";
-                        if (!string.IsNullOrWhiteSpace(line2)) rawMrz += line2 + "\r\n";
-                        if (!string.IsNullOrWhiteSpace(line3)) rawMrz += line3 + "\r\n";
-
-                        MrzExtractionResult parsed = null;
-                        if (!string.IsNullOrWhiteSpace(rawMrz))
-                        {
-                            parsed = DocumentMrzScannerService.ParseDirectMrz(rawMrz, dbContext);
-                        }
-                        else if (!string.IsNullOrWhiteSpace(visBase64))
-                        {
-                            string tempVisPath = Path.Combine(Path.GetTempPath(), $"scan_vis_{Guid.NewGuid():N}.jpg");
-                            try
-                            {
-                                File.WriteAllBytes(tempVisPath, Convert.FromBase64String(visBase64));
-                                parsed = DocumentMrzScannerService.ScanAndMatch(tempVisPath, dbContext);
-                            }
-                            catch { }
-                            finally
-                            {
-                                try { if (File.Exists(tempVisPath)) File.Delete(tempVisPath); } catch { }
-                            }
-                        }
-
-                        if (parsed == null || !parsed.Success)
-                        {
-                            parsed = new MrzExtractionResult
-                            {
-                                Success = true,
-                                DocumentType = (string)jsonObj["docType"] ?? "Umuma Mahsus Pasaport",
-                                IssuingCountry = "TÃ¼rkiye",
-                                Summary = "Optik Okuyucudan GÃ¶rseller AlÄ±ndÄ±"
-                            };
-                        }
-
-                        // Optik okuyucudan alÄ±nan yÃ¼ksek Ã§Ã¶zÃ¼nÃ¼rlÃ¼klÃ¼ taramadan Adli Filigran ve MikrobaskÄ± katmanlarÄ±nÄ± ayÄ±kla
-                        string watermarkBase64 = null;
-                        string microBase64 = null;
+                    MrzExtractionResult parsed = null;
+                    if (!string.IsNullOrWhiteSpace(rawMrz))
+                    {
+                        parsed = DocumentMrzScannerService.ParseDirectMrz(rawMrz, dbContext);
+                    }
+                    else if (!string.IsNullOrWhiteSpace(visBase64))
+                    {
+                        string tempVisPath = Path.Combine(Path.GetTempPath(), $"scan_vis_{Guid.NewGuid():N}.jpg");
                         try
                         {
-                            watermarkBase64 = ForensicFeatureExtractor.ExtractWatermarkBase64(visBase64, irBase64, coaxVisBase64);
-                            microBase64 = ForensicFeatureExtractor.ExtractMicroprintBase64(visBase64);
+                            File.WriteAllBytes(tempVisPath, Convert.FromBase64String(visBase64));
+                            parsed = DocumentMrzScannerService.ScanAndMatch(tempVisPath, dbContext);
                         }
                         catch { }
-
-                        // e-Pasaport Ã§ip doÄŸrulamasÄ± (BAC & DG2 YÃ¼z KarÅŸÄ±laÅŸtÄ±rma)
-                        var epassportResult = EPassportVerificationService.VerifyEPassport(
-                            parsed.DocumentNumber ?? "", parsed.DocumentNumberCheckDigit,
-                            parsed.RawBirthDate ?? parsed.BirthDate ?? "", parsed.BirthDateCheckDigit,
-                            parsed.RawExpiryDate ?? parsed.ExpiryDate ?? "", parsed.ExpiryDateCheckDigit,
-                            photoBase64,
-                            parsed.IssuingCountry);
-
-                        return new
+                        finally
                         {
-                            success = true,
-                            deviceName = "3M Cogent / Gemalto (AT9000/PV60)",
-                            visBase64 = visBase64,
-                            uvBase64 = uvBase64,
-                            irBase64 = irBase64,
-                            watermarkBase64 = watermarkBase64,
-                            microBase64 = microBase64,
-                            photoBase64 = photoBase64,
-                            coaxVisBase64 = coaxVisBase64,
-                            summary = parsed.Summary ?? "Optik okuyucudan VIS, UV ve IR gÃ¶rselleri baÅŸarÄ±yla aktarÄ±ldÄ±",
-                            documentType = parsed.DocumentType,
-                            country = parsed.IssuingCountry,
-                            documentNumber = parsed.DocumentNumber,
-                            fullName = parsed.FullName,
-                            surname = parsed.Surname,
-                            givenNames = parsed.GivenNames,
-                            birthDate = parsed.BirthDate,
-                            expiryDate = parsed.ExpiryDate,
-                            personalNumber = parsed.PersonalNumber,
-                            sex = parsed.Sex,
-                            matchedRefId = parsed.MatchedReferenceDocumentId,
-                            matchedRefName = parsed.MatchedReferenceDocumentName,
-                            allChecksPassed = parsed.AllChecksPassed,
-                            docNumberCheckValid = parsed.DocumentNumberCheckValid,
-                            birthDateCheckValid = parsed.BirthDateCheckValid,
-                            expiryDateCheckValid = parsed.ExpiryDateCheckValid,
-                            compositeCheckValid = parsed.CompositeCheckValid,
-                            findings = parsed.Findings,
-                            rawText = parsed.RawMrzText,
-                            epassport = new
-                            {
-                                verified = epassportResult.Success,
-                                bacKey = epassportResult.BacDerivedKeyHex,
-                                passiveAuth = epassportResult.PassiveAuthSuccess,
-                                activeAuth = epassportResult.ActiveAuthSuccess,
-                                biometricMatch = epassportResult.FacialMatchPassed,
-                                biometricScore = epassportResult.FacialSimilarityScore,
-                                summary = epassportResult.Summary
-                            }
+                            try { if (File.Exists(tempVisPath)) File.Delete(tempVisPath); } catch { }
+                        }
+                    }
+
+                    if (parsed == null || !parsed.Success)
+                    {
+                        parsed = new MrzExtractionResult
+                        {
+                            Success = true,
+                            DocumentType = (string)jsonObj["docType"] ?? "Umuma Mahsus Pasaport",
+                            IssuingCountry = "Türkiye",
+                            Summary = "Optik Okuyucudan Görseller Alındı"
                         };
                     }
-                }
-                finally
-                {
-                    // Daha Ã¶nce OutputWedge Ã§alÄ±ÅŸÄ±yorduysa tekrar arka planda baÅŸlat
-                    if (was3MRunning)
+
+                    string watermarkBase64 = null;
+                    string microBase64 = null;
+                    try
                     {
-                        try
+                        watermarkBase64 = ForensicFeatureExtractor.ExtractWatermarkBase64(visBase64, irBase64, coaxVisBase64);
+                        microBase64 = ForensicFeatureExtractor.ExtractMicroprintBase64(visBase64);
+                    }
+                    catch { }
+
+                    var epassportResult = EPassportVerificationService.VerifyEPassport(
+                        parsed.DocumentNumber ?? "", parsed.DocumentNumberCheckDigit,
+                        parsed.RawBirthDate ?? parsed.BirthDate ?? "", parsed.BirthDateCheckDigit,
+                        parsed.RawExpiryDate ?? parsed.ExpiryDate ?? "", parsed.ExpiryDateCheckDigit,
+                        photoBase64,
+                        parsed.IssuingCountry);
+
+                    return new
+                    {
+                        success = true,
+                        deviceName = "3M Cogent / Gemalto (AT9000/PV60)",
+                        visBase64 = visBase64,
+                        uvBase64 = uvBase64,
+                        irBase64 = irBase64,
+                        watermarkBase64 = watermarkBase64,
+                        microBase64 = microBase64,
+                        photoBase64 = photoBase64,
+                        coaxVisBase64 = coaxVisBase64,
+                        summary = parsed.Summary ?? "Optik okuyucudan VIS, UV ve IR görselleri başarıyla aktarıldı",
+                        documentType = parsed.DocumentType,
+                        country = parsed.IssuingCountry,
+                        documentNumber = parsed.DocumentNumber,
+                        fullName = parsed.FullName,
+                        surname = parsed.Surname,
+                        givenNames = parsed.GivenNames,
+                        birthDate = parsed.BirthDate,
+                        expiryDate = parsed.ExpiryDate,
+                        personalNumber = parsed.PersonalNumber,
+                        sex = parsed.Sex,
+                        matchedRefId = parsed.MatchedReferenceDocumentId,
+                        matchedRefName = parsed.MatchedReferenceDocumentName,
+                        allChecksPassed = parsed.AllChecksPassed,
+                        docNumberCheckValid = parsed.DocumentNumberCheckValid,
+                        birthDateCheckValid = parsed.BirthDateCheckValid,
+                        expiryDateCheckValid = parsed.ExpiryDateCheckValid,
+                        compositeCheckValid = parsed.CompositeCheckValid,
+                        findings = parsed.Findings,
+                        rawText = parsed.RawMrzText,
+                        epassport = new
                         {
-                            foreach (var p in GetMmmOutputWedgePaths())
+                            verified = epassportResult.Success,
+                            bacKey = epassportResult.BacDerivedKeyHex,
+                            passiveAuth = epassportResult.PassiveAuthSuccess,
+                            activeAuth = epassportResult.ActiveAuthSuccess,
+                            biometricMatch = epassportResult.FacialMatchPassed,
+                            biometricScore = epassportResult.FacialSimilarityScore,
+                            summary = epassportResult.Summary
+                        }
+                    };
+                }
+            }
+            finally
+            {
+                if (was3MRunning)
+                {
+                    try
+                    {
+                        foreach (var p in GetMmmOutputWedgePaths())
+                        {
+                            if (File.Exists(p))
                             {
-                                if (File.Exists(p))
+                                Process.Start(new ProcessStartInfo
                                 {
-                                    Process.Start(new ProcessStartInfo
-                                    {
-                                        FileName = p,
-                                        WorkingDirectory = Path.GetDirectoryName(p),
-                                        UseShellExecute = true
-                                    });
-                                    break;
-                                }
+                                    FileName = p,
+                                    WorkingDirectory = Path.GetDirectoryName(p),
+                                    UseShellExecute = true
+                                });
+                                break;
                             }
                         }
-                        catch { }
                     }
+                    catch { }
                 }
-            }
-            catch (Exception ex)
-            {
-                return new { success = false, message = "Cihazdan gÃ¶rsel tarama hatasÄ±: " + ex.Message };
-            }
             }
         }
 
