@@ -101,6 +101,17 @@ class _ReferenceCatalogScreenState extends State<ReferenceCatalogScreen> {
         ),
         actions: [
           IconButton(
+            icon: const Icon(Icons.language, color: Colors.blueAccent),
+            tooltip: "PRADO / EdisonTD / Web'den Belge Çek",
+            onPressed: () async {
+              final res = await Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const AddReferenceScreen()),
+              );
+              if (res == true) _loadCatalog();
+            },
+          ),
+          IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: 'Yenile',
             onPressed: _loadCatalog,

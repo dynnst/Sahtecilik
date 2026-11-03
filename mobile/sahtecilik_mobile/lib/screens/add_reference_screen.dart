@@ -2,9 +2,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../services/local_reference_service.dart';
+import '../services/mobile_scraper_service.dart';
 
 class AddReferenceScreen extends StatefulWidget {
-  const AddReferenceScreen({super.key});
+  final String? initialUrl;
+
+  const AddReferenceScreen({this.initialUrl, super.key});
 
   @override
   State<AddReferenceScreen> createState() => _AddReferenceScreenState();
@@ -14,6 +17,7 @@ class _AddReferenceScreenState extends State<AddReferenceScreen> {
   final _formKey = GlobalKey<FormState>();
   final ImagePicker _picker = ImagePicker();
 
+  final TextEditingController _urlController = TextEditingController();
   final TextEditingController _countryController = TextEditingController(text: 'Türkiye');
   final TextEditingController _documentTypeController = TextEditingController(text: 'Umuma Mahsus Bordo Pasaport');
   final TextEditingController _seriesController = TextEditingController();
@@ -26,11 +30,14 @@ class _AddReferenceScreenState extends State<AddReferenceScreen> {
   File? _microImage;
 
   bool _isSaving = false;
+  bool _isScraping = false;
+  String? _scrapeStatusMessage;
+  ScrapedReferenceResult? _scrapedResult;
 
   final List<String> _quickCountries = [
     'Türkiye', 'Almanya', 'Fransa', 'İngiltere', 'ABD',
-    'Azerbaycan', 'Gürcistan', 'Rusya', 'İran', 'Irak',
-    'Suriye', 'Afganistan', 'Bulgaristan', 'Yunanistan',
+    'Azerbaycan', 'Danimarka', 'Hollanda', 'Gürcistan', 'Rusya',
+    'İran', 'Irak', 'Suriye', 'Afganistan', 'Bulgaristan', 'Yunanistan',
   ];
 
   final List<String> _quickDocTypes = [
@@ -51,7 +58,19 @@ class _AddReferenceScreenState extends State<AddReferenceScreen> {
   };
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.initialUrl != null && widget.initialUrl!.isNotEmpty) {
+      _urlController.text = widget.initialUrl!;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _runScraper(widget.initialUrl!);
+      });
+    }
+  }
+
+  @override
   void dispose() {
+    _urlController.dispose();
     _countryController.dispose();
     _documentTypeController.dispose();
     _seriesController.dispose();
@@ -59,9 +78,142 @@ class _AddReferenceScreenState extends State<AddReferenceScreen> {
     super.dispose();
   }
 
+  /// Web/PRADO/EdisonTD/Regula URL'sini Tarar
+  Future<void> _runScraper(String url) async {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Lütfen geçerli bir web adresi (URL) girin.')),
+      );
+      return;
+    }
+
+    setState(() {
+      _isScraping = true;
+      _scrapeStatusMessage = 'Web sayfası taranıyor ve adli katmanlar çözümleniyor...';
+      _scrapedResult = null;
+    });
+
+    try {
+      final res = await MobileReferenceScraperService.scrapeUrl(trimmed);
+
+      if (mounted) {
+        setState(() {
+          _isScraping = false;
+          _scrapedResult = res;
+          _scrapeStatusMessage = null;
+
+          if (res.detectedCountry != null && res.detectedCountry!.isNotEmpty) {
+            _countryController.text = res.detectedCountry!;
+          }
+          if (res.detectedDocType != null && res.detectedDocType!.isNotEmpty) {
+            _documentTypeController.text = res.detectedDocType!;
+          }
+          if (res.detectedDocCode != null && res.detectedDocCode!.isNotEmpty) {
+            _seriesController.text = res.detectedDocCode!;
+          }
+          if (res.detectedDescription != null && res.detectedDescription!.isNotEmpty) {
+            _descriptionController.text = res.detectedDescription!;
+          }
+        });
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: res.success ? Colors.green.shade700 : Colors.deepOrange,
+            content: Text(res.message),
+            duration: const Duration(seconds: 4),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isScraping = false;
+          _scrapeStatusMessage = null;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('URL taranırken hata: $e')),
+        );
+      }
+    }
+  }
+
+  /// Çıkarılan görselleri otomatik olarak 5 spektral katmana dağıtır
+  void _autoAssignScrapedLayers() {
+    if (_scrapedResult == null || _scrapedResult!.images.isEmpty) return;
+
+    int assignedCount = 0;
+    setState(() {
+      for (final item in _scrapedResult!.images) {
+        if (item.localFile == null || !item.localFile!.existsSync()) continue;
+
+        if (item.suggestedLayer == 'VIS' && _visImage == null) {
+          _visImage = item.localFile;
+          assignedCount++;
+        } else if (item.suggestedLayer == 'UV' && _uvImage == null) {
+          _uvImage = item.localFile;
+          assignedCount++;
+        } else if (item.suggestedLayer == 'IR' && _irImage == null) {
+          _irImage = item.localFile;
+          assignedCount++;
+        } else if (item.suggestedLayer == 'FILIGRAN' && _watermarkImage == null) {
+          _watermarkImage = item.localFile;
+          assignedCount++;
+        } else if (item.suggestedLayer == 'MIKRO' && _microImage == null) {
+          _microImage = item.localFile;
+          assignedCount++;
+        }
+      }
+
+      // Eğer VIS hala boşsa, ilk mevcut görseli ata
+      if (_visImage == null) {
+        final firstValid = _scrapedResult!.images.firstWhere(
+          (img) => img.localFile != null && img.localFile!.existsSync(),
+          orElse: () => _scrapedResult!.images.first,
+        );
+        if (firstValid.localFile != null) {
+          _visImage = firstValid.localFile;
+          assignedCount++;
+        }
+      }
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: Colors.teal.shade700,
+        content: Text('$assignedCount adet görsel adli katmanlara (VIS, UV, IR...) otomatik atandı.'),
+      ),
+    );
+  }
+
+  /// Tek bir görseli belirli bir katmana atar
+  void _assignSingleImageToLayer(ScrapedImageItem item, String layerKey) {
+    if (item.localFile == null || !item.localFile!.existsSync()) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Bu görsel henüz indirilemedi veya geçersiz.')),
+      );
+      return;
+    }
+
+    setState(() {
+      if (layerKey == 'VIS') _visImage = item.localFile;
+      if (layerKey == 'UV') _uvImage = item.localFile;
+      if (layerKey == 'IR') _irImage = item.localFile;
+      if (layerKey == 'FILIGRAN') _watermarkImage = item.localFile;
+      if (layerKey == 'MIKRO') _microImage = item.localFile;
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        duration: const Duration(milliseconds: 900),
+        content: Text('${item.title} -> $layerKey katmanına atandı.'),
+      ),
+    );
+  }
+
   Future<void> _pickImage(ImageSource source, String layerKey) async {
     try {
-      final picked = await _picker.pickImage(source: source, imageQuality: 90);
+      final picked = await _picker.pickImage(source: source, imageQuality: 92);
       if (picked == null) return;
 
       setState(() {
@@ -73,10 +225,66 @@ class _AddReferenceScreenState extends State<AddReferenceScreen> {
         if (layerKey == 'MIKRO') _microImage = f;
       });
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Görsel seçilirken hata oluştu: $e')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Görsel seçilirken hata: $e')),
+        );
+      }
     }
+  }
+
+  /// Doğrudan bir URL'den tek görsel indirme diyaloğu
+  void _showDirectUrlPrompt(String layerKey, String layerTitle) {
+    final directUrlCtrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('$layerTitle İçin Görsel URL'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Doğrudan görsel bağlantısı (.jpg, .png) veya EdisonTD/PRADO sayfa adresi yapıştırın:',
+              style: TextStyle(fontSize: 12),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: directUrlCtrl,
+              autofocus: true,
+              decoration: const InputDecoration(
+                hintText: 'https://...',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('İptal')),
+          ElevatedButton(
+            onPressed: () async {
+              final targetUrl = directUrlCtrl.text.trim();
+              Navigator.pop(ctx);
+              if (targetUrl.isNotEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Görsel indiriliyor...')),
+                );
+                final res = await MobileReferenceScraperService.scrapeUrl(targetUrl);
+                if (res.images.isNotEmpty && res.images.first.localFile != null) {
+                  _assignSingleImageToLayer(res.images.first, layerKey);
+                } else {
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Görsel indirilemedi: ${res.message}')),
+                    );
+                  }
+                }
+              }
+            },
+            child: const Text('İndir ve Ata'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _showImageSourceSheet(String layerKey, String title) {
@@ -107,6 +315,15 @@ class _AddReferenceScreenState extends State<AddReferenceScreen> {
                 onTap: () {
                   Navigator.pop(ctx);
                   _pickImage(ImageSource.gallery, layerKey);
+                },
+              ),
+              ListTile(
+                leading: const CircleAvatar(backgroundColor: Colors.purple, child: Icon(Icons.link, color: Colors.white)),
+                title: const Text('Web / Veritabanı URL\'sinden İndir'),
+                subtitle: const Text('EdisonTD, PRADO veya web görsel adresi yapıştırın'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _showDirectUrlPrompt(layerKey, title);
                 },
               ),
             ],
@@ -177,7 +394,7 @@ class _AddReferenceScreenState extends State<AddReferenceScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Yeni Referans Belge Ekle', style: TextStyle(fontWeight: FontWeight.bold)),
+        title: const Text('Yeni Referans Belge Ekle', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
         actions: [
           TextButton.icon(
             onPressed: _isSaving ? null : _handleSave,
@@ -193,38 +410,19 @@ class _AddReferenceScreenState extends State<AddReferenceScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            // Bilgilendirme Kartı
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.primaryContainer.withAlpha(50),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: theme.colorScheme.primary.withAlpha(80)),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.verified, color: theme.colorScheme.primary, size: 28),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Text(
-                      'Kaydedilen bu orijinal belge, sahada şüpheli belgelerle mikrometre düzeyinde karşılaştırma yapmak için Altın Standart olarak kullanılacaktır.',
-                      style: TextStyle(fontSize: 12, height: 1.4),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            // 1. ULUSLARARASI VERİTABANI & WEB URL ÇEKİCİ (EDISON TD / PRADO / REGULA)
+            _buildWebScraperHeaderCard(theme),
 
-            const SizedBox(height: 20),
+            const SizedBox(height: 18),
 
-            // Ülke Bilgisi
+            // 2. ÜLKE SEÇİMİ
             const Text('1. Belge Ülkesi', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
             const SizedBox(height: 6),
             TextFormField(
               controller: _countryController,
               decoration: InputDecoration(
                 prefixIcon: const Icon(Icons.flag),
-                hintText: 'Ülke adı girin (örn. Türkiye, Almanya)',
+                hintText: 'Ülke adı girin (örn. Türkiye, Danimarka, Hollanda)',
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
               ),
               validator: (v) => v == null || v.trim().isEmpty ? 'Lütfen ülke giriniz' : null,
@@ -247,16 +445,16 @@ class _AddReferenceScreenState extends State<AddReferenceScreen> {
               ),
             ),
 
-            const SizedBox(height: 20),
+            const SizedBox(height: 18),
 
-            // Belge Türü
+            // 3. BELGE TÜRÜ
             const Text('2. Belge / Pasaport Türü', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
             const SizedBox(height: 6),
             TextFormField(
               controller: _documentTypeController,
               decoration: InputDecoration(
                 prefixIcon: const Icon(Icons.badge),
-                hintText: 'Belge türü (örn. Umuma Mahsus Bordo Pasaport)',
+                hintText: 'Belge türü (örn. Umuma Mahsus Pasaport)',
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
               ),
               validator: (v) => v == null || v.trim().isEmpty ? 'Lütfen belge türü giriniz' : null,
@@ -279,23 +477,23 @@ class _AddReferenceScreenState extends State<AddReferenceScreen> {
               ),
             ),
 
-            const SizedBox(height: 20),
+            const SizedBox(height: 18),
 
-            // Seri / Versiyon / Basım Yılı
-            const Text('3. Seri / Versiyon / Basım Yılı', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+            // 4. SERİ / VERSİYON / BELGE KODU
+            const Text('3. Seri / Versiyon / Belge Kodu', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
             const SizedBox(height: 6),
             TextFormField(
               controller: _seriesController,
               decoration: InputDecoration(
                 prefixIcon: const Icon(Icons.history_toggle_off),
-                hintText: 'Örn: 2024 Çipli Polikarbon V2 (Opsiyonel)',
+                hintText: 'Örn: DNK-AO-01001 veya 2024 V2',
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
               ),
             ),
 
-            const SizedBox(height: 24),
+            const SizedBox(height: 22),
 
-            // 5 Spektral Katman Görselleri
+            // 5. 5 SPEKTRAL ADLİ KATMAN FOTOĞRAFLARI
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -306,12 +504,12 @@ class _AddReferenceScreenState extends State<AddReferenceScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             const Text(
-              'Karşılaştırma masasında her dalga boyunu test edebilmek için fotoğrafları çekin veya galeriden seçin.',
+              'Kamera ile çekebilir, galeriden seçebilir veya yukarıdaki web aracından aktarabilirsiniz.',
               style: TextStyle(fontSize: 11, color: Colors.grey),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
 
             // Görünür Işık (VIS) [Zorunlu]
             _buildLayerImageCard(
@@ -359,16 +557,11 @@ class _AddReferenceScreenState extends State<AddReferenceScreen> {
               file: _microImage,
             ),
 
-            const SizedBox(height: 24),
+            const SizedBox(height: 22),
 
-            // Güvenlik Unsurları Kontrol Listesi
+            // 6. GÜVENLİK UNSURLARI KONTROL LİSTESİ
             const Text('5. Orijinal Güvenlik Unsurları Kriterleri', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-            const SizedBox(height: 6),
-            const Text(
-              'Bu referans belgeye ait kontrol edilecek güvenlik unsurlarını işaretleyin:',
-              style: TextStyle(fontSize: 11, color: Colors.grey),
-            ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             Wrap(
               spacing: 8,
               runSpacing: 6,
@@ -383,25 +576,25 @@ class _AddReferenceScreenState extends State<AddReferenceScreen> {
               }).toList(),
             ),
 
-            const SizedBox(height: 24),
+            const SizedBox(height: 22),
 
-            // Açıklama & Adli Notlar
+            // 7. AÇIKLAMA & ADLİ NOTLAR
             const Text('6. Adli Karakteristik & İnceleme Notları', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
             const SizedBox(height: 6),
             TextFormField(
               controller: _descriptionController,
               maxLines: 3,
               decoration: InputDecoration(
-                hintText: 'Örn: Sayfa 2 polikarbon veri sayfası, UV altında sol üstte ay-yıldız yeşil parlar, pasaport numarası lazer deliklidir...',
+                hintText: 'Örn: Sayfa 2 polikarbon veri sayfası, UV altında sol üstte ay-yıldız yeşil parlar...',
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
               ),
             ),
 
-            const SizedBox(height: 30),
+            const SizedBox(height: 26),
 
-            // Kaydet Butonu
+            // KAYDET BUTONU
             SizedBox(
-              height: 52,
+              height: 50,
               child: ElevatedButton.icon(
                 onPressed: _isSaving ? null : _handleSave,
                 icon: _isSaving
@@ -409,7 +602,7 @@ class _AddReferenceScreenState extends State<AddReferenceScreen> {
                     : const Icon(Icons.save_alt, size: 22),
                 label: Text(
                   _isSaving ? 'KAYDEDİLİYOR...' : 'REFERANS BELGEYİ CİHAZA KAYDET',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                 ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: theme.colorScheme.primary,
@@ -421,6 +614,258 @@ class _AddReferenceScreenState extends State<AddReferenceScreen> {
 
             const SizedBox(height: 30),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// ULUSLARARASI VERİTABANI ÇEKİCİ (EDISON TD / PRADO / REGULA / WEB)
+  Widget _buildWebScraperHeaderCard(ThemeData theme) {
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFF131924),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.blueAccent.withAlpha(120), width: 1.5),
+        boxShadow: [
+          BoxShadow(color: Colors.blue.withAlpha(20), blurRadius: 10, spreadRadius: 1),
+        ],
+      ),
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Başlık
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(color: Colors.blueAccent.withAlpha(30), shape: BoxShape.circle),
+                child: const Icon(Icons.language, color: Colors.blueAccent, size: 20),
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Uluslararası Veritabanından İçe Aktar',
+                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(color: Colors.amber.withAlpha(40), borderRadius: BorderRadius.circular(4)),
+                child: const Text('PRADO / Edison / Regula', style: TextStyle(color: Colors.amber, fontSize: 10, fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'EdisonTD, Avrupa PRADO veya Regula sayfa linki yapıştırarak tüm orijinal adli fotoğrafları ve meta verileri tek tıkla çekin:',
+            style: TextStyle(color: Colors.white70, fontSize: 11.5, height: 1.3),
+          ),
+          const SizedBox(height: 10),
+
+          // URL Giriş Alanı & Getir Butonu
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _urlController,
+                  style: const TextStyle(fontSize: 12, color: Colors.white),
+                  decoration: InputDecoration(
+                    hintText: 'https://www.edisontd.nl/document-type-browser/558...',
+                    hintStyle: const TextStyle(color: Colors.white38, fontSize: 11),
+                    isDense: true,
+                    filled: true,
+                    fillColor: Colors.black38,
+                    prefixIcon: const Icon(Icons.link, size: 16, color: Colors.blueAccent),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              ElevatedButton.icon(
+                onPressed: _isScraping ? null : () => _runScraper(_urlController.text),
+                icon: _isScraping
+                    ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Icon(Icons.cloud_download, size: 16),
+                label: const Text('Getir', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.blueAccent,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+
+          // Hızlı Örnek / Kısayol Çipleri
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _buildPresetChip('🇩🇰 PRADO Danimarka', 'https://www.consilium.europa.eu/prado/en/prado-documents/DNK/A/docs-per-category.html'),
+                const SizedBox(width: 6),
+                _buildPresetChip('🇳🇱 EdisonTD #558', 'https://www.edisontd.nl/document-type-browser/558'),
+                const SizedBox(width: 6),
+                _buildPresetChip('🔬 Regula Forensics', 'https://regulaforensics.com/glossary/documents/'),
+              ],
+            ),
+          ),
+
+          // İlerleme Çubuğu
+          if (_isScraping) ...[
+            const SizedBox(height: 12),
+            LinearProgressIndicator(color: Colors.blueAccent, backgroundColor: Colors.blueAccent.withAlpha(30)),
+            const SizedBox(height: 6),
+            Text(
+              _scrapeStatusMessage ?? 'Taranıyor...',
+              style: const TextStyle(color: Colors.amberAccent, fontSize: 11),
+            ),
+          ],
+
+          // Başarılı Tarama Sonucu & Görsel Galerisi
+          if (_scrapedResult != null && _scrapedResult!.images.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            const Divider(color: Colors.white12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.photo_library, size: 16, color: Colors.greenAccent),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Çıkarılan Görseller (${_scrapedResult!.images.length})',
+                      style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 12.5),
+                    ),
+                  ],
+                ),
+                ElevatedButton.icon(
+                  onPressed: _autoAssignScrapedLayers,
+                  icon: const Icon(Icons.auto_awesome, size: 13, color: Colors.black),
+                  label: const Text('✨ Katmanlara Otomatik Dağıt', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.black)),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.amber,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    minimumSize: Size.zero,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+
+            // Görsel Kartları Yatay Listesi
+            SizedBox(
+              height: 170,
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                itemCount: _scrapedResult!.images.length,
+                itemBuilder: (ctx, i) {
+                  final item = _scrapedResult!.images[i];
+                  return _buildScrapedImageCard(item);
+                },
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPresetChip(String label, String url) {
+    return ActionChip(
+      visualDensity: VisualDensity.compact,
+      label: Text(label, style: const TextStyle(fontSize: 11, color: Colors.white)),
+      backgroundColor: const Color(0xFF1E2638),
+      side: const BorderSide(color: Colors.white24),
+      onPressed: () {
+        _urlController.text = url;
+        _runScraper(url);
+      },
+    );
+  }
+
+  Widget _buildScrapedImageCard(ScrapedImageItem item) {
+    final hasLocal = item.localFile != null && item.localFile!.existsSync();
+
+    return Container(
+      width: 140,
+      margin: const EdgeInsets.only(right: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1B2230),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.white12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Görsel Önizleme
+          ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(9)),
+            child: Container(
+              height: 85,
+              width: double.infinity,
+              color: Colors.black,
+              child: hasLocal
+                  ? Image.file(item.localFile!, fit: BoxFit.cover)
+                  : Image.network(
+                      item.url,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.image, color: Colors.white24)),
+                    ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.title,
+                  style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 4),
+                // Katman Atama Çipleri
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _buildAssignMiniChip(item, 'VIS', Colors.blue),
+                      const SizedBox(width: 2),
+                      _buildAssignMiniChip(item, 'UV', Colors.purple),
+                      const SizedBox(width: 2),
+                      _buildAssignMiniChip(item, 'IR', Colors.teal),
+                      const SizedBox(width: 2),
+                      _buildAssignMiniChip(item, 'FILIGRAN', Colors.orange),
+                      const SizedBox(width: 2),
+                      _buildAssignMiniChip(item, 'MIKRO', Colors.brown),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAssignMiniChip(ScrapedImageItem item, String layerKey, Color color) {
+    return InkWell(
+      onTap: () => _assignSingleImageToLayer(item, layerKey),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+        decoration: BoxDecoration(
+          color: color.withAlpha(40),
+          borderRadius: BorderRadius.circular(4),
+          border: Border.all(color: color, width: 0.8),
+        ),
+        child: Text(
+          layerKey == 'FILIGRAN' ? 'FIL' : (layerKey == 'MIKRO' ? 'MIK' : layerKey),
+          style: TextStyle(color: color, fontSize: 8.5, fontWeight: FontWeight.bold),
         ),
       ),
     );
@@ -510,8 +955,8 @@ class _AddReferenceScreenState extends State<AddReferenceScreen> {
                   else
                     OutlinedButton.icon(
                       onPressed: () => _showImageSourceSheet(layerKey, title),
-                      icon: const Icon(Icons.camera_alt, size: 14),
-                      label: const Text('Görsel Ekle', style: TextStyle(fontSize: 11)),
+                      icon: const Icon(Icons.add_photo_alternate, size: 14),
+                      label: const Text('Görsel Ekle / URL', style: TextStyle(fontSize: 11)),
                       style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         minimumSize: Size.zero,

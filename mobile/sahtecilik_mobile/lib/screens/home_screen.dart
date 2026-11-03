@@ -10,6 +10,7 @@ import 'mrz_validator_screen.dart';
 import 'camera_inspection_screen.dart';
 import 'inspection_history_screen.dart';
 import 'reference_catalog_screen.dart';
+import 'add_reference_screen.dart';
 import 'compare_screen.dart';
 import 'security_glossary_screen.dart';
 import 'report_screen.dart';
@@ -437,6 +438,21 @@ class _HomeDashboardViewState extends State<_HomeDashboardView> {
                   Navigator.push(
                     context,
                     MaterialPageRoute(builder: (_) => const ReferenceCatalogScreen()),
+                  );
+                },
+              ),
+
+              // 3.1 Kart: PRADO / EdisonTD / Regula Web İçe Aktarma
+              _buildActionCard(
+                context: context,
+                title: '🌐 PRADO / EdisonTD / Regula Referans Çek',
+                subtitle: 'EdisonTD (#558), Avrupa Konseyi PRADO veya Regula web linki yapıştırarak 5 katmanlı görselleri ve meta verileri telefona aktarın.',
+                icon: Icons.cloud_download,
+                color: Colors.cyan.shade700,
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const AddReferenceScreen()),
                   );
                 },
               ),
