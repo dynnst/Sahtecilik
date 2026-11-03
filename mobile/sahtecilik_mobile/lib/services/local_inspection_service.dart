@@ -209,9 +209,11 @@ class LocalInspectionService {
     final all = await getAllCases();
     all.insert(0, newCase);
 
-    final prefs = await SharedPreferences.getInstance();
-    final jsonString = json.encode(all.map((c) => c.toJson()).toList());
-    await prefs.setString(_storageKey, jsonString);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final jsonString = json.encode(all.map((c) => c.toJson()).toList());
+      await prefs.setString(_storageKey, jsonString);
+    } catch (_) {}
 
     return newCase;
   }
@@ -248,8 +250,10 @@ class LocalInspectionService {
       _safeDeleteFile(c.watermarkPath);
       _safeDeleteFile(c.microPath);
     }
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_storageKey);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_storageKey);
+    } catch (_) {}
   }
 
   /// Telefon belleğindeki istatistikleri çeker

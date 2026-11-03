@@ -75,22 +75,24 @@ class _HomeDashboardViewState extends State<_HomeDashboardView> {
   }
 
   Future<void> _loadDashboardData() async {
-    final stats = await LocalInspectionService.getStatistics();
-    final offline = await ApiService.isOfflineMode();
-    final url = await ApiService.getServerUrl();
-    Map<String, dynamic> res = {'success': false, 'latencyMs': 0};
-    if (!offline) {
-      res = await ApiService.testConnectionWithDetails();
-    }
-    if (mounted) {
-      setState(() {
-        _localStats = stats;
-        _isOffline = offline;
-        _activeServerUrl = url;
-        _isServerOnline = res['success'] == true;
-        _latencyMs = res['latencyMs'] as int?;
-      });
-    }
+    try {
+      final stats = await LocalInspectionService.getStatistics();
+      final offline = await ApiService.isOfflineMode();
+      final url = await ApiService.getServerUrl();
+      Map<String, dynamic> res = {'success': false, 'latencyMs': 0};
+      if (!offline) {
+        res = await ApiService.testConnectionWithDetails();
+      }
+      if (mounted) {
+        setState(() {
+          _localStats = stats;
+          _isOffline = offline;
+          _activeServerUrl = url;
+          _isServerOnline = res['success'] == true;
+          _latencyMs = res['latencyMs'] as int?;
+        });
+      }
+    } catch (_) {}
   }
 
   Future<void> _startFastAnalysis(ImageSource source) async {
