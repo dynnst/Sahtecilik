@@ -1,7 +1,21 @@
+@model dynamic
 @{
     Layout = null;
     Response.StatusCode = 500;
     Response.TrySkipIisCustomErrors = true;
+
+    var handleErrorInfo = Model as System.Web.Mvc.HandleErrorInfo;
+    var ex = handleErrorInfo?.Exception
+             ?? (HttpContext.Current?.Items["LastError"] as Exception)
+             ?? (Session?["LastError"] as Exception)
+             ?? Server.GetLastError();
+
+    string displayMessage = (ViewBag.ErrorMessage as string)
+                            ?? ex?.Message
+                            ?? (handleErrorInfo != null ? $"{handleErrorInfo.ControllerName}/{handleErrorInfo.ActionName} eyleminde hata" : null);
+
+    string displayDetails = (ViewBag.ErrorDetails as string)
+                            ?? ex?.ToString();
 }
 <!DOCTYPE html>
 <html lang="tr">
@@ -89,16 +103,19 @@
             Talebiniz işlenirken beklenmeyen bir durum meydana geldi. Güvenlik ve sistem bütünlüğü korunmuştur. Lütfen tekrar deneyiniz veya sistem yöneticinize başvurunuz.
         </p>
 
-        @if (!string.IsNullOrEmpty(ViewBag.ErrorMessage as string) || !string.IsNullOrEmpty(ViewBag.ErrorDetails as string))
+        @if (!string.IsNullOrEmpty(displayMessage) || !string.IsNullOrEmpty(displayDetails))
         {
-            <details style="margin: 0 0 24px 0; text-align: left; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; font-size: 13px; color: #334155;">
+            <details open style="margin: 0 0 24px 0; text-align: left; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; font-size: 13px; color: #334155;">
                 <summary style="font-weight: 600; cursor: pointer; color: #0284c7; outline: none;">
                     🔍 Sistem Teşhis & Hata Detayını Göster
                 </summary>
                 <div style="margin-top: 10px; font-family: Consolas, monospace; font-size: 12px; color: #b91c1c; white-space: pre-wrap; word-break: break-all; max-height: 220px; overflow-y: auto; background: #fff; padding: 10px; border: 1px solid #cbd5e1; border-radius: 4px;">
-                    <strong>@ViewBag.ErrorMessage</strong>
-                    <br /><br />
-                    @ViewBag.ErrorDetails
+                    <strong>@displayMessage</strong>
+                    @if (!string.IsNullOrEmpty(displayDetails) && displayDetails != displayMessage)
+                    {
+                        <br /><br />
+                        @displayDetails
+                    }
                 </div>
             </details>
         }

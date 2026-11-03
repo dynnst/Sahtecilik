@@ -75,6 +75,7 @@ namespace Sahtecilik
                 File.AppendAllText(logPath, sb.ToString(), Encoding.UTF8);
 
                 HttpContext.Current.Items["LastError"] = ex;
+                try { Session["LastError"] = ex; } catch { }
             }
             catch { }
         }

@@ -131,6 +131,18 @@ namespace Sahtecilik.Controllers
             return RedirectToAction("Index", "Home");
         }
 
+        protected override void OnException(ExceptionContext filterContext)
+        {
+            if (filterContext.Exception is HttpAntiForgeryException)
+            {
+                filterContext.ExceptionHandled = true;
+                ModelState.AddModelError("", "Güvenlik oturumunuzun süresi doldu veya doğrulama belirteci geçersiz. Lütfen bilgilerinizi tekrar giriniz.");
+                filterContext.Result = View("Login", new LoginViewModel());
+                return;
+            }
+            base.OnException(filterContext);
+        }
+
         protected override void Dispose(bool disposing)
         {
             if (disposing)
