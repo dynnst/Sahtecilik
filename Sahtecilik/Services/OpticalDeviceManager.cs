@@ -677,14 +677,6 @@ namespace Sahtecilik.Services
                     return null;
                 }
 
-                // COM sunucu kilitlenmesini önlemek için önceki oturumdan kalan zombie READERDEMO süreçlerini temizle
-                try
-                {
-                    var zombies = Process.GetProcessesByName("READERDEMO");
-                    foreach (var z in zombies) { try { z.Kill(); z.WaitForExit(600); } catch { } }
-                }
-                catch { }
-
                 var psi = new ProcessStartInfo
                 {
                     FileName = scannerExe,
@@ -700,7 +692,7 @@ namespace Sahtecilik.Services
                 {
                     string output = proc.StandardOutput.ReadToEnd();
                     string errOutput = proc.StandardError.ReadToEnd();
-                    proc.WaitForExit(18000);
+                    proc.WaitForExit(25000);
 
                     if (string.IsNullOrWhiteSpace(output))
                     {

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -121,8 +121,14 @@ namespace Sahtecilik.RegulaScanner
                 }
                 catch { }
 
+                // Donanımın USB el sıkışması ve hazır hale gelmesi için 8 saniyeye kadar bekle
                 bool connected = false;
-                try { connected = (bool)rr.Connected; } catch { }
+                for (int i = 0; i < 40; i++)
+                {
+                    try { connected = (bool)rr.Connected; } catch { }
+                    if (connected) break;
+                    System.Threading.Thread.Sleep(200);
+                }
 
                 if (!connected)
                 {
@@ -135,24 +141,34 @@ namespace Sahtecilik.RegulaScanner
                 {
                     rr.GetImages();
                 }
-                catch (Exception ex)
+                catch
                 {
-                    try { rr.Disconnect(); } catch { }
-                    Console.WriteLine(string.Format("{{\"success\":false,\"message\":\"Regula tarama komutu verilemedi: {0}\"}}", EscapeJson(ex.Message)));
-                    return;
+                    try { rr.Process(); } catch { }
                 }
 
-                // İşlemin tamamlanmasını bekle (maksimum 12 saniye)
-                int waited = 0;
-                while (waited < 12000)
+                // Donanımın ışıkları (VIS, UV, IR) yakıp taramaya başlaması için başlangıç payı ver
+                System.Threading.Thread.Sleep(800);
+
+                // İşlemin tamamlanmasını bekle (maksimum 18 saniye)
+                int waited = 800;
+                while (waited < 18000)
                 {
                     bool isBusy = false;
                     try { isBusy = (bool)rr.IsBusy; } catch { }
-                    if (!isBusy) break;
+                    if (!isBusy)
+                    {
+                        // Işık geçişleri arasında anlık false olmasını filtrele
+                        System.Threading.Thread.Sleep(400);
+                        try { isBusy = (bool)rr.IsBusy; } catch { }
+                        if (!isBusy) break; // Tarama kesinlikle tamamlandı
+                    }
 
-                    System.Threading.Thread.Sleep(100);
-                    waited += 100;
+                    System.Threading.Thread.Sleep(200);
+                    waited += 600;
                 }
+
+                // Görsellerin bellek havuzuna aktarılması için kısa bir bekleme
+                System.Threading.Thread.Sleep(300);
 
                 // 1. Görselleri Çek (Raw Image)
                 string visBase64 = null;
@@ -162,7 +178,14 @@ namespace Sahtecilik.RegulaScanner
 
                 try
                 {
-                    int totalImages = (int)rr.IsReaderResultTypeAvailable(1); // RPRM_ResultType_RawImage = 1
+                    int totalImages = 0;
+                    for (int r = 0; r < 10; r++)
+                    {
+                        try { totalImages = (int)rr.IsReaderResultTypeAvailable(1); } catch { }
+                        if (totalImages > 0) break;
+                        System.Threading.Thread.Sleep(300);
+                    }
+
                     for (int i = 0; i < totalImages; i++)
                     {
                         byte[] imgBytes = (byte[])rr.GetReaderFileImage(i);
@@ -368,9 +391,6 @@ namespace Sahtecilik.RegulaScanner
                     }
                 }
                 catch { }
-
-                // Arka planda kilitli kalmaması için READERDEMO sürecini temizle
-                KillZombieReaderDemo();
             }
         }
 
