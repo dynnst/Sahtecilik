@@ -167,13 +167,20 @@ namespace Sahtecilik.ReaderScanner
         {
             try
             {
-                // 3M OutputWedgeSysTray donanım portunu meşgul ediyorsa geçici olarak durdur
-                var runningWedges = System.Diagnostics.Process.GetProcessesByName("OutputWedgeSysTray");
-                if (runningWedges.Length > 0)
+                // 3M OutputWedge donanım portunu meşgul ediyorsa veya hata popup'ı verdiyse kapat
+                foreach (var p in System.Diagnostics.Process.GetProcesses())
                 {
-                    foreach (var p in runningWedges) { try { p.Kill(); } catch { } }
-                    System.Threading.Thread.Sleep(500);
+                    try
+                    {
+                        string name = p.ProcessName.ToLowerInvariant();
+                        if (name.Contains("outputwedge") || (name.Contains("wedge") && !name.Contains("bridge")))
+                        {
+                            p.Kill();
+                        }
+                    }
+                    catch { }
                 }
+                System.Threading.Thread.Sleep(350);
 
                 MMM.Readers.FullPage.Reader.EnableLogging(false, 0, 0, "ReaderScanner.log");
 

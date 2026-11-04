@@ -22,11 +22,23 @@ namespace Sahtecilik.ReaderBridge
 
         static void Main(string[] args)
         {
+            RegisterProtocolInHkcu();
+            KillConflictingWedges();
+
             if (!Environment.UserInteractive)
             {
                 ServiceBase.Run(new EgmBridgeService());
                 return;
             }
+
+            bool createdNew;
+            using (var mutex = new Mutex(true, "EgmReaderBridgeSingleInstanceMutex", out createdNew))
+            {
+                if (!createdNew)
+                {
+                    // Başka bir EgmReaderBridge örneği zaten arka planda çalışıyor!
+                    return;
+                }
             Console.OutputEncoding = Encoding.UTF8;
             Console.Title = "EGM Optik Okuyucu Köprüsü (3M / Regula) - Port " + Port;
 
@@ -100,6 +112,7 @@ namespace Sahtecilik.ReaderBridge
             }
 
             StopHttpServer();
+            }
         }
 
         private static void StartHttpServer()
@@ -270,19 +283,33 @@ namespace Sahtecilik.ReaderBridge
             }
         }
 
+        private static void KillConflictingWedges()
+        {
+            try
+            {
+                foreach (var p in Process.GetProcesses())
+                {
+                    try
+                    {
+                        string name = p.ProcessName.ToLowerInvariant();
+                        if (name.Contains("outputwedge") || (name.Contains("wedge") && !name.Contains("bridge")))
+                        {
+                            p.Kill();
+                        }
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+        }
+
         private static string TryScan3M()
         {
             try
             {
-                // 3M OutputWedge donanım portunu meşgul ediyorsa geçici olarak durdur
-                bool wasWedgeRunning = false;
-                var runningWedges = Process.GetProcessesByName("OutputWedgeSysTray");
-                if (runningWedges.Length > 0)
-                {
-                    wasWedgeRunning = true;
-                    foreach (var p in runningWedges) { try { p.Kill(); } catch { } }
-                    Thread.Sleep(500);
-                }
+                // 3M OutputWedge donanım portunu meşgul ediyorsa veya hata popup'ı verdiyse kapat
+                KillConflictingWedges();
+                Thread.Sleep(350);
 
                 try
                 {
@@ -396,15 +423,9 @@ namespace Sahtecilik.ReaderBridge
                 }
                 finally
                 {
-                    if (wasWedgeRunning && _resolved3mBinDir != null)
-                    {
-                        try
-                        {
-                            string wedgeExe = Path.Combine(_resolved3mBinDir, "OutputWedgeSysTray.exe");
-                            if (File.Exists(wedgeExe)) Process.Start(wedgeExe);
-                        }
-                        catch { }
-                    }
+                    // OutputWedge'i ASLA yeniden başlatmıyoruz.
+                    // OutputWedgeSysTray kamerayı ele geçirmeye çalıştığında 536870916 ("Camera driver returned an error code")
+                    // hatasını verip ekrana popup açar ve sonraki taramaları kilitler.
                 }
             }
             catch
@@ -749,6 +770,27 @@ namespace Sahtecilik.ReaderBridge
             }
             catch { }
             return null;
+        }
+
+        private static void RegisterProtocolInHkcu()
+        {
+            try
+            {
+                string exePath = Assembly.GetExecutingAssembly().Location;
+                using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Classes\egm-reader"))
+                {
+                    if (key != null)
+                    {
+                        key.SetValue("", "URL:EgmReaderBridge Protocol");
+                        key.SetValue("URL Protocol", "");
+                        using (var cmdKey = key.CreateSubKey(@"shell\open\command"))
+                        {
+                            cmdKey?.SetValue("", "\"" + exePath + "\"");
+                        }
+                    }
+                }
+            }
+            catch { }
         }
 
         private static string Find3mSdkBinDir()

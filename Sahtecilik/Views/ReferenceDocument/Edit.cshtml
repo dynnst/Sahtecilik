@@ -75,15 +75,18 @@
                 </div>
             </div>
 
-            <!-- Butonlar ve Kontroller (TEK TIKLA BAĞLAN VE TARA) -->
+            <!-- Butonlar ve Kontroller (2 ADIMLI MİMARİ: BAĞLAN & TARA) -->
             <div class="d-flex align-items-center gap-2 flex-wrap">
-                <!-- TEK VE KESİN İŞLEM BUTONU: BAĞLAN VE GÖRSELLERİ ÇEK -->
-                <button type="button" class="btn btn-primary btn-sm rounded-pill px-4 py-2 fw-bold shadow" id="btn-fetch-scanner-images" onclick="triggerDirectDeviceScan();" title="Masanızdaki optik okuyucuya (3M, Regula veya Desko) doğrudan bağlanıp 5 spektral adli görseli ve belge bilgilerini çeker">
-                    <i class="bi bi-camera-fill me-1"></i> <span id="btn-fetch-text">Optik Okuyucuya Bağlan & Belgeyi Oku</span>
+                <!-- 1. BUTON: OKUYUCUYA BAĞLAN / KONTROL ET -->
+                <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3 py-2 fw-bold shadow-sm" id="btn-connect-device" onclick="connectOpticalReader();" title="Masanızdaki optik okuyucuyla (3M / Regula) bağlantıyı test eder ve hazır hale getirir">
+                    <i class="bi bi-link-45deg me-1"></i> <span id="btn-connect-text">Optik Okuyucuya Bağlan</span>
                 </button>
 
-                <!-- Gizli uyumluluk öğeleri -->
-                <button type="button" id="btn-connect-device" class="d-none" onclick="triggerDirectDeviceScan();"><span id="btn-connect-text">Cihaza Bağlan</span></button>
+                <!-- 2. BUTON: BELGEYİ OKU & TARA -->
+                <button type="button" class="btn btn-success btn-sm rounded-pill px-4 py-2 fw-bold shadow" id="btn-fetch-scanner-images" onclick="triggerDirectDeviceScan();" title="Masanızdaki optik okuyucudaki belgeyi tarayarak 5 spektral adli görseli ve belge bilgilerini çeker">
+                    <i class="bi bi-camera-fill me-1"></i> <span id="btn-fetch-text">Belgeyi Oku & Tara</span>
+                </button>
+
                 <input type="hidden" id="sel-optical-device" value="auto" />
                 <a href="@Url.Action("DownloadBridgePackage", "ReferenceDocument")" class="d-none" id="btn-download-bridge-pill"></a>
 
@@ -665,6 +668,14 @@
 
 @section Scripts {
     <style>
+        .pulse-attention {
+            animation: pulse-attention 1.6s infinite;
+        }
+        @@keyframes pulse-attention {
+            0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(40, 167, 69, 0.7); }
+            70% { transform: scale(1.04); box-shadow: 0 0 0 10px rgba(40, 167, 69, 0); }
+            100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(40, 167, 69, 0); }
+        }
         .status-pulse-dot {
             width: 9px;
             height: 9px;
@@ -743,6 +754,19 @@
             return "";
         }
 
+        function launchBridgeViaProtocol() {
+            try {
+                var iframe = document.getElementById('egm-bridge-launcher-frame');
+                if (!iframe) {
+                    iframe = document.createElement('iframe');
+                    iframe.id = 'egm-bridge-launcher-frame';
+                    iframe.style.display = 'none';
+                    document.body.appendChild(iframe);
+                }
+                iframe.src = 'egm-reader://start';
+            } catch (e) { }
+        }
+
         function tryLocalHardwareBridge(callback) {
             var isLocalHost = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
             if (isLocalHost) {
@@ -758,22 +782,46 @@
                 timeout: 800
             }).done(function (sRes) {
                 if (sRes && (sRes.isRunning || sRes.success)) {
+                    doBridgeScan();
+                } else {
+                    attemptProtocolAndScan();
+                }
+            }).fail(function () {
+                attemptProtocolAndScan();
+            });
+
+            function attemptProtocolAndScan() {
+                launchBridgeViaProtocol();
+                setTimeout(function () {
                     $.ajax({
-                        url: 'http://127.0.0.1:41102/scan?device=' + encodeURIComponent(selectedDev),
+                        url: 'http://127.0.0.1:41102/status',
                         type: 'GET',
                         dataType: 'json',
-                        timeout: 30000
-                    }).done(function (res) {
-                        if (callback) callback(res);
+                        timeout: 1200
+                    }).done(function (sRes2) {
+                        if (sRes2 && (sRes2.isRunning || sRes2.success)) {
+                            doBridgeScan();
+                        } else {
+                            if (callback) callback(null);
+                        }
                     }).fail(function () {
                         if (callback) callback(null);
                     });
-                } else {
+                }, 1200);
+            }
+
+            function doBridgeScan() {
+                $.ajax({
+                    url: 'http://127.0.0.1:41102/scan?device=' + encodeURIComponent(selectedDev),
+                    type: 'GET',
+                    dataType: 'json',
+                    timeout: 30000
+                }).done(function (res) {
+                    if (callback) callback(res);
+                }).fail(function () {
                     if (callback) callback(null);
-                }
-            }).fail(function () {
-                if (callback) callback(null);
-            });
+                });
+            }
         }
 
         function tryLocalClientRegula(callback) {
@@ -823,11 +871,84 @@
         }
 
         function connectOpticalReader(deviceType) {
-            triggerDirectDeviceScan();
+            var btnConnect = $('#btn-connect-device');
+            var btnConnectText = $('#btn-connect-text');
+            var btnScan = $('#btn-fetch-scanner-images');
+            var msg = $('#optical-reader-message');
+
+            btnConnect.prop('disabled', true);
+            btnConnectText.html('<span class="spinner-border spinner-border-sm me-1"></span> Bağlanıyor...');
+            msg.html('<span class="text-primary fw-semibold"><i class="bi bi-hdd-network spinner-grow spinner-grow-sm me-1"></i> Masanızdaki optik okuyucu (3M / Regula) aranıyor ve bağlantı kuruluyor...</span>');
+
+            function onConnected(deviceName) {
+                btnConnect.prop('disabled', false);
+                btnConnect.removeClass('btn-outline-primary').addClass('btn-outline-success');
+                btnConnectText.html('<i class="bi bi-check2-circle text-success me-1"></i> <span class="text-success fw-bold">Okuyucu Hazır (' + deviceName + ')</span>');
+                updateOpticalStatusUI(true, deviceName, 'Optik okuyucu başarıyla bağlandı ve hazır! Pasaport veya kimliği okuyucu camına koyup "Belgeyi Oku & Tara" butonuna basınız.');
+                playScanBeep(true);
+
+                // Belge tara butonuna dikkat çekici parlama ver
+                btnScan.addClass('pulse-attention');
+                setTimeout(function () {
+                    btnScan.removeClass('pulse-attention');
+                }, 4000);
+            }
+
+            // 1. Doğrudan yerel köprü durumunu (41102) sorgula
+            $.ajax({
+                url: 'http://127.0.0.1:41102/status',
+                type: 'GET',
+                dataType: 'json',
+                timeout: 1000
+            }).done(function (sRes) {
+                if (sRes && (sRes.isRunning || sRes.success)) {
+                    onConnected(sRes.device || "3M / Regula");
+                } else {
+                    tryProtocol();
+                }
+            }).fail(function () {
+                tryProtocol();
+            });
+
+            function tryProtocol() {
+                // Köprü henüz ayakta değilse, protokol handler üzerinden arka planda sessizce başlat (Yönetici yetkisi istemez)
+                launchBridgeViaProtocol();
+
+                setTimeout(function () {
+                    $.ajax({
+                        url: 'http://127.0.0.1:41102/status',
+                        type: 'GET',
+                        dataType: 'json',
+                        timeout: 1500
+                    }).done(function (sRes2) {
+                        if (sRes2 && (sRes2.isRunning || sRes2.success)) {
+                            onConnected(sRes2.device || "3M / Regula");
+                        } else {
+                            tryRegula();
+                        }
+                    }).fail(function () {
+                        tryRegula();
+                    });
+                }, 1400);
+            }
+
+            function tryRegula() {
+                tryLocalClientRegula(function (rRes) {
+                    if (rRes) {
+                        onConnected("Regula Document Reader");
+                    } else {
+                        btnConnect.prop('disabled', false);
+                        btnConnect.removeClass('btn-success').addClass('btn-outline-primary');
+                        btnConnectText.html('Optik Okuyucuya Bağlan');
+                        $('#btn-download-bridge-pill').removeClass('d-none');
+                        msg.html('<div class="alert alert-warning p-2 mb-0 mt-1 small shadow-sm"><i class="bi bi-laptop me-1"></i> <strong>Optik Okuyucu Köprüsü Başlatılamadı!</strong> Masanızdaki okuyucuya bağlanmak için: <a href="' + $('#btn-download-bridge-pill').attr('href') + '" class="fw-bold text-dark text-decoration-underline ms-1"><i class="bi bi-download me-1"></i>Masaüstü Okuyucu Köprüsü (.zip)</a> paketini bir kez çalıştırınız (Yönetici yetkisi gerekmez).</div>');
+                    }
+                });
+            }
         }
 
         function connectServerDevice(deviceType, btn, btnText) {
-            triggerDirectDeviceScan();
+            connectOpticalReader(deviceType);
         }
 
         function checkOpticalReaderStatus(notifyIfFailed) {

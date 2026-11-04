@@ -567,18 +567,24 @@ namespace Sahtecilik.Services
                 return new { success = false, message = "Optik tarayıcı yürütücüsü (ReaderScanner.exe) bulunamadı." };
             }
 
-            // 3M OutputWedge donanım portunu meşgul ediyorsa geçici olarak durdur
-            bool was3MRunning = false;
-            var runningWedges = Process.GetProcessesByName("OutputWedgeSysTray");
-            if (runningWedges.Length > 0)
+            // 3M OutputWedge donanım portunu meşgul ediyorsa veya hata popup'ı verdiyse kapat
+            try
             {
-                was3MRunning = true;
-                foreach (var p in runningWedges)
+                foreach (var p in Process.GetProcesses())
                 {
-                    try { p.Kill(); } catch { }
+                    try
+                    {
+                        string name = p.ProcessName.ToLowerInvariant();
+                        if (name.Contains("outputwedge") || (name.Contains("wedge") && !name.Contains("bridge")))
+                        {
+                            p.Kill();
+                        }
+                    }
+                    catch { }
                 }
                 System.Threading.Thread.Sleep(350);
             }
+            catch { }
 
             try
             {
@@ -761,28 +767,7 @@ namespace Sahtecilik.Services
             }
             finally
             {
-                if (was3MRunning)
-                {
-                    try
-                    {
-                        System.Threading.Thread.Sleep(800);
-                        foreach (var p in GetMmmOutputWedgePaths())
-                        {
-                            if (File.Exists(p))
-                            {
-                                Process.Start(new ProcessStartInfo
-                                {
-                                    FileName = p,
-                                    WorkingDirectory = Path.GetDirectoryName(p),
-                                    UseShellExecute = true,
-                                    WindowStyle = ProcessWindowStyle.Minimized
-                                });
-                                break;
-                            }
-                        }
-                    }
-                    catch { }
-                }
+                // OutputWedge'i yeniden başlatmıyoruz (Camera driver error 536870916 hatasını ve popup pencereleri engellemek için)
             }
         }
 
