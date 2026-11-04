@@ -941,7 +941,7 @@
                         btnConnect.removeClass('btn-success').addClass('btn-outline-primary');
                         btnConnectText.html('Optik Okuyucuya Bağlan');
                         $('#btn-download-bridge-pill').removeClass('d-none');
-                        msg.html('<div class="alert alert-warning p-2 mb-0 mt-1 small shadow-sm"><i class="bi bi-laptop me-1"></i> <strong>Optik Okuyucu Köprüsü Başlatılamadı!</strong> Masanızdaki okuyucuya bağlanmak için: <a href="' + $('#btn-download-bridge-pill').attr('href') + '" class="fw-bold text-dark text-decoration-underline ms-1"><i class="bi bi-download me-1"></i>Masaüstü Okuyucu Köprüsü (.zip)</a> paketini bir kez çalıştırınız (Yönetici yetkisi gerekmez).</div>');
+                        msg.html('<div class="alert alert-warning p-2 mb-0 mt-1 small shadow-sm"><i class="bi bi-laptop me-1"></i> <strong>Optik Okuyucu Köprüsü Başlatılamadı!</strong> Masanızdaki okuyucuya bağlanmak için: <a href="' + $('#btn-download-bridge-pill').attr('href') + '" class="fw-bold text-dark text-decoration-underline ms-1"><i class="bi bi-download me-1"></i>Masaüstü Okuyucu Köprüsü (.zip)</a> paketini indirip içindeki <strong>KOPRU_KUR.bat</strong> dosyasına 1 defa çift tıklayınız (Yönetici yetkisi gerekmez).</div>');
                     }
                 });
             }
@@ -1090,7 +1090,7 @@
                         var isRemoteClient = window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
                         if (isRemoteClient) {
                             $('#btn-download-bridge-pill').removeClass('d-none');
-                            msg.html('<div class="alert alert-warning p-2 mb-0 mt-1 small shadow-sm"><i class="bi bi-laptop me-1"></i> <strong>Masanızdaki Optik Okuyucuya Doğrudan Erişilemedi!</strong><br>Optik okuyucu bu bilgisayara bağlı ise: Masanızdaki okuyucu köprüsünün aktif olduğundan veya belgenin okuyucu camına tam oturduğundan emin olunuz. <a href="@Url.Action("DownloadBridgePackage", "ReferenceDocument")" class="fw-bold text-dark text-decoration-underline ms-1"><i class="bi bi-download me-1"></i>Masaüstü Okuyucu Köprüsü (.zip)</a></div>');
+                            msg.html('<div class="alert alert-warning p-2 mb-0 mt-1 small shadow-sm"><i class="bi bi-laptop me-1"></i> <strong>Masanızdaki Optik Okuyucuya Doğrudan Erişilemedi!</strong><br>Optik okuyucu bu bilgisayara bağlı ise: <a href="@Url.Action("DownloadBridgePackage", "ReferenceDocument")" class="fw-bold text-dark text-decoration-underline ms-1"><i class="bi bi-download me-1"></i>Köprü Paketini (.zip) İndirin</a> ve içindeki <strong>KOPRU_KUR.bat</strong> dosyasına 1 defa çift tıklayınız (Yönetici yetkisi gerekmez).</div>');
                         } else {
                             msg.html('<span class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i> ' + errMsg + '</span>');
                         }

@@ -22,6 +22,7 @@ namespace Sahtecilik.ReaderBridge
 
         static void Main(string[] args)
         {
+            EnsureAutoStartInstalled();
             RegisterProtocolInHkcu();
             KillConflictingWedges();
 
@@ -772,11 +773,39 @@ namespace Sahtecilik.ReaderBridge
             return null;
         }
 
+        private static void EnsureAutoStartInstalled()
+        {
+            try
+            {
+                string currentExe = Assembly.GetExecutingAssembly().Location;
+                string targetDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EgmReaderBridge");
+                string targetExe = Path.Combine(targetDir, "EgmReaderBridge.exe");
+                string startupDir = Environment.GetFolderPath(Environment.SpecialFolder.Startup);
+                string vbsPath = Path.Combine(targetDir, "Kopru_Arka_Planda_Baslat.vbs");
+                string startupVbs = Path.Combine(startupDir, "EgmReaderBridge.vbs");
+
+                if (!Directory.Exists(targetDir)) Directory.CreateDirectory(targetDir);
+
+                if (!string.Equals(currentExe, targetExe, StringComparison.OrdinalIgnoreCase))
+                {
+                    try { File.Copy(currentExe, targetExe, true); } catch { }
+                }
+
+                string vbsContent = "Set WshShell = CreateObject(\"WScript.Shell\")\r\nWshShell.Run \"\"\"" + targetExe + "\"\"\", 0, False\r\n";
+                File.WriteAllText(vbsPath, vbsContent, Encoding.Default);
+                File.WriteAllText(startupVbs, vbsContent, Encoding.Default);
+            }
+            catch { }
+        }
+
         private static void RegisterProtocolInHkcu()
         {
             try
             {
-                string exePath = Assembly.GetExecutingAssembly().Location;
+                string targetDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EgmReaderBridge");
+                string targetExe = Path.Combine(targetDir, "EgmReaderBridge.exe");
+                string exePath = File.Exists(targetExe) ? targetExe : Assembly.GetExecutingAssembly().Location;
+
                 using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Classes\egm-reader"))
                 {
                     if (key != null)

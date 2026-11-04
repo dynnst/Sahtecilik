@@ -2184,14 +2184,23 @@ namespace Sahtecilik.Controllers
             {
                 var appData = Server.MapPath("~/App_Data");
                 var bridgeExe = Path.Combine(appData, "EgmReaderBridge.exe");
-                var bridgeVbs = Path.Combine(appData, "Kopru_Arka_Planda_Baslat.vbs");
-                var bridgeBat = Path.Combine(appData, "Masaustu_Kopru_Kur.bat");
-                var bridgeSvcBat = Path.Combine(appData, "InstallBridgeService.bat");
+                var bridgeBat = Path.Combine(appData, "KOPRU_KUR.bat");
+                if (!System.IO.File.Exists(bridgeBat)) bridgeBat = Path.Combine(appData, "Masaustu_Kopru_Kur.bat");
 
                 using (var ms = new MemoryStream())
                 {
                     using (var archive = new System.IO.Compression.ZipArchive(ms, System.IO.Compression.ZipArchiveMode.Create, true))
                     {
+                        if (System.IO.File.Exists(bridgeBat))
+                        {
+                            var entry = archive.CreateEntry("KOPRU_KUR.bat", System.IO.Compression.CompressionLevel.Optimal);
+                            using (var entryStream = entry.Open())
+                            using (var fileStream = System.IO.File.OpenRead(bridgeBat))
+                            {
+                                fileStream.CopyTo(entryStream);
+                            }
+                        }
+
                         if (System.IO.File.Exists(bridgeExe))
                         {
                             var entry = archive.CreateEntry("EgmReaderBridge.exe", System.IO.Compression.CompressionLevel.Optimal);
@@ -2202,52 +2211,27 @@ namespace Sahtecilik.Controllers
                             }
                         }
 
-                        if (System.IO.File.Exists(bridgeVbs))
-                        {
-                            var entry = archive.CreateEntry("Kopru_Arka_Planda_Baslat.vbs", System.IO.Compression.CompressionLevel.Optimal);
-                            using (var entryStream = entry.Open())
-                            using (var fileStream = System.IO.File.OpenRead(bridgeVbs))
-                            {
-                                fileStream.CopyTo(entryStream);
-                            }
-                        }
-
-                        if (System.IO.File.Exists(bridgeBat))
-                        {
-                            var entry = archive.CreateEntry("Masaustu_Kopru_Kur.bat", System.IO.Compression.CompressionLevel.Optimal);
-                            using (var entryStream = entry.Open())
-                            using (var fileStream = System.IO.File.OpenRead(bridgeBat))
-                            {
-                                fileStream.CopyTo(entryStream);
-                            }
-                        }
-
-                        if (System.IO.File.Exists(bridgeSvcBat))
-                        {
-                            var entry = archive.CreateEntry("InstallBridgeService.bat", System.IO.Compression.CompressionLevel.Optimal);
-                            using (var entryStream = entry.Open())
-                            using (var fileStream = System.IO.File.OpenRead(bridgeSvcBat))
-                            {
-                                fileStream.CopyTo(entryStream);
-                            }
-                        }
-
                         var readmeEntry = archive.CreateEntry("KULLANIM_KILAVUZU.txt", System.IO.Compression.CompressionLevel.Optimal);
                         using (var entryStream = readmeEntry.Open())
                         using (var writer = new StreamWriter(entryStream, System.Text.Encoding.UTF8))
                         {
                             writer.WriteLine("====================================================================");
-                            writer.WriteLine("  EGM PASAPORT VE ADLI BELGE INCELEME SISTEMI");
-                            writer.WriteLine("  Masaustu Optik Okuyucu Donanim Koprusu (3M / Regula / Desko)");
+                            writer.WriteLine("  EGM ADLI BELGE VE PASAPORT INCELEME SISTEMI");
+                            writer.WriteLine("  Masaustu Optik Okuyucu Donanim Koprusu (3M & Regula)");
                             writer.WriteLine("====================================================================");
                             writer.WriteLine();
-                            writer.WriteLine("KURULUM:");
-                            writer.WriteLine("1. Bu arsivdeki tum dosyalari masaustunde bir klasore cikartiniz.");
-                            writer.WriteLine("2. 'Masaustu_Kopru_Kur.bat' dosyasina cift tiklayiniz.");
-                            writer.WriteLine("3. Kopru arka planda calismaya baslayacak ve bilgisayar her acildiginda");
-                            writer.WriteLine("   otomatik olarak devreye girecektir.");
-                            writer.WriteLine("4. Merkezi sunucudaki (76 vb.) web sayfasindan 'Cihazdan Oku'");
-                            writer.WriteLine("   butonuyla masanizdaki okuyucu dogrudan taranacaktir.");
+                            writer.WriteLine("KURULUM COK BASITTIR (YALNIZCA 1 DEFA YAPILIR):");
+                            writer.WriteLine();
+                            writer.WriteLine("1. Bu klasordeki 'KOPRU_KUR.bat' dosyasina cift tiklayiniz.");
+                            writer.WriteLine("   (Veya dogrudan EgmReaderBridge.exe dosyasina cift tiklayiniz)");
+                            writer.WriteLine("2. Kurulum 2 saniyede tamamlanir ve kopru arka planda sessizce calisir.");
+                            writer.WriteLine("3. Bilgisayar her acildiginda otomatik olarak devreye girer.");
+                            writer.WriteLine();
+                            writer.WriteLine("ONEMLI NOTLAR:");
+                            writer.WriteLine("* Kesinlikle Yonetici (Admin) yetkisi gerekmez!");
+                            writer.WriteLine("* Herhangi bir sifre veya onay sormaz.");
+                            writer.WriteLine("* Kurulumdan sonra web sayfasina donup 'Optik Okuyucuya Baglan' ve");
+                            writer.WriteLine("  'Belgeyi Oku & Tara' butonlarini kullanabilirsiniz.");
                             writer.WriteLine("====================================================================");
                         }
                     }
