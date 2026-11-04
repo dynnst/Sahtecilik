@@ -185,6 +185,7 @@ namespace Sahtecilik.ReaderBridge
             resp.AddHeader("Access-Control-Allow-Origin", "*");
             resp.AddHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
             resp.AddHeader("Access-Control-Allow-Headers", "Content-Type, Accept, Authorization");
+            resp.AddHeader("Access-Control-Allow-Private-Network", "true");
             resp.AddHeader("Cache-Control", "no-cache, no-store, must-revalidate");
 
             if (req.HttpMethod.Equals("OPTIONS", StringComparison.OrdinalIgnoreCase))
