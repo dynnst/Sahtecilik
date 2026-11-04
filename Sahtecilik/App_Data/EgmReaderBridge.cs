@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Reflection;
 using System.ServiceProcess;
@@ -305,6 +306,28 @@ namespace Sahtecilik.ReaderBridge
 
                     if (!isInit) return null;
 
+                    // Cihaz veri gönderme ve görsel yakalama ayarlarını kesinleştir (VIS, UV, IR, Fotoğraf)
+                    try
+                    {
+                        MMM.Readers.FullPage.ReaderSettings settings;
+                        if (MMM.Readers.FullPage.Reader.GetSettings(out settings) == MMM.Readers.ErrorCode.NO_ERROR_OCCURRED)
+                        {
+                            var dataSend = settings.puDataToSend;
+                            dataSend.send |= (0x000001 | 0x000002 | 0x000004 | 0x000008 | 0x000010 | 0x000020 | 0x002000);
+                            dataSend.imageFormat = MMM.Readers.FullPage.ImageFormats.RTE_GDIPLUSBITMAP;
+                            dataSend.enabled = 1;
+                            settings.puDataToSend = dataSend;
+
+                            var imgSet = settings.puImageSettings;
+                            imgSet.faceFind = true;
+                            imgSet.faceFindPassport = true;
+                            settings.puImageSettings = imgSet;
+
+                            MMM.Readers.FullPage.Reader.UpdateSettings(settings);
+                        }
+                    }
+                    catch { }
+
                     // Belgenin okuyucu camına yerleştirilmesini bekle (maksimum 4 saniye payı)
                     for (int waitDoc = 0; waitDoc < 16; waitDoc++)
                     {
@@ -397,8 +420,17 @@ namespace Sahtecilik.ReaderBridge
             {
                 object data = null;
                 var res = MMM.Readers.FullPage.Reader.GetData(dt, ref data);
-                Bitmap bmp = data as Bitmap;
-                if (res == MMM.Readers.ErrorCode.NO_ERROR_OCCURRED && bmp != null)
+                if (res != MMM.Readers.ErrorCode.NO_ERROR_OCCURRED || data == null)
+                {
+                    try
+                    {
+                        MMM.Readers.FullPage.Reader.CaptureImage(dt, MMM.Readers.FullPage.ImageFormats.RTE_GDIPLUSBITMAP, 0, true, false, true);
+                        res = MMM.Readers.FullPage.Reader.GetData(dt, ref data);
+                    }
+                    catch { }
+                }
+
+                if (data is Bitmap bmp)
                 {
                     using (var ms = new MemoryStream())
                     {
@@ -407,6 +439,26 @@ namespace Sahtecilik.ReaderBridge
                         encParams.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 88L);
                         bmp.Save(ms, encoder, encParams);
                         return Convert.ToBase64String(ms.ToArray());
+                    }
+                }
+                else if (data is byte[] bArr && bArr.Length > 0)
+                {
+                    try
+                    {
+                        using (var inMs = new MemoryStream(bArr))
+                        using (var b = new Bitmap(inMs))
+                        using (var outMs = new MemoryStream())
+                        {
+                            var encoder = GetEncoder(ImageFormat.Jpeg);
+                            var encParams = new EncoderParameters(1);
+                            encParams.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 88L);
+                            b.Save(outMs, encoder, encParams);
+                            return Convert.ToBase64String(outMs.ToArray());
+                        }
+                    }
+                    catch
+                    {
+                        return Convert.ToBase64String(bArr);
                     }
                 }
             }
@@ -494,16 +546,82 @@ namespace Sahtecilik.ReaderBridge
 
                             if (!string.IsNullOrEmpty(b64))
                             {
-                                if (light == 6 && string.IsNullOrEmpty(visBase64)) visBase64 = b64;
-                                else if (light == 128 && string.IsNullOrEmpty(uvBase64)) uvBase64 = b64;
-                                else if (light == 24 && string.IsNullOrEmpty(irBase64)) irBase64 = b64;
-                                else if (light == 8 && string.IsNullOrEmpty(coaxVisBase64)) coaxVisBase64 = b64;
+                                if ((light == 6 || (light & 0x06) != 0 || (light & 0x802000) != 0) && string.IsNullOrEmpty(visBase64)) visBase64 = b64;
+                                else if ((light == 128 || (light & 0x80) != 0) && string.IsNullOrEmpty(uvBase64)) uvBase64 = b64;
+                                else if ((light == 24 || (light & 0x18) != 0 || (light & 0x1001040) != 0) && string.IsNullOrEmpty(irBase64)) irBase64 = b64;
+                                else if ((light == 8 || (light & 0x0C00) != 0) && string.IsNullOrEmpty(coaxVisBase64)) coaxVisBase64 = b64;
+                                else if (string.IsNullOrEmpty(visBase64)) visBase64 = b64;
                             }
                         }
                         catch { }
                     }
                 }
                 catch { }
+
+                // Fallback 1: GetReaderFileImage
+                if (string.IsNullOrEmpty(visBase64))
+                {
+                    try
+                    {
+                        for (int i = 0; i < 20; i++)
+                        {
+                            try
+                            {
+                                byte[] imgBytes = (byte[])rr.GetReaderFileImage(i);
+                                int light = (int)rr.CheckReaderImageLight(i);
+                                if (imgBytes != null && imgBytes.Length > 0)
+                                {
+                                    string b64 = Convert.ToBase64String(imgBytes);
+                                    if (((light & 0x06) != 0 || (light & 0x802000) != 0) && string.IsNullOrEmpty(visBase64)) visBase64 = b64;
+                                    else if ((light & 0x80) != 0 && string.IsNullOrEmpty(uvBase64)) uvBase64 = b64;
+                                    else if (((light & 0x18) != 0 || (light & 0x1001040) != 0) && string.IsNullOrEmpty(irBase64)) irBase64 = b64;
+                                    else if ((light & 0x0C00) != 0 && string.IsNullOrEmpty(coaxVisBase64)) coaxVisBase64 = b64;
+                                    else if (string.IsNullOrEmpty(visBase64)) visBase64 = b64;
+                                }
+                            }
+                            catch { }
+                        }
+                    }
+                    catch { }
+                }
+
+                // Fallback 2: Regula Scans Disk Klasörleri
+                if (string.IsNullOrEmpty(visBase64))
+                {
+                    try
+                    {
+                        string[] scanDirs = new string[]
+                        {
+                            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Regula\Document Reader SDK\Scans"),
+                            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"Regula\Document Reader SDK\Scans"),
+                            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"Regula\Scans"),
+                            @"C:\Regula\Scans",
+                            @"C:\RegulaScans"
+                        };
+                        foreach (var sDir in scanDirs)
+                        {
+                            if (Directory.Exists(sDir))
+                            {
+                                var files = new DirectoryInfo(sDir).GetFiles("*.*", SearchOption.AllDirectories)
+                                    .Where(f => (DateTime.UtcNow - f.LastWriteTimeUtc).TotalMinutes < 3)
+                                    .OrderByDescending(f => f.LastWriteTimeUtc)
+                                    .ToList();
+                                foreach (var f in files)
+                                {
+                                    string name = f.Name.ToLowerInvariant();
+                                    if ((name.Contains("vis") || name.Contains("white") || name.Contains("color")) && string.IsNullOrEmpty(visBase64))
+                                        visBase64 = Convert.ToBase64String(File.ReadAllBytes(f.FullName));
+                                    else if (name.Contains("uv") && string.IsNullOrEmpty(uvBase64))
+                                        uvBase64 = Convert.ToBase64String(File.ReadAllBytes(f.FullName));
+                                    else if (name.Contains("ir") && string.IsNullOrEmpty(irBase64))
+                                        irBase64 = Convert.ToBase64String(File.ReadAllBytes(f.FullName));
+                                }
+                                if (!string.IsNullOrEmpty(visBase64)) break;
+                            }
+                        }
+                    }
+                    catch { }
+                }
 
                 // Fotoğraf
                 try

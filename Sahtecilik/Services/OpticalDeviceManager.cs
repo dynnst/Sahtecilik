@@ -396,7 +396,28 @@ namespace Sahtecilik.Services
                 if (prop != null)
                 {
                     var val = prop.GetValue(result, null);
-                    if (val is bool b) return b;
+                    if (val is bool b && b)
+                    {
+                        // Görsel katmanların (VIS / UV / IR) dolu olup olmadığını kontrol et
+                        var visProp = result.GetType().GetProperty("visBase64");
+                        if (visProp != null)
+                        {
+                            var vis = visProp.GetValue(result, null) as string;
+                            if (!string.IsNullOrEmpty(vis)) return true;
+                        }
+                        var uvProp = result.GetType().GetProperty("uvBase64");
+                        if (uvProp != null)
+                        {
+                            var uv = uvProp.GetValue(result, null) as string;
+                            if (!string.IsNullOrEmpty(uv)) return true;
+                        }
+                        var irProp = result.GetType().GetProperty("irBase64");
+                        if (irProp != null)
+                        {
+                            var ir = irProp.GetValue(result, null) as string;
+                            if (!string.IsNullOrEmpty(ir)) return true;
+                        }
+                    }
                 }
             }
             catch { }

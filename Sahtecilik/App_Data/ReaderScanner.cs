@@ -206,6 +206,29 @@ namespace Sahtecilik.ReaderScanner
                     return;
                 }
 
+                // Cihaz veri gönderme ve görsel yakalama ayarlarını kesinleştir (VIS, UV, IR, Fotoğraf)
+                try
+                {
+                    MMM.Readers.FullPage.ReaderSettings settings;
+                    if (MMM.Readers.FullPage.Reader.GetSettings(out settings) == MMM.Readers.ErrorCode.NO_ERROR_OCCURRED)
+                    {
+                        // SSCODELINE(1) | SSVISIBLEIMAGE(2) | SSIRIMAGE(4) | SSUVIMAGE(8) | SSCOAXIMAGE(16) | SSPHOTOIMAGE(32) | SSSMARTCARD(8192)
+                        var dataSend = settings.puDataToSend;
+                        dataSend.send |= (0x000001 | 0x000002 | 0x000004 | 0x000008 | 0x000010 | 0x000020 | 0x002000);
+                        dataSend.imageFormat = MMM.Readers.FullPage.ImageFormats.RTE_GDIPLUSBITMAP;
+                        dataSend.enabled = 1;
+                        settings.puDataToSend = dataSend;
+
+                        var imgSet = settings.puImageSettings;
+                        imgSet.faceFind = true;
+                        imgSet.faceFindPassport = true;
+                        settings.puImageSettings = imgSet;
+
+                        MMM.Readers.FullPage.Reader.UpdateSettings(settings);
+                    }
+                }
+                catch { }
+
                 if (args.Length > 0 && args[0] == "--status")
                 {
                     bool isDoc = MMM.Readers.FullPage.Reader.IsDocumentOnWindow();
@@ -241,6 +264,35 @@ namespace Sahtecilik.ReaderScanner
                 string photoBase64 = GetImageBase64(MMM.Readers.FullPage.DataType.CD_IMAGEPHOTO);
                 string coaxVisBase64 = GetImageBase64(MMM.Readers.FullPage.DataType.CD_IMAGECOAXVIS);
 
+                // Eksik kalan katmanlar için doğrudan CaptureImage donanım tetiklemesi dene
+                if (string.IsNullOrEmpty(visBase64))
+                {
+                    try
+                    {
+                        MMM.Readers.FullPage.Reader.CaptureImage(MMM.Readers.FullPage.DataType.CD_IMAGEVIS, MMM.Readers.FullPage.ImageFormats.RTE_GDIPLUSBITMAP, 0, true, false, true);
+                        visBase64 = GetImageBase64(MMM.Readers.FullPage.DataType.CD_IMAGEVIS);
+                    }
+                    catch { }
+                }
+                if (string.IsNullOrEmpty(uvBase64))
+                {
+                    try
+                    {
+                        MMM.Readers.FullPage.Reader.CaptureImage(MMM.Readers.FullPage.DataType.CD_IMAGEUV, MMM.Readers.FullPage.ImageFormats.RTE_GDIPLUSBITMAP, 0, true, false, true);
+                        uvBase64 = GetImageBase64(MMM.Readers.FullPage.DataType.CD_IMAGEUV);
+                    }
+                    catch { }
+                }
+                if (string.IsNullOrEmpty(irBase64))
+                {
+                    try
+                    {
+                        MMM.Readers.FullPage.Reader.CaptureImage(MMM.Readers.FullPage.DataType.CD_IMAGEIR, MMM.Readers.FullPage.ImageFormats.RTE_GDIPLUSBITMAP, 0, true, false, true);
+                        irBase64 = GetImageBase64(MMM.Readers.FullPage.DataType.CD_IMAGEIR);
+                    }
+                    catch { }
+                }
+
                 string docType = "";
                 string line1 = "";
                 string line2 = "";
@@ -261,6 +313,12 @@ namespace Sahtecilik.ReaderScanner
                 }
 
                 MMM.Readers.FullPage.Reader.Shutdown();
+
+                if (string.IsNullOrEmpty(visBase64) && string.IsNullOrEmpty(line1))
+                {
+                    Console.WriteLine("{\"success\":false,\"message\":\"3M optik okuyucu camında belge veya görüntü algılanamadı. Lütfen pasaportu camın üzerine tam yerleştiriniz.\"}");
+                    return;
+                }
 
                 var sb = new StringBuilder();
                 sb.Append("{");
@@ -291,17 +349,46 @@ namespace Sahtecilik.ReaderScanner
             {
                 object data = null;
                 var res = MMM.Readers.FullPage.Reader.GetData(dt, ref data);
-                Bitmap bmp = data as Bitmap;
-                if (res == MMM.Readers.ErrorCode.NO_ERROR_OCCURRED && bmp != null)
+                if (res != MMM.Readers.ErrorCode.NO_ERROR_OCCURRED || data == null)
+                {
+                    // İkinci şans: Doğrudan CaptureImage ile zorla
+                    try
+                    {
+                        MMM.Readers.FullPage.Reader.CaptureImage(dt, MMM.Readers.FullPage.ImageFormats.RTE_GDIPLUSBITMAP, 0, true, false, true);
+                        res = MMM.Readers.FullPage.Reader.GetData(dt, ref data);
+                    }
+                    catch { }
+                }
+
+                if (data is Bitmap bmp)
                 {
                     using (var ms = new MemoryStream())
                     {
-                        // Save as JPEG with 88 quality
                         var encoder = GetEncoder(ImageFormat.Jpeg);
                         var encParams = new EncoderParameters(1);
                         encParams.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 88L);
                         bmp.Save(ms, encoder, encParams);
                         return Convert.ToBase64String(ms.ToArray());
+                    }
+                }
+                else if (data is byte[] bArr && bArr.Length > 0)
+                {
+                    try
+                    {
+                        using (var inMs = new MemoryStream(bArr))
+                        using (var b = new Bitmap(inMs))
+                        using (var outMs = new MemoryStream())
+                        {
+                            var encoder = GetEncoder(ImageFormat.Jpeg);
+                            var encParams = new EncoderParameters(1);
+                            encParams.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 88L);
+                            b.Save(outMs, encoder, encParams);
+                            return Convert.ToBase64String(outMs.ToArray());
+                        }
+                    }
+                    catch
+                    {
+                        return Convert.ToBase64String(bArr);
                     }
                 }
             }

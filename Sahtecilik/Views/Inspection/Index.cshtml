@@ -1138,17 +1138,17 @@
                             $('.scan-glow').removeClass('scan-glow');
                         }, 2500);
 
-                        msg.html('<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> Cihazdan VIS, UV ve IR görselleri başarıyla çekildi ve forma yerleştirildi! Orijinal referansı seçip veya "Bu Taramayı Referans Belge Olarak Kaydet" dedikten sonra "TÜM ADLİ SORGULARI VE TEŞHİSİ BAŞLAT" butonuna basınız.</span>');
+                        var hasImages = !!(res.visBase64 || res.uvBase64 || res.irBase64 || res.photoBase64);
+                        if (hasImages) {
+                            msg.html('<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> Cihazdan VIS, UV ve IR spektral görselleri başarıyla çekildi ve forma yerleştirildi!</span>');
+                        } else {
+                            msg.html('<div class="alert alert-warning p-2 mb-0 mt-1 small shadow-sm"><i class="bi bi-exclamation-triangle-fill me-1"></i> <strong>Belge MRZ verisi okundu ancak spektral görüntüler (VIS/UV/IR) alınamadı!</strong> Lütfen belgenin okuyucu camına tam düz yerleştirildiğinden emin olup tekrar butona basınız.</div>');
+                        }
                     } else {
                         playScanBeep(false);
                         var errMsg = (res && res.message) ? res.message : 'Okuyucudan görüntü alınamadı. Cihazın bağlı ve belgenin okuyucu camında olduğundan emin olunuz.';
-                        var isRemoteClient = window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
-                        if (isRemoteClient) {
-                            $('#btn-download-bridge-pill').removeClass('d-none');
-                            msg.html('<div class="alert alert-warning p-2 mb-0 mt-1 small shadow-sm"><i class="bi bi-laptop me-1"></i> <strong>Masanızdaki Optik Okuyucuya Doğrudan Erişilemedi!</strong><br>Optik okuyucu bu bilgisayara bağlı ise: Masanızdaki okuyucu köprüsünün aktif olduğundan veya belgenin okuyucu camına tam oturduğundan emin olunuz. <a href="@Url.Action("DownloadBridgePackage", "Inspection")" class="fw-bold text-dark text-decoration-underline ms-1"><i class="bi bi-download me-1"></i>Masaüstü Okuyucu Köprüsü (.zip)</a></div>');
-                        } else {
-                            msg.html('<span class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i> ' + errMsg + '</span>');
-                        }
+                        $('#btn-download-bridge-pill').removeClass('d-none');
+                        msg.html('<div class="alert alert-warning p-2 mb-0 mt-1 small shadow-sm"><i class="bi bi-laptop me-1"></i> <strong>Optik Okuyucudan Görüntü Alınamadı!</strong><br>' + errMsg + '<br><small class="text-muted">Cihaz masanızda takılı ise köprüyü çalıştırınız: </small><a href="@Url.Action("DownloadBridgePackage", "Inspection")" class="fw-bold text-dark text-decoration-underline ms-1"><i class="bi bi-download me-1"></i>Masaüstü Okuyucu Köprüsü (.zip)</a></div>');
                     }
                 }).fail(function (xhr, status, error) {
                     playScanBeep(false);
@@ -1163,7 +1163,8 @@
 
             // 1. Önce masadaki yerel donanım köprüsünü (127.0.0.1:41102 - 3M / Regula / Desko) dene
             tryLocalHardwareBridge(function (bridgeRes) {
-                if (bridgeRes && bridgeRes.success) {
+                var bridgeHasImages = bridgeRes && bridgeRes.success && (bridgeRes.visBase64 || bridgeRes.uvBase64 || bridgeRes.irBase64);
+                if (bridgeHasImages) {
                     playScanBeep(true);
                     window.lastScannedData = bridgeRes;
 
@@ -1213,7 +1214,7 @@
                     return;
                 }
 
-                // 2. Ardından yerel Regula Web API var mı kontrol et, yoksa sunucu donanım taramasını çalıştır
+                // 2. Ardından yerel Regula Web API var mı kontrol et
                 tryLocalClientRegula(function (localRes) {
                     if (localRes && localRes.ContainerList && localRes.ContainerList.List) {
                         var hasImgs = false;
@@ -1254,21 +1255,11 @@
                         }
                     }
 
-                    // 3. Yerelde bulunamazsa:
-                    // Eğer tarayıcı doğrudan sunucu bilgisayarında (localhost) çalışıyorsa sunucu taramasını dene;
-                    // Uzak istemcide (Polnet / 138 vb.) sunucunun USB'sini aramak yerine masadaki cihaz yanıtını kontrol et.
-                    var isLocalHost = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-                    if (isLocalHost) {
-                        doServerHardwareScan();
-                    } else {
-                        isDeviceScanInProgress = false;
-                        btnTop.prop('disabled', false);
-                        btnText.html(prevText);
-                        playScanBeep(false);
-                        msg.html('<span class="text-warning fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i> Masanızdaki optik okuyucudan (3M / Regula / Desko) veri alınamadı. Lütfen pasaportun okuyucu camına tam oturduğundan ve cihazın açık olduğundan emin olup tekrar butona basınız.</span>');
-                    }
+                    // 3. Yerel köprüden görsel gelmediyse: doğrudan sunucu donanım taramasını (3M / Regula SDK) çalıştır
+                    doServerHardwareScan();
                 });
             });
+        }
         }
 
         /* ==========================================================================

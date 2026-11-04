@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Xml;
@@ -170,7 +171,7 @@ namespace Sahtecilik.RegulaScanner
                 // Görsellerin bellek havuzuna aktarılması için kısa bir bekleme
                 System.Threading.Thread.Sleep(300);
 
-                // 1. Görselleri Çek (Raw Image)
+                // 1. Görselleri Çek (Önce rr.ImagesCount ve rr.Image(i) standart COM metodu)
                 string visBase64 = null;
                 string uvBase64 = null;
                 string irBase64 = null;
@@ -178,58 +179,134 @@ namespace Sahtecilik.RegulaScanner
 
                 try
                 {
-                    int totalImages = 0;
-                    for (int r = 0; r < 10; r++)
+                    int imgCount = 0;
+                    try { imgCount = (int)rr.ImagesCount; } catch { }
+                    for (int i = 0; i < imgCount; i++)
                     {
-                        try { totalImages = (int)rr.IsReaderResultTypeAvailable(1); } catch { }
-                        if (totalImages > 0) break;
-                        System.Threading.Thread.Sleep(300);
-                    }
-
-                    for (int i = 0; i < totalImages; i++)
-                    {
-                        byte[] imgBytes = (byte[])rr.GetReaderFileImage(i);
-                        int light = (int)rr.CheckReaderImageLight(i);
-
-                        if (imgBytes != null && imgBytes.Length > 0)
+                        try
                         {
-                            string b64 = Convert.ToBase64String(imgBytes);
+                            int light = 0;
+                            try { light = (int)rr.ImageLight(i); } catch { }
+                            int page = 0;
+                            try { page = (int)rr.ImagePage(i); } catch { }
+                            if (page != 0) continue;
 
-                            // White / VIS: Top=2, Side=4, Full=6, Front=0x800000, Bottom=0x2000
-                            if ((light & 0x06) != 0 || (light & 0x802000) != 0)
+                            string b64 = null;
+                            try
                             {
-                                if (visBase64 == null) visBase64 = b64;
+                                object raw = rr.Image(i);
+                                if (raw is byte[] bArr && bArr.Length > 0)
+                                {
+                                    b64 = Convert.ToBase64String(bArr);
+                                }
                             }
-                            // UV: 0x80 (128)
-                            else if ((light & 0x80) != 0)
+                            catch { }
+
+                            if (!string.IsNullOrEmpty(b64))
                             {
-                                if (uvBase64 == null) uvBase64 = b64;
-                            }
-                            // IR: Top=8, Side=16, Full=24, Front=0x1000000, Bottom=0x1000, Transmitted_IR=0x40
-                            else if ((light & 0x18) != 0 || (light & 0x1001040) != 0)
-                            {
-                                if (irBase64 == null) irBase64 = b64;
-                            }
-                            // Axial / Coaxial White: 0x400, 0x800, 0xC00
-                            else if ((light & 0x0C00) != 0)
-                            {
-                                if (coaxVisBase64 == null) coaxVisBase64 = b64;
-                            }
-                            else if (visBase64 == null)
-                            {
-                                visBase64 = b64;
+                                // White / VIS: 6, 2, 4 veya bitmask 0x06
+                                if ((light == 6 || (light & 0x06) != 0 || (light & 0x802000) != 0) && visBase64 == null)
+                                    visBase64 = b64;
+                                // UV: 128 veya bitmask 0x80
+                                else if ((light == 128 || (light & 0x80) != 0) && uvBase64 == null)
+                                    uvBase64 = b64;
+                                // IR: 24, 8, 16 veya bitmask 0x18
+                                else if ((light == 24 || (light & 0x18) != 0 || (light & 0x1001040) != 0) && irBase64 == null)
+                                    irBase64 = b64;
+                                // Coaxial: 8 veya bitmask 0x0C00
+                                else if ((light == 8 || (light & 0x0C00) != 0) && coaxVisBase64 == null)
+                                    coaxVisBase64 = b64;
+                                else if (visBase64 == null)
+                                    visBase64 = b64;
                             }
                         }
+                        catch { }
                     }
                 }
                 catch { }
 
-                // 2. Portre Fotoğrafını Çek (Graphics Result Type = 6, gf_Portrait = 201)
+                // 2. Fallback: GetReaderFileImage ve CheckReaderImageLight
+                if (string.IsNullOrEmpty(visBase64))
+                {
+                    try
+                    {
+                        for (int i = 0; i < 20; i++)
+                        {
+                            try
+                            {
+                                byte[] imgBytes = (byte[])rr.GetReaderFileImage(i);
+                                int light = (int)rr.CheckReaderImageLight(i);
+                                if (imgBytes != null && imgBytes.Length > 0)
+                                {
+                                    string b64 = Convert.ToBase64String(imgBytes);
+                                    if (((light & 0x06) != 0 || (light & 0x802000) != 0) && visBase64 == null)
+                                        visBase64 = b64;
+                                    else if ((light & 0x80) != 0 && uvBase64 == null)
+                                        uvBase64 = b64;
+                                    else if (((light & 0x18) != 0 || (light & 0x1001040) != 0) && irBase64 == null)
+                                        irBase64 = b64;
+                                    else if ((light & 0x0C00) != 0 && coaxVisBase64 == null)
+                                        coaxVisBase64 = b64;
+                                    else if (visBase64 == null)
+                                        visBase64 = b64;
+                                }
+                            }
+                            catch { }
+                        }
+                    }
+                    catch { }
+                }
+
+                // 3. Fallback: Regula Scans Klasörleri (Disk Fallback)
+                if (string.IsNullOrEmpty(visBase64))
+                {
+                    try
+                    {
+                        string[] scanDirs = new string[]
+                        {
+                            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Regula\Document Reader SDK\Scans"),
+                            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"Regula\Document Reader SDK\Scans"),
+                            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"Regula\Scans"),
+                            @"C:\Regula\Scans",
+                            @"C:\RegulaScans"
+                        };
+                        foreach (var sDir in scanDirs)
+                        {
+                            if (Directory.Exists(sDir))
+                            {
+                                var files = new DirectoryInfo(sDir).GetFiles("*.*", SearchOption.AllDirectories)
+                                    .Where(f => (DateTime.UtcNow - f.LastWriteTimeUtc).TotalMinutes < 3)
+                                    .OrderByDescending(f => f.LastWriteTimeUtc)
+                                    .ToList();
+                                foreach (var f in files)
+                                {
+                                    string name = f.Name.ToLowerInvariant();
+                                    if ((name.Contains("vis") || name.Contains("white") || name.Contains("color")) && visBase64 == null)
+                                        visBase64 = Convert.ToBase64String(File.ReadAllBytes(f.FullName));
+                                    else if (name.Contains("uv") && uvBase64 == null)
+                                        uvBase64 = Convert.ToBase64String(File.ReadAllBytes(f.FullName));
+                                    else if (name.Contains("ir") && irBase64 == null)
+                                        irBase64 = Convert.ToBase64String(File.ReadAllBytes(f.FullName));
+                                }
+                                if (!string.IsNullOrEmpty(visBase64)) break;
+                            }
+                        }
+                    }
+                    catch { }
+                }
+
+                // 4. Portre Fotoğrafını Çek
                 string photoBase64 = null;
                 try
                 {
-                    int totalGraphics = (int)rr.IsReaderResultTypeAvailable(6);
-                    if (totalGraphics > 0)
+                    object pData = rr.Photo;
+                    if (pData is byte[] pb && pb.Length > 0) photoBase64 = Convert.ToBase64String(pb);
+                }
+                catch { }
+
+                if (string.IsNullOrEmpty(photoBase64))
+                {
+                    try
                     {
                         byte[] portraitBytes = (byte[])rr.GetReaderGraphicsBitmapByFieldType(201);
                         if (portraitBytes != null && portraitBytes.Length > 0)
@@ -237,8 +314,8 @@ namespace Sahtecilik.RegulaScanner
                             photoBase64 = Convert.ToBase64String(portraitBytes);
                         }
                     }
+                    catch { }
                 }
-                catch { }
 
                 // 3. Metin ve MRZ Satırlarını Çek
                 string line1 = "";
@@ -348,9 +425,16 @@ namespace Sahtecilik.RegulaScanner
                 }
                 catch { }
 
-                if (string.IsNullOrEmpty(visBase64) && string.IsNullOrEmpty(line1))
+                if (string.IsNullOrEmpty(visBase64))
                 {
-                    Console.WriteLine("{\"success\":false,\"message\":\"Regula optik okuyucu camında belge algılanamadı. Lütfen pasaportu camın üzerine tam yerleştiriniz.\"}");
+                    if (string.IsNullOrEmpty(line1))
+                    {
+                        Console.WriteLine("{\"success\":false,\"message\":\"Regula optik okuyucu camında belge algılanamadı. Lütfen pasaportu camın üzerine tam yerleştiriniz.\"}");
+                    }
+                    else
+                    {
+                        Console.WriteLine("{\"success\":false,\"message\":\"Regula okuyucudan MRZ okundu ancak optik spektral görüntüler (VIS, UV, IR) donanım tamponundan aktarılamadı. Lütfen pasaportu okuyucu camına tam oturtup tekrar deneyiniz.\"}");
+                    }
                     return;
                 }
 
