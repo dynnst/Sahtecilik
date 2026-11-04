@@ -942,20 +942,45 @@
         }
 
         function tryLocalHardwareBridge(callback) {
+            var isLocalHost = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+            if (isLocalHost) {
+                if (callback) callback(null);
+                return;
+            }
+
             var selectedDev = $('#sel-optical-device').val() || 'auto';
             $.ajax({
-                url: 'http://127.0.0.1:41102/scan?device=' + encodeURIComponent(selectedDev),
+                url: 'http://127.0.0.1:41102/status',
                 type: 'GET',
                 dataType: 'json',
-                timeout: 25000
-            }).done(function (res) {
-                if (callback) callback(res);
+                timeout: 800
+            }).done(function (sRes) {
+                if (sRes && (sRes.isRunning || sRes.success)) {
+                    $.ajax({
+                        url: 'http://127.0.0.1:41102/scan?device=' + encodeURIComponent(selectedDev),
+                        type: 'GET',
+                        dataType: 'json',
+                        timeout: 30000
+                    }).done(function (res) {
+                        if (callback) callback(res);
+                    }).fail(function () {
+                        if (callback) callback(null);
+                    });
+                } else {
+                    if (callback) callback(null);
+                }
             }).fail(function () {
                 if (callback) callback(null);
             });
         }
 
         function tryLocalClientRegula(callback) {
+            var isLocalHost = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+            if (isLocalHost) {
+                if (callback) callback(null);
+                return;
+            }
+
             var endpoints = [
                 'http://127.0.0.1:41101/api/process',
                 'http://127.0.0.1:8080/api/process'
@@ -972,7 +997,7 @@
                     type: 'POST',
                     data: JSON.stringify({ processParam: { scenario: "Mrz" } }),
                     contentType: 'application/json',
-                    timeout: 1200
+                    timeout: 800
                 }).done(function (data) {
                     if (data) callback(data);
                     else tryNext(index + 1);
@@ -980,7 +1005,7 @@
                     $.ajax({
                         url: url,
                         type: 'GET',
-                        timeout: 800
+                        timeout: 600
                     }).done(function (data2) {
                         if (data2) callback(data2);
                         else tryNext(index + 1);
@@ -1089,14 +1114,14 @@
                     btnTop.prop('disabled', false);
                     btnText.html(prevText);
                 }
-            }, 38000);
+            }, 50000);
 
             function doServerHardwareScan() {
                 $.ajax({
                     url: '@Url.Action("ScanOpticalReaderWithImages", "Inspection")',
                     type: 'POST',
                     data: { deviceType: ($('#sel-optical-device').val() || 'auto') },
-                    timeout: 35000
+                    timeout: 45000
                 }).done(function (res) {
                     if (res && res.success) {
                         playScanBeep(true);

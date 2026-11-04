@@ -1,5 +1,7 @@
 using System;
 using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -387,6 +389,32 @@ namespace Sahtecilik.Services
             }
         }
 
+        private static string GetAppDataPath(string fileName)
+        {
+            try
+            {
+                if (System.Web.Hosting.HostingEnvironment.IsHosted)
+                {
+                    string p = System.Web.Hosting.HostingEnvironment.MapPath("~/App_Data/" + fileName);
+                    if (!string.IsNullOrEmpty(p) && File.Exists(p)) return p;
+                }
+            }
+            catch { }
+
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            string path1 = Path.Combine(baseDir, "App_Data", fileName);
+            if (File.Exists(path1)) return path1;
+
+            string parentDir = Path.GetDirectoryName(baseDir.TrimEnd('\\', '/'));
+            if (!string.IsNullOrEmpty(parentDir))
+            {
+                string path2 = Path.Combine(parentDir, "App_Data", fileName);
+                if (File.Exists(path2)) return path2;
+            }
+
+            return path1;
+        }
+
         private static bool IsScanSuccessful(object result)
         {
             if (result == null) return false;
@@ -435,23 +463,32 @@ namespace Sahtecilik.Services
                 try
                 {
                     string requested = (deviceType ?? "auto").ToLowerInvariant();
+                    var regulaHw = CheckRegulaHardware();
 
-                    // Otomatik cihaz önceliklendirmesi (3M / Regula / Desko)
-                    // 1. Eğer 3M istenmişse veya auto modda 3M takılıysa önce 3M'i dene:
-                    if (requested == "3m" || requested == "auto")
+                    // Regula optik okuyucu masaya takılıysa veya regula özellikle talep edildiyse,
+                    // 3M'i bekleyerek gecikme yaşamadan doğrudan Regula'yı çalıştır:
+                    if (requested == "regula" || (requested == "auto" && regulaHw.IsPlugged))
                     {
+                        var scanReg = ScanRegulaDirectly(dbContext) ?? TryScanRegula(dbContext);
+                        if (IsScanSuccessful(scanReg)) return scanReg;
+
+                        if (requested == "auto")
+                        {
+                            var scan3M = Scan3MDirectly(dbContext);
+                            if (IsScanSuccessful(scan3M)) return scan3M;
+                        }
+                    }
+                    else
+                    {
+                        // 3M veya otomatik modda Regula takılı değilse önce 3M'i dene:
                         var scan3M = Scan3MDirectly(dbContext);
                         if (IsScanSuccessful(scan3M)) return scan3M;
-                    }
 
-                    // 2. Regula Document Reader dene:
-                    if (requested == "regula" || requested == "auto")
-                    {
                         var scanReg = ScanRegulaDirectly(dbContext) ?? TryScanRegula(dbContext);
                         if (IsScanSuccessful(scanReg)) return scanReg;
                     }
 
-                    // 3. İstenen mod spesifikti fakat başarısız olduysa, alternatif tüm cihazları tara:
+                    // 3. İstenen mod spesifikti fakat başarısız olduysa, alternatif cihazı tara:
                     if (requested == "regula")
                     {
                         var alt3M = Scan3MDirectly(dbContext);
@@ -493,9 +530,8 @@ namespace Sahtecilik.Services
         /// </summary>
         private static object Scan3MDirectly(AppDbContext dbContext)
         {
-            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-            string scannerExe = Path.Combine(baseDir, "App_Data", "ReaderScanner.exe");
-            if (!File.Exists(scannerExe))
+            string scannerExe = GetAppDataPath("ReaderScanner.exe");
+            if (string.IsNullOrEmpty(scannerExe) || !File.Exists(scannerExe))
             {
                 return new { success = false, message = "Optik tarayıcı yürütücüsü (ReaderScanner.exe) bulunamadı." };
             }
@@ -610,6 +646,37 @@ namespace Sahtecilik.Services
                     }
                     catch { }
 
+                    if (string.IsNullOrEmpty(photoBase64) && !string.IsNullOrEmpty(visBase64))
+                    {
+                        try
+                        {
+                            using (var ms = new MemoryStream(Convert.FromBase64String(visBase64)))
+                            using (var bmp = new Bitmap(ms))
+                            {
+                                int px = (int)(bmp.Width * 0.04);
+                                int py = (int)(bmp.Height * 0.18);
+                                int pw = (int)(bmp.Width * 0.36);
+                                int ph = (int)(bmp.Height * 0.60);
+                                if (px + pw <= bmp.Width && py + ph <= bmp.Height)
+                                {
+                                    using (var photoBmp = new Bitmap(pw, ph))
+                                    {
+                                        using (var g = Graphics.FromImage(photoBmp))
+                                        {
+                                            g.DrawImage(bmp, new Rectangle(0, 0, pw, ph), new Rectangle(px, py, pw, ph), GraphicsUnit.Pixel);
+                                        }
+                                        using (var outMs = new MemoryStream())
+                                        {
+                                            photoBmp.Save(outMs, ImageFormat.Jpeg);
+                                            photoBase64 = Convert.ToBase64String(outMs.ToArray());
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        catch { }
+                    }
+
                     var epassportResult = EPassportVerificationService.VerifyEPassport(
                         parsed.DocumentNumber ?? "", parsed.DocumentNumberCheckDigit,
                         parsed.RawBirthDate ?? parsed.BirthDate ?? "", parsed.BirthDateCheckDigit,
@@ -694,9 +761,8 @@ namespace Sahtecilik.Services
         {
             try
             {
-                string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-                string scannerExe = Path.Combine(baseDir, "App_Data", "RegulaScanner.exe");
-                if (!File.Exists(scannerExe))
+                string scannerExe = GetAppDataPath("RegulaScanner.exe");
+                if (string.IsNullOrEmpty(scannerExe) || !File.Exists(scannerExe))
                 {
                     return null;
                 }
@@ -800,6 +866,37 @@ namespace Sahtecilik.Services
                         microBase64 = ForensicFeatureExtractor.ExtractMicroprintBase64(visBase64);
                     }
                     catch { }
+
+                    if (string.IsNullOrEmpty(photoBase64) && !string.IsNullOrEmpty(visBase64))
+                    {
+                        try
+                        {
+                            using (var ms = new MemoryStream(Convert.FromBase64String(visBase64)))
+                            using (var bmp = new Bitmap(ms))
+                            {
+                                int px = (int)(bmp.Width * 0.04);
+                                int py = (int)(bmp.Height * 0.18);
+                                int pw = (int)(bmp.Width * 0.36);
+                                int ph = (int)(bmp.Height * 0.60);
+                                if (px + pw <= bmp.Width && py + ph <= bmp.Height)
+                                {
+                                    using (var photoBmp = new Bitmap(pw, ph))
+                                    {
+                                        using (var g = Graphics.FromImage(photoBmp))
+                                        {
+                                            g.DrawImage(bmp, new Rectangle(0, 0, pw, ph), new Rectangle(px, py, pw, ph), GraphicsUnit.Pixel);
+                                        }
+                                        using (var outMs = new MemoryStream())
+                                        {
+                                            photoBmp.Save(outMs, ImageFormat.Jpeg);
+                                            photoBase64 = Convert.ToBase64String(outMs.ToArray());
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        catch { }
+                    }
 
                     var epassportResult = EPassportVerificationService.VerifyEPassport(
                         parsed.DocumentNumber ?? "", parsed.DocumentNumberCheckDigit,

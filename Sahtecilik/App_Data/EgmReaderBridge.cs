@@ -526,7 +526,8 @@ namespace Sahtecilik.ReaderBridge
 
                 try
                 {
-                    int imgCount = (int)rr.ImagesCount;
+                    int imgCount = 0;
+                    try { imgCount = (int)rr.ImagesCount; } catch { }
                     for (int i = 0; i < imgCount; i++)
                     {
                         try
