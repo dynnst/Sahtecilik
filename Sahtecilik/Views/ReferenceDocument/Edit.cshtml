@@ -1014,8 +1014,8 @@
                     doServerHardwareScan();
                 });
             });
-            });
         }
+        window.triggerDirectDeviceScan = triggerDirectDeviceScan;
 
         function populateReferenceFields(res, sourceName) {
             playScanBeep(res.allChecksPassed);

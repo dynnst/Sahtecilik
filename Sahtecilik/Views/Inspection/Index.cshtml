@@ -1068,7 +1068,10 @@
         var isDeviceScanInProgress = false;
 
         function triggerDirectDeviceScan() {
-            if (isDeviceScanInProgress) return;
+            if (isDeviceScanInProgress) {
+                console.warn('Tarama zaten devam ediyor...');
+                return;
+            }
 
             var btnTop = $('#btn-fetch-scanner-images');
             var btnText = $('#btn-fetch-text');
@@ -1079,6 +1082,14 @@
             btnTop.prop('disabled', true);
             btnText.html('<span class="spinner-border spinner-border-sm me-1"></span> Taranıyor...');
             msg.html('<span class="text-primary fw-semibold"><i class="bi bi-camera-fill spinner-grow spinner-grow-sm me-1"></i> 3M / Regula optik okuyucu taranıyor: VIS, UV, IR fotoğrafları ve belge bilgileri alınıyor... Lütfen bekleyiniz.</span>');
+
+            var safetyTimer = setTimeout(function () {
+                if (isDeviceScanInProgress) {
+                    isDeviceScanInProgress = false;
+                    btnTop.prop('disabled', false);
+                    btnText.html(prevText);
+                }
+            }, 38000);
 
             function doServerHardwareScan() {
                 $.ajax({
@@ -1155,6 +1166,7 @@
                     var err = 'Sunucu veya donanım servisiyle iletişim hatası: ' + error;
                     msg.html('<span class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i> ' + err + '</span>');
                 }).always(function () {
+                    clearTimeout(safetyTimer);
                     isDeviceScanInProgress = false;
                     btnTop.prop('disabled', false);
                     btnText.html(prevText);
@@ -1260,7 +1272,7 @@
                 });
             });
         }
-        }
+        window.triggerDirectDeviceScan = triggerDirectDeviceScan;
 
         /* ==========================================================================
            DONANIMSAL OPTİK OKUYUCU DİNLEYİCİSİ (KEYBOARD WEDGE LISTENER)
@@ -1612,6 +1624,11 @@
             if ($('#sel-optical-device').length) { $('#sel-optical-device').val('auto'); }
             checkOpticalReaderStatus(false);
             initHardwareScannerListener();
+
+            $('#btn-fetch-scanner-images').off('click').on('click', function (e) {
+                e.preventDefault();
+                triggerDirectDeviceScan();
+            });
 
             $fileVis.on('change', function () {
                 if (this.files && this.files[0]) {
