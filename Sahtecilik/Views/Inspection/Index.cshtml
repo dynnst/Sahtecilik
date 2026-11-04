@@ -1369,7 +1369,26 @@
                         $('#badge-source-photo').removeClass('d-none').addClass('bg-info text-dark');
                     }
 
-                    populateOpticalInspectionFields(bridgeRes, bridgeRes.deviceName || "Masaüstü Optik Okuyucu");
+                    // Belge alanlarını yerel köprüden gelen metadata ile derhal doldur
+                    if (bridgeRes.documentNumber || bridgeRes.fullName || bridgeRes.country) {
+                        populateOpticalInspectionFields(bridgeRes, bridgeRes.deviceName || "Masaüstü Optik Okuyucu");
+                    }
+
+                    // Sunucu tarafında tam ICAO 9303 doğrulaması ve referans belge eşleştirmesi yap
+                    var mrzText = bridgeRes.rawMrz || (bridgeRes.line1 ? (bridgeRes.line1 + '\n' + (bridgeRes.line2 || '') + (bridgeRes.line3 ? '\n' + bridgeRes.line3 : '')) : '');
+                    $.ajax({
+                        url: '@Url.Action("ProcessOpticalScan", "Inspection")',
+                        type: 'POST',
+                        data: {
+                            rawData: mrzText,
+                            visBase64: bridgeRes.visBase64
+                        },
+                        dataType: 'json'
+                    }).done(function (serverMeta) {
+                        if (serverMeta && serverMeta.success) {
+                            populateOpticalInspectionFields(serverMeta, bridgeRes.deviceName || "Masaüstü Optik Okuyucu");
+                        }
+                    });
 
                     setTimeout(function () {
                         $('.scan-glow').removeClass('scan-glow');

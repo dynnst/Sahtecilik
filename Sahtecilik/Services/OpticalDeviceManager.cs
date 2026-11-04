@@ -329,18 +329,48 @@ namespace Sahtecilik.Services
             }
         }
 
-        public static object ProcessScan(string rawData, AppDbContext dbContext = null)
+        public static object ProcessScan(string rawData, AppDbContext dbContext = null, string visBase64 = null)
         {
             try
             {
-                if (string.IsNullOrWhiteSpace(rawData))
+                MrzExtractionResult parsed = null;
+                if (!string.IsNullOrWhiteSpace(rawData))
+                {
+                    parsed = DocumentMrzScannerService.ParseDirectMrz(rawData, dbContext);
+                }
+
+                // Eğer rawData boşsa veya parse başarısız olduysa ve visBase64 verildiyse görselden OCR yap
+                if ((parsed == null || !parsed.Success) && !string.IsNullOrWhiteSpace(visBase64))
+                {
+                    try
+                    {
+                        var cleanB64 = Regex.Replace(visBase64, @"^data:image\/[a-zA-Z]+;base64,", "");
+                        byte[] imgBytes = Convert.FromBase64String(cleanB64);
+                        var uploadDir = UploadStorage.GetUploadDirectory("TempMrz");
+                        var tempFile = Path.Combine(uploadDir, $"mrz_vis_{Guid.NewGuid():N}.jpg");
+                        File.WriteAllBytes(tempFile, imgBytes);
+                        try
+                        {
+                            var ocrParsed = DocumentMrzScannerService.ScanAndMatch(tempFile, dbContext);
+                            if (ocrParsed != null && ocrParsed.Success)
+                            {
+                                parsed = ocrParsed;
+                            }
+                        }
+                        finally
+                        {
+                            try { if (File.Exists(tempFile)) File.Delete(tempFile); } catch { }
+                        }
+                    }
+                    catch { }
+                }
+
+                if (parsed == null)
                 {
                     return new { success = false, message = "Okuyucudan veri gelmedi." };
                 }
 
-                var parsed = DocumentMrzScannerService.ParseDirectMrz(rawData, dbContext);
-
-                // e-Pasaport BAC anahtarlarÄ±nÄ± hazÄ±rla
+                // e-Pasaport BAC anahtarlarını hazırla
                 string kEnc = "", kMac = "";
                 if (parsed.Success && !string.IsNullOrEmpty(parsed.DocumentNumber))
                 {

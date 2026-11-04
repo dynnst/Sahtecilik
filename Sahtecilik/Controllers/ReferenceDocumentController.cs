@@ -2133,9 +2133,9 @@ namespace Sahtecilik.Controllers
 
         [HttpPost]
         [Authorize]
-        public JsonResult ProcessOpticalScan(string rawData)
+        public JsonResult ProcessOpticalScan(string rawData, string visBase64 = null)
         {
-            return Json(OpticalDeviceManager.ProcessScan(rawData, _dbContext));
+            return Json(OpticalDeviceManager.ProcessScan(rawData, _dbContext, visBase64));
         }
 
         [HttpPost]

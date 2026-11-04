@@ -1138,8 +1138,26 @@
                         $('#inp-base64-photo').val(bridgeRes.photoBase64);
                     }
 
-                    // Belge alanlarını otomatik doldur
-                    populateReferenceFields(bridgeRes, bridgeRes.deviceName || "Masaüstü Optik Okuyucu");
+                    // Belge alanlarını yerel köprüden gelen metadata ile derhal doldur
+                    if (bridgeRes.documentNumber || bridgeRes.fullName || bridgeRes.country) {
+                        populateReferenceFields(bridgeRes, bridgeRes.deviceName || "Masaüstü Optik Okuyucu");
+                    }
+
+                    // Sunucu tarafında tam ICAO 9303 doğrulaması ve veritabanı eşleştirmesi yap
+                    var mrzText = bridgeRes.rawMrz || (bridgeRes.line1 ? (bridgeRes.line1 + '\n' + (bridgeRes.line2 || '') + (bridgeRes.line3 ? '\n' + bridgeRes.line3 : '')) : '');
+                    $.ajax({
+                        url: '@Url.Action("ProcessOpticalScan", "ReferenceDocument")',
+                        type: 'POST',
+                        data: {
+                            rawData: mrzText,
+                            visBase64: bridgeRes.visBase64
+                        },
+                        dataType: 'json'
+                    }).done(function (serverMeta) {
+                        if (serverMeta && serverMeta.success) {
+                            populateReferenceFields(serverMeta, bridgeRes.deviceName || "Masaüstü Optik Okuyucu");
+                        }
+                    });
 
                     isDeviceScanInProgress = false;
                     btn.prop('disabled', false);

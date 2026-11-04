@@ -383,21 +383,47 @@ namespace Sahtecilik.ReaderBridge
                     string coaxVisBase64 = Get3mImageBase64(MMM.Readers.FullPage.DataType.CD_IMAGECOAXVIS);
 
                     string docType = "", line1 = "", line2 = "", line3 = "";
+                    string rawMrz = "";
+                    MMM.Readers.CodelineData? clData = null;
                     object codelineObj = null;
                     if (MMM.Readers.FullPage.Reader.GetData(MMM.Readers.FullPage.DataType.CD_CODELINE_DATA, ref codelineObj) == MMM.Readers.ErrorCode.NO_ERROR_OCCURRED && codelineObj != null)
                     {
                         try
                         {
-                            var cl = (MMM.Readers.CodelineData)codelineObj;
-                            docType = cl.DocType ?? "";
-                            line1 = cl.Line1 ?? "";
-                            line2 = cl.Line2 ?? "";
-                            line3 = cl.Line3 ?? "";
+                            var parsedCl = (MMM.Readers.CodelineData)codelineObj;
+                            clData = parsedCl;
+                            docType = parsedCl.DocType ?? "";
+                            line1 = parsedCl.Line1 ?? "";
+                            line2 = parsedCl.Line2 ?? "";
+                            line3 = parsedCl.Line3 ?? "";
+                            rawMrz = parsedCl.Data ?? "";
+                        }
+                        catch { }
+                    }
+
+                    // Fallback to CD_CODELINE if line1 is empty
+                    if (string.IsNullOrEmpty(line1) && string.IsNullOrEmpty(rawMrz))
+                    {
+                        try
+                        {
+                            object rawCl = null;
+                            if (MMM.Readers.FullPage.Reader.GetData(MMM.Readers.FullPage.DataType.CD_CODELINE, ref rawCl) == MMM.Readers.ErrorCode.NO_ERROR_OCCURRED && rawCl != null)
+                            {
+                                string str = rawCl.ToString() ?? "";
+                                rawMrz = str;
+                                var spl = str.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                                if (spl.Length > 0) line1 = spl[0].Trim();
+                                if (spl.Length > 1) line2 = spl[1].Trim();
+                                if (spl.Length > 2) line3 = spl[2].Trim();
+                            }
                         }
                         catch { }
                     }
 
                     MMM.Readers.FullPage.Reader.Shutdown();
+
+                    // ICAO 9303 / MRZ alanlarını ayrıştır
+                    var mrzInfo = ParseMrzData(line1, line2, line3, rawMrz, clData);
 
                     // Filigran ve Mikrobaskı katmanlarını türet
                     string watermarkBase64 = ExtractWatermark(visBase64, irBase64, coaxVisBase64);
@@ -407,10 +433,22 @@ namespace Sahtecilik.ReaderBridge
                     sb.Append("{");
                     sb.Append("\"success\":true,");
                     sb.Append("\"deviceName\":\"3M Cogent / Gemalto (Masaüstü)\",");
-                    sb.AppendFormat("\"docType\":{0},", EscapeJson(docType));
+                    sb.AppendFormat("\"docType\":{0},", EscapeJson(mrzInfo.DocType));
                     sb.AppendFormat("\"line1\":{0},", EscapeJson(line1));
                     sb.AppendFormat("\"line2\":{0},", EscapeJson(line2));
                     sb.AppendFormat("\"line3\":{0},", EscapeJson(line3));
+                    sb.AppendFormat("\"rawMrz\":{0},", EscapeJson(mrzInfo.RawMrz));
+                    sb.AppendFormat("\"documentNumber\":{0},", EscapeJson(mrzInfo.DocNumber));
+                    sb.AppendFormat("\"country\":{0},", EscapeJson(mrzInfo.Country));
+                    sb.AppendFormat("\"documentType\":{0},", EscapeJson(mrzInfo.DocType));
+                    sb.AppendFormat("\"fullName\":{0},", EscapeJson(mrzInfo.FullName));
+                    sb.AppendFormat("\"surname\":{0},", EscapeJson(mrzInfo.Surname));
+                    sb.AppendFormat("\"givenNames\":{0},", EscapeJson(mrzInfo.GivenNames));
+                    sb.AppendFormat("\"birthDate\":{0},", EscapeJson(mrzInfo.BirthDate));
+                    sb.AppendFormat("\"expiryDate\":{0},", EscapeJson(mrzInfo.ExpiryDate));
+                    sb.AppendFormat("\"personalNumber\":{0},", EscapeJson(mrzInfo.PersonalNumber));
+                    sb.AppendFormat("\"sex\":{0},", EscapeJson(mrzInfo.Sex));
+                    sb.AppendFormat("\"allChecksPassed\":{0},", mrzInfo.AllChecksPassed ? "true" : "false");
                     sb.AppendFormat("\"visBase64\":{0},", EscapeJson(visBase64));
                     sb.AppendFormat("\"uvBase64\":{0},", EscapeJson(uvBase64));
                     sb.AppendFormat("\"irBase64\":{0},", EscapeJson(irBase64));
@@ -666,6 +704,9 @@ namespace Sahtecilik.ReaderBridge
 
                 if (string.IsNullOrEmpty(visBase64) && string.IsNullOrEmpty(line1)) return null;
 
+                // ICAO 9303 / MRZ alanlarını ayrıştır
+                var mrzInfo = ParseMrzData(line1, line2, line3, null, null);
+
                 string watermarkBase64 = ExtractWatermark(visBase64, irBase64, coaxVisBase64);
                 string microBase64 = ExtractMicroprint(visBase64);
 
@@ -673,10 +714,22 @@ namespace Sahtecilik.ReaderBridge
                 sb.Append("{");
                 sb.Append("\"success\":true,");
                 sb.Append("\"deviceName\":\"Regula Document Reader (Masaüstü)\",");
-                sb.AppendFormat("\"docType\":{0},", EscapeJson("Umuma Mahsus Pasaport"));
+                sb.AppendFormat("\"docType\":{0},", EscapeJson(mrzInfo.DocType));
                 sb.AppendFormat("\"line1\":{0},", EscapeJson(line1));
                 sb.AppendFormat("\"line2\":{0},", EscapeJson(line2));
                 sb.AppendFormat("\"line3\":{0},", EscapeJson(line3));
+                sb.AppendFormat("\"rawMrz\":{0},", EscapeJson(mrzInfo.RawMrz));
+                sb.AppendFormat("\"documentNumber\":{0},", EscapeJson(mrzInfo.DocNumber));
+                sb.AppendFormat("\"country\":{0},", EscapeJson(mrzInfo.Country));
+                sb.AppendFormat("\"documentType\":{0},", EscapeJson(mrzInfo.DocType));
+                sb.AppendFormat("\"fullName\":{0},", EscapeJson(mrzInfo.FullName));
+                sb.AppendFormat("\"surname\":{0},", EscapeJson(mrzInfo.Surname));
+                sb.AppendFormat("\"givenNames\":{0},", EscapeJson(mrzInfo.GivenNames));
+                sb.AppendFormat("\"birthDate\":{0},", EscapeJson(mrzInfo.BirthDate));
+                sb.AppendFormat("\"expiryDate\":{0},", EscapeJson(mrzInfo.ExpiryDate));
+                sb.AppendFormat("\"personalNumber\":{0},", EscapeJson(mrzInfo.PersonalNumber));
+                sb.AppendFormat("\"sex\":{0},", EscapeJson(mrzInfo.Sex));
+                sb.AppendFormat("\"allChecksPassed\":{0},", mrzInfo.AllChecksPassed ? "true" : "false");
                 sb.AppendFormat("\"visBase64\":{0},", EscapeJson(visBase64));
                 sb.AppendFormat("\"uvBase64\":{0},", EscapeJson(uvBase64));
                 sb.AppendFormat("\"irBase64\":{0},", EscapeJson(irBase64));
@@ -903,6 +956,318 @@ namespace Sahtecilik.ReaderBridge
                     .Replace("\n", "\\n")
                     .Replace("\t", "\\t");
         }
+
+        #region MRZ ve ICAO 9303 Ayrıştırma Yardımcıları
+        private class BridgeMrzInfo
+        {
+            public string DocType = "Umuma Mahsus Pasaport";
+            public string DocNumber = "";
+            public string Country = "";
+            public string FullName = "";
+            public string Surname = "";
+            public string GivenNames = "";
+            public string BirthDate = "";
+            public string ExpiryDate = "";
+            public string PersonalNumber = "";
+            public string Sex = "";
+            public bool AllChecksPassed = false;
+            public string RawMrz = "";
+        }
+
+        private static readonly System.Collections.Generic.Dictionary<string, string> IsoCountryMap = new System.Collections.Generic.Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "TUR", "Türkiye" }, { "D", "Almanya" }, { "DEU", "Almanya" }, { "GBR", "İngiltere" }, { "RUS", "Rusya" },
+            { "UKR", "Ukrayna" }, { "USA", "Amerika Birleşik Devletleri" }, { "FRA", "Fransa" }, { "NLD", "Hollanda" },
+            { "BEL", "Belçika" }, { "AUT", "Avusturya" }, { "CHE", "İsviçre" }, { "SWE", "İsveç" }, { "NOR", "Norveç" },
+            { "DNK", "Danimarka" }, { "FIN", "Finlandiya" }, { "POL", "Polonya" }, { "CZE", "Çek Cumhuriyeti" },
+            { "ROU", "Romanya" }, { "BGR", "Bulgaristan" }, { "GRC", "Yunanistan" }, { "ITA", "İtalya" }, { "ESP", "İspanya" },
+            { "PRT", "Portekiz" }, { "AZE", "Azerbaycan" }, { "KAZ", "Kazakistan" }, { "UZB", "Özbekistan" },
+            { "KGZ", "Kırgızistan" }, { "TKM", "Türkmenistan" }, { "TJK", "Tacikistan" }, { "GEO", "Gürcistan" },
+            { "ARM", "Ermenistan" }, { "MDA", "Moldovya" }, { "BLR", "Belarus" }, { "IRN", "İran" }, { "IRQ", "Irak" },
+            { "SYR", "Suriye" }, { "LBN", "Lübnan" }, { "JOR", "Ürdün" }, { "ISR", "İsrail" }, { "SAU", "Suudi Arabistan" },
+            { "ARE", "Birleşik Arap Emirlikleri" }, { "KWT", "Kuveyt" }, { "QAT", "Katar" }, { "BHR", "Bahreyn" },
+            { "OMN", "Umman" }, { "EGY", "Mısır" }, { "LBY", "Libya" }, { "TUN", "Tunus" }, { "DZA", "Cezayir" },
+            { "MAR", "Fas" }, { "SDN", "Sudan" }, { "SOM", "Somali" }, { "ETH", "Etiyopya" }, { "KEN", "Kenya" },
+            { "NGA", "Nijerya" }, { "GHA", "Gana" }, { "ZAF", "Güney Afrika" }, { "IND", "Hindistan" }, { "PAK", "Pakistan" },
+            { "BGD", "Bangladeş" }, { "AFG", "Afganistan" }, { "CHN", "Çin" }, { "JPN", "Japonya" }, { "KOR", "Güney Kore" },
+            { "IDN", "Endonezya" }, { "MYS", "Malezya" }, { "PHL", "Filipinler" }, { "THA", "Tayland" }, { "VNM", "Vietnam" },
+            { "AUS", "Avustralya" }, { "CAN", "Kanada" }, { "BRA", "Brezilya" }, { "ARG", "Arjantin" }, { "MEX", "Meksika" },
+            { "COL", "Kolombiya" }, { "SRB", "Sırbistan" }, { "BIH", "Bosna-Hersek" }, { "HRV", "Hırvatistan" },
+            { "MKD", "Kuzey Makedonya" }, { "ALB", "Arnavutluk" }, { "MNE", "Karadağ" }, { "KOS", "Kosova" },
+            { "HUN", "Macaristan" }, { "SVK", "Slovakya" }, { "SVN", "Slovenya" }, { "IRL", "İrlanda" }, { "CYP", "Kıbrıs" },
+            { "MLT", "Malta" }
+        };
+
+        private static string MapCountry(string code)
+        {
+            if (string.IsNullOrEmpty(code)) return "";
+            code = code.Replace("<", "").Trim().ToUpperInvariant();
+            if (IsoCountryMap.TryGetValue(code, out string name)) return name;
+            return code;
+        }
+
+        private static readonly int[] MrzWeights = { 7, 3, 1 };
+
+        private static bool ValidateCheckDigit(string value, char expectedCheckDigit)
+        {
+            if (string.IsNullOrEmpty(value)) return false;
+            int sum = 0;
+            for (int i = 0; i < value.Length; i++)
+            {
+                char c = char.ToUpperInvariant(value[i]);
+                int val;
+                if (c >= '0' && c <= '9') val = c - '0';
+                else if (c >= 'A' && c <= 'Z') val = c - 'A' + 10;
+                else val = 0;
+
+                sum += val * MrzWeights[i % 3];
+            }
+            int calc = sum % 10;
+            int exp = expectedCheckDigit >= '0' && expectedCheckDigit <= '9' ? expectedCheckDigit - '0' : -1;
+            return calc == exp;
+        }
+
+        private static string FormatMrzBirthDate(string yymmdd)
+        {
+            if (string.IsNullOrEmpty(yymmdd) || yymmdd.Length < 6) return yymmdd ?? "";
+            if (int.TryParse(yymmdd.Substring(0, 2), out int yy))
+            {
+                int curYear = DateTime.Now.Year % 100;
+                int fullYear = (yy > curYear ? 1900 : 2000) + yy;
+                return $"{yymmdd.Substring(4, 2)}.{yymmdd.Substring(2, 2)}.{fullYear}";
+            }
+            return $"{yymmdd.Substring(4, 2)}.{yymmdd.Substring(2, 2)}.{yymmdd.Substring(0, 2)}";
+        }
+
+        private static string FormatMrzExpiryDate(string yymmdd)
+        {
+            if (string.IsNullOrEmpty(yymmdd) || yymmdd.Length < 6) return yymmdd ?? "";
+            if (int.TryParse(yymmdd.Substring(0, 2), out int yy))
+            {
+                int fullYear = 2000 + yy;
+                return $"{yymmdd.Substring(4, 2)}.{yymmdd.Substring(2, 2)}.{fullYear}";
+            }
+            return $"{yymmdd.Substring(4, 2)}.{yymmdd.Substring(2, 2)}.{yymmdd.Substring(0, 2)}";
+        }
+
+        private static BridgeMrzInfo ParseMrzData(string line1, string line2, string line3, string rawMrzText = null, MMM.Readers.CodelineData? cl = null)
+        {
+            var info = new BridgeMrzInfo();
+            try
+            {
+                // 1. Önce 3M CodelineData objesinden gelen hazır alanlar varsa al
+                if (cl.HasValue)
+                {
+                    var clVal = cl.Value;
+                    if (!string.IsNullOrEmpty(clVal.DocNumber)) info.DocNumber = clVal.DocNumber.Replace("<", "").Trim();
+                    if (!string.IsNullOrEmpty(clVal.Surname)) info.Surname = clVal.Surname.Replace("<", " ").Trim();
+                    if (!string.IsNullOrEmpty(clVal.Forenames)) info.GivenNames = clVal.Forenames.Replace("<", " ").Trim();
+                    else if (!string.IsNullOrEmpty(clVal.Forename)) info.GivenNames = clVal.Forename.Replace("<", " ").Trim();
+                    if (!string.IsNullOrEmpty(clVal.DocType)) info.DocType = clVal.DocType;
+                    if (!string.IsNullOrEmpty(clVal.IssuingState)) info.Country = MapCountry(clVal.IssuingState);
+                    else if (!string.IsNullOrEmpty(clVal.Nationality)) info.Country = MapCountry(clVal.Nationality);
+                    if (!string.IsNullOrEmpty(clVal.DateOfBirthMRZ)) info.BirthDate = FormatMrzBirthDate(clVal.DateOfBirthMRZ);
+                    if (!string.IsNullOrEmpty(clVal.ExpiryDateMRZ)) info.ExpiryDate = FormatMrzExpiryDate(clVal.ExpiryDateMRZ);
+                    if (!string.IsNullOrEmpty(clVal.Sex)) info.Sex = (clVal.Sex == "M" ? "Erkek" : (clVal.Sex == "F" ? "Kadın" : clVal.Sex));
+                    if (!string.IsNullOrEmpty(clVal.Data)) info.RawMrz = clVal.Data;
+                    if (clVal.CodelineValidationResult == MMM.Readers.CheckDigitResult.CDR_Valid)
+                    {
+                        info.AllChecksPassed = true;
+                    }
+                }
+
+                // Satırları temizle
+                line1 = (line1 ?? "").Trim().Replace("«", "<").Replace("»", "<");
+                line2 = (line2 ?? "").Trim().Replace("«", "<").Replace("»", "<");
+                line3 = (line3 ?? "").Trim().Replace("«", "<").Replace("»", "<");
+
+                if (string.IsNullOrEmpty(info.RawMrz))
+                {
+                    if (!string.IsNullOrEmpty(line1))
+                    {
+                        info.RawMrz = line1 + "\r\n" + line2 + (string.IsNullOrEmpty(line3) ? "" : "\r\n" + line3);
+                    }
+                    else if (!string.IsNullOrEmpty(rawMrzText))
+                    {
+                        info.RawMrz = rawMrzText;
+                    }
+                }
+
+                // Satırları ham metinden çıkar (gerekirse)
+                if (string.IsNullOrEmpty(line1) && !string.IsNullOrEmpty(info.RawMrz))
+                {
+                    var spl = info.RawMrz.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (spl.Length > 0) line1 = spl[0].Trim();
+                    if (spl.Length > 1) line2 = spl[1].Trim();
+                    if (spl.Length > 2) line3 = spl[2].Trim();
+                }
+
+                // FORMAT 1: TD1 (3 satır, her biri ~30 karakter - Bulgaristan Kimliği, AB Kimlikleri, TC Kimlik)
+                if (!string.IsNullOrEmpty(line3) || (line1.Length >= 28 && line1.Length <= 32 && line2.Length >= 28 && line2.Length <= 32))
+                {
+                    info.DocType = "Kimlik Kartı";
+
+                    // Satır 1: [0..1] Belge Türü, [2..4] Ülke, [5..13] Belge No, [14] Kontrol Hanesi
+                    if (line1.Length >= 15)
+                    {
+                        if (string.IsNullOrEmpty(info.Country))
+                            info.Country = MapCountry(line1.Substring(2, 3));
+
+                        if (string.IsNullOrEmpty(info.DocNumber))
+                            info.DocNumber = line1.Substring(5, 9).Replace("<", "").Trim();
+
+                        char docCd = line1[14];
+                        bool docValid = ValidateCheckDigit(line1.Substring(5, 9), docCd);
+
+                        // Satır 2: [0..5] Doğum Tarihi, [6] Kontrol, [7] Cinsiyet, [8..13] Son Geçerlilik, [14] Kontrol, [15..17] Uyruk, [18..] Kişisel No
+                        bool dobValid = false, expValid = false;
+                        if (line2.Length >= 15)
+                        {
+                            string dobStr = line2.Substring(0, 6);
+                            dobValid = ValidateCheckDigit(dobStr, line2[6]);
+                            if (string.IsNullOrEmpty(info.BirthDate))
+                                info.BirthDate = FormatMrzBirthDate(dobStr);
+
+                            if (string.IsNullOrEmpty(info.Sex) && line2.Length > 7)
+                            {
+                                char sChar = line2[7];
+                                info.Sex = (sChar == 'M' ? "Erkek" : (sChar == 'F' ? "Kadın" : ""));
+                            }
+
+                            string expStr = line2.Substring(8, 6);
+                            expValid = ValidateCheckDigit(expStr, line2[14]);
+                            if (string.IsNullOrEmpty(info.ExpiryDate))
+                                info.ExpiryDate = FormatMrzExpiryDate(expStr);
+
+                            if (string.IsNullOrEmpty(info.Country) && line2.Length >= 18)
+                                info.Country = MapCountry(line2.Substring(15, 3));
+
+                            if (string.IsNullOrEmpty(info.PersonalNumber) && line2.Length >= 28)
+                                info.PersonalNumber = line2.Substring(18, Math.Min(11, line2.Length - 18)).Replace("<", "").Trim();
+                        }
+
+                        // Satır 3: Soyad<<Ad
+                        if (!string.IsNullOrEmpty(line3))
+                        {
+                            var parts = line3.Split(new[] { "<<" }, StringSplitOptions.None);
+                            if (string.IsNullOrEmpty(info.Surname) && parts.Length > 0)
+                                info.Surname = parts[0].Replace("<", " ").Trim();
+                            if (string.IsNullOrEmpty(info.GivenNames) && parts.Length > 1)
+                                info.GivenNames = parts[1].Replace("<", " ").Trim();
+                        }
+
+                        if (!info.AllChecksPassed)
+                            info.AllChecksPassed = (docValid && dobValid && expValid);
+                    }
+                }
+                // FORMAT 2: TD3 (2 satır, her biri 44 karakter - Pasaportlar)
+                else if (line1.Length >= 40 && line2.Length >= 40)
+                {
+                    if (line1.StartsWith("PD")) info.DocType = "Diplomatik Pasaport";
+                    else if (line1.StartsWith("PS")) info.DocType = "Hizmet Pasaportu";
+                    else info.DocType = "Umuma Mahsus Pasaport";
+
+                    if (string.IsNullOrEmpty(info.Country))
+                        info.Country = MapCountry(line1.Substring(2, 3));
+
+                    if (line1.Length >= 6)
+                    {
+                        var namePart = line1.Substring(5);
+                        var parts = namePart.Split(new[] { "<<" }, StringSplitOptions.None);
+                        if (string.IsNullOrEmpty(info.Surname) && parts.Length > 0)
+                            info.Surname = parts[0].Replace("<", " ").Trim();
+                        if (string.IsNullOrEmpty(info.GivenNames) && parts.Length > 1)
+                            info.GivenNames = parts[1].Replace("<", " ").Trim();
+                    }
+
+                    // Satır 2: [0..8] Belge No, [9] Kontrol, [10..12] Uyruk, [13..18] Doğum Tarihi, [19] Kontrol, [20] Cinsiyet, [21..26] Son Geçerlilik, [27] Kontrol
+                    if (line2.Length >= 28)
+                    {
+                        if (string.IsNullOrEmpty(info.DocNumber))
+                            info.DocNumber = line2.Substring(0, 9).Replace("<", "").Trim();
+
+                        bool docValid = ValidateCheckDigit(line2.Substring(0, 9), line2[9]);
+
+                        if (string.IsNullOrEmpty(info.Country))
+                            info.Country = MapCountry(line2.Substring(10, 3));
+
+                        string dobStr = line2.Substring(13, 6);
+                        bool dobValid = ValidateCheckDigit(dobStr, line2[19]);
+                        if (string.IsNullOrEmpty(info.BirthDate))
+                            info.BirthDate = FormatMrzBirthDate(dobStr);
+
+                        if (string.IsNullOrEmpty(info.Sex) && line2.Length > 20)
+                        {
+                            char sChar = line2[20];
+                            info.Sex = (sChar == 'M' ? "Erkek" : (sChar == 'F' ? "Kadın" : ""));
+                        }
+
+                        string expStr = line2.Substring(21, 6);
+                        bool expValid = ValidateCheckDigit(expStr, line2[27]);
+                        if (string.IsNullOrEmpty(info.ExpiryDate))
+                            info.ExpiryDate = FormatMrzExpiryDate(expStr);
+
+                        if (string.IsNullOrEmpty(info.PersonalNumber) && line2.Length >= 42)
+                            info.PersonalNumber = line2.Substring(28, 14).Replace("<", "").Trim();
+
+                        if (!info.AllChecksPassed)
+                            info.AllChecksPassed = (docValid && dobValid && expValid);
+                    }
+                }
+                // FORMAT 3: TD2 (2 satır, her biri 36 karakter - Vize veya Kimlik)
+                else if (line1.Length >= 34 && line2.Length >= 34)
+                {
+                    info.DocType = line1.StartsWith("V") ? "Vize" : "Kimlik Kartı";
+                    if (string.IsNullOrEmpty(info.Country))
+                        info.Country = MapCountry(line1.Substring(2, 3));
+
+                    if (line1.Length >= 6)
+                    {
+                        var namePart = line1.Substring(5);
+                        var parts = namePart.Split(new[] { "<<" }, StringSplitOptions.None);
+                        if (string.IsNullOrEmpty(info.Surname) && parts.Length > 0)
+                            info.Surname = parts[0].Replace("<", " ").Trim();
+                        if (string.IsNullOrEmpty(info.GivenNames) && parts.Length > 1)
+                            info.GivenNames = parts[1].Replace("<", " ").Trim();
+                    }
+
+                    if (line2.Length >= 28)
+                    {
+                        if (string.IsNullOrEmpty(info.DocNumber))
+                            info.DocNumber = line2.Substring(0, 9).Replace("<", "").Trim();
+
+                        bool docValid = ValidateCheckDigit(line2.Substring(0, 9), line2[9]);
+                        string dobStr = line2.Substring(13, 6);
+                        bool dobValid = ValidateCheckDigit(dobStr, line2[19]);
+                        if (string.IsNullOrEmpty(info.BirthDate))
+                            info.BirthDate = FormatMrzBirthDate(dobStr);
+
+                        if (string.IsNullOrEmpty(info.Sex) && line2.Length > 20)
+                        {
+                            char sChar = line2[20];
+                            info.Sex = (sChar == 'M' ? "Erkek" : (sChar == 'F' ? "Kadın" : ""));
+                        }
+
+                        string expStr = line2.Substring(21, 6);
+                        bool expValid = ValidateCheckDigit(expStr, line2[27]);
+                        if (string.IsNullOrEmpty(info.ExpiryDate))
+                            info.ExpiryDate = FormatMrzExpiryDate(expStr);
+
+                        if (!info.AllChecksPassed)
+                            info.AllChecksPassed = (docValid && dobValid && expValid);
+                    }
+                }
+
+                if (string.IsNullOrEmpty(info.FullName))
+                {
+                    info.FullName = (info.Surname + " " + info.GivenNames).Trim();
+                }
+            }
+            catch { }
+
+            return info;
+        }
+        #endregion
     }
 
     /// <summary>
