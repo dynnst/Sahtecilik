@@ -215,7 +215,6 @@ namespace Sahtecilik.ReaderScanner
                         // SSCODELINE(1) | SSVISIBLEIMAGE(2) | SSIRIMAGE(4) | SSUVIMAGE(8) | SSCOAXIMAGE(16) | SSPHOTOIMAGE(32) | SSSMARTCARD(8192)
                         var dataSend = settings.puDataToSend;
                         dataSend.send |= (0x000001 | 0x000002 | 0x000004 | 0x000008 | 0x000010 | 0x000020 | 0x002000);
-                        dataSend.imageFormat = MMM.Readers.FullPage.ImageFormats.RTE_GDIPLUSBITMAP;
                         dataSend.enabled = 1;
                         settings.puDataToSend = dataSend;
 
@@ -263,35 +262,6 @@ namespace Sahtecilik.ReaderScanner
                 string irBase64 = GetImageBase64(MMM.Readers.FullPage.DataType.CD_IMAGEIR);
                 string photoBase64 = GetImageBase64(MMM.Readers.FullPage.DataType.CD_IMAGEPHOTO);
                 string coaxVisBase64 = GetImageBase64(MMM.Readers.FullPage.DataType.CD_IMAGECOAXVIS);
-
-                // Eksik kalan katmanlar için doğrudan CaptureImage donanım tetiklemesi dene
-                if (string.IsNullOrEmpty(visBase64))
-                {
-                    try
-                    {
-                        MMM.Readers.FullPage.Reader.CaptureImage(MMM.Readers.FullPage.DataType.CD_IMAGEVIS, MMM.Readers.FullPage.ImageFormats.RTE_GDIPLUSBITMAP, 0, true, false, true);
-                        visBase64 = GetImageBase64(MMM.Readers.FullPage.DataType.CD_IMAGEVIS);
-                    }
-                    catch { }
-                }
-                if (string.IsNullOrEmpty(uvBase64))
-                {
-                    try
-                    {
-                        MMM.Readers.FullPage.Reader.CaptureImage(MMM.Readers.FullPage.DataType.CD_IMAGEUV, MMM.Readers.FullPage.ImageFormats.RTE_GDIPLUSBITMAP, 0, true, false, true);
-                        uvBase64 = GetImageBase64(MMM.Readers.FullPage.DataType.CD_IMAGEUV);
-                    }
-                    catch { }
-                }
-                if (string.IsNullOrEmpty(irBase64))
-                {
-                    try
-                    {
-                        MMM.Readers.FullPage.Reader.CaptureImage(MMM.Readers.FullPage.DataType.CD_IMAGEIR, MMM.Readers.FullPage.ImageFormats.RTE_GDIPLUSBITMAP, 0, true, false, true);
-                        irBase64 = GetImageBase64(MMM.Readers.FullPage.DataType.CD_IMAGEIR);
-                    }
-                    catch { }
-                }
 
                 string docType = "";
                 string line1 = "";
@@ -351,13 +321,7 @@ namespace Sahtecilik.ReaderScanner
                 var res = MMM.Readers.FullPage.Reader.GetData(dt, ref data);
                 if (res != MMM.Readers.ErrorCode.NO_ERROR_OCCURRED || data == null)
                 {
-                    // İkinci şans: Doğrudan CaptureImage ile zorla
-                    try
-                    {
-                        MMM.Readers.FullPage.Reader.CaptureImage(dt, MMM.Readers.FullPage.ImageFormats.RTE_GDIPLUSBITMAP, 0, true, false, true);
-                        res = MMM.Readers.FullPage.Reader.GetData(dt, ref data);
-                    }
-                    catch { }
+                    return "";
                 }
 
                 if (data is Bitmap bmp)
@@ -365,9 +329,16 @@ namespace Sahtecilik.ReaderScanner
                     using (var ms = new MemoryStream())
                     {
                         var encoder = GetEncoder(ImageFormat.Jpeg);
-                        var encParams = new EncoderParameters(1);
-                        encParams.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 88L);
-                        bmp.Save(ms, encoder, encParams);
+                        if (encoder != null)
+                        {
+                            var encParams = new EncoderParameters(1);
+                            encParams.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 88L);
+                            bmp.Save(ms, encoder, encParams);
+                        }
+                        else
+                        {
+                            bmp.Save(ms, ImageFormat.Jpeg);
+                        }
                         return Convert.ToBase64String(ms.ToArray());
                     }
                 }
@@ -379,10 +350,7 @@ namespace Sahtecilik.ReaderScanner
                         using (var b = new Bitmap(inMs))
                         using (var outMs = new MemoryStream())
                         {
-                            var encoder = GetEncoder(ImageFormat.Jpeg);
-                            var encParams = new EncoderParameters(1);
-                            encParams.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 88L);
-                            b.Save(outMs, encoder, encParams);
+                            b.Save(outMs, ImageFormat.Jpeg);
                             return Convert.ToBase64String(outMs.ToArray());
                         }
                     }
@@ -398,14 +366,18 @@ namespace Sahtecilik.ReaderScanner
 
         static ImageCodecInfo GetEncoder(ImageFormat format)
         {
-            ImageCodecInfo[] codecs = ImageCodecInfo.GetImageDecoders();
-            foreach (ImageCodecInfo codec in codecs)
+            try
             {
-                if (codec.FormatID == format.Guid)
+                ImageCodecInfo[] codecs = ImageCodecInfo.GetImageEncoders();
+                foreach (ImageCodecInfo codec in codecs)
                 {
-                    return codec;
+                    if (codec.FormatID == format.Guid)
+                    {
+                        return codec;
+                    }
                 }
             }
+            catch { }
             return null;
         }
 

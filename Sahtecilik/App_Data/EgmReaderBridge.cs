@@ -314,7 +314,6 @@ namespace Sahtecilik.ReaderBridge
                         {
                             var dataSend = settings.puDataToSend;
                             dataSend.send |= (0x000001 | 0x000002 | 0x000004 | 0x000008 | 0x000010 | 0x000020 | 0x002000);
-                            dataSend.imageFormat = MMM.Readers.FullPage.ImageFormats.RTE_GDIPLUSBITMAP;
                             dataSend.enabled = 1;
                             settings.puDataToSend = dataSend;
 
@@ -422,12 +421,7 @@ namespace Sahtecilik.ReaderBridge
                 var res = MMM.Readers.FullPage.Reader.GetData(dt, ref data);
                 if (res != MMM.Readers.ErrorCode.NO_ERROR_OCCURRED || data == null)
                 {
-                    try
-                    {
-                        MMM.Readers.FullPage.Reader.CaptureImage(dt, MMM.Readers.FullPage.ImageFormats.RTE_GDIPLUSBITMAP, 0, true, false, true);
-                        res = MMM.Readers.FullPage.Reader.GetData(dt, ref data);
-                    }
-                    catch { }
+                    return "";
                 }
 
                 if (data is Bitmap bmp)
@@ -435,9 +429,16 @@ namespace Sahtecilik.ReaderBridge
                     using (var ms = new MemoryStream())
                     {
                         var encoder = GetEncoder(ImageFormat.Jpeg);
-                        var encParams = new EncoderParameters(1);
-                        encParams.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 88L);
-                        bmp.Save(ms, encoder, encParams);
+                        if (encoder != null)
+                        {
+                            var encParams = new EncoderParameters(1);
+                            encParams.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 88L);
+                            bmp.Save(ms, encoder, encParams);
+                        }
+                        else
+                        {
+                            bmp.Save(ms, ImageFormat.Jpeg);
+                        }
                         return Convert.ToBase64String(ms.ToArray());
                     }
                 }
@@ -449,10 +450,7 @@ namespace Sahtecilik.ReaderBridge
                         using (var b = new Bitmap(inMs))
                         using (var outMs = new MemoryStream())
                         {
-                            var encoder = GetEncoder(ImageFormat.Jpeg);
-                            var encParams = new EncoderParameters(1);
-                            encParams.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 88L);
-                            b.Save(outMs, encoder, encParams);
+                            b.Save(outMs, ImageFormat.Jpeg);
                             return Convert.ToBase64String(outMs.ToArray());
                         }
                     }
@@ -807,10 +805,14 @@ namespace Sahtecilik.ReaderBridge
 
         private static ImageCodecInfo GetEncoder(ImageFormat format)
         {
-            foreach (var codec in ImageCodecInfo.GetImageDecoders())
+            try
             {
-                if (codec.FormatID == format.Guid) return codec;
+                foreach (var codec in ImageCodecInfo.GetImageEncoders())
+                {
+                    if (codec.FormatID == format.Guid) return codec;
+                }
             }
+            catch { }
             return null;
         }
 

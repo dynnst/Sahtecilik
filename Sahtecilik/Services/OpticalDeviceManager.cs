@@ -402,17 +402,33 @@ namespace Sahtecilik.Services
             catch { }
 
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-            string path1 = Path.Combine(baseDir, "App_Data", fileName);
-            if (File.Exists(path1)) return path1;
+            string[] probePaths = new string[]
+            {
+                Path.Combine(baseDir, "App_Data", fileName),
+                Path.Combine(baseDir, "Sahtecilik", "App_Data", fileName),
+                Path.Combine(baseDir, "..", "Sahtecilik", "App_Data", fileName),
+                Path.Combine(baseDir, "..", "App_Data", fileName)
+            };
+
+            foreach (var probe in probePaths)
+            {
+                try
+                {
+                    if (File.Exists(probe)) return Path.GetFullPath(probe);
+                }
+                catch { }
+            }
 
             string parentDir = Path.GetDirectoryName(baseDir.TrimEnd('\\', '/'));
             if (!string.IsNullOrEmpty(parentDir))
             {
                 string path2 = Path.Combine(parentDir, "App_Data", fileName);
                 if (File.Exists(path2)) return path2;
+                string path3 = Path.Combine(parentDir, "Sahtecilik", "App_Data", fileName);
+                if (File.Exists(path3)) return path3;
             }
 
-            return path1;
+            return probePaths[0];
         }
 
         private static bool IsScanSuccessful(object result)
@@ -444,6 +460,21 @@ namespace Sahtecilik.Services
                         {
                             var ir = irProp.GetValue(result, null) as string;
                             if (!string.IsNullOrEmpty(ir)) return true;
+                        }
+
+                        // MRZ veya Belge numarası başarıyla okunmuşsa da geçerli bir taramadır
+                        var line1Prop = result.GetType().GetProperty("line1");
+                        if (line1Prop != null)
+                        {
+                            var l1 = line1Prop.GetValue(result, null) as string;
+                            if (!string.IsNullOrEmpty(l1)) return true;
+                        }
+
+                        var docProp = result.GetType().GetProperty("documentNumber");
+                        if (docProp != null)
+                        {
+                            var dn = docProp.GetValue(result, null) as string;
+                            if (!string.IsNullOrEmpty(dn)) return true;
                         }
                     }
                 }
