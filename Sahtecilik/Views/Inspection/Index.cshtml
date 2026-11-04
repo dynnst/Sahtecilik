@@ -982,7 +982,9 @@
             }
 
             var endpoints = [
+                'http://127.0.0.1:21101/api/process',
                 'http://127.0.0.1:41101/api/process',
+                'http://127.0.0.1:18080/api/process',
                 'http://127.0.0.1:8080/api/process'
             ];
 
@@ -1049,16 +1051,24 @@
         }
 
         function checkRegulaLocalOrServer(notifyIfFailed) {
-            // 2. Masadaki Regula Web API'yi (127.0.0.1:41101) sorgula
+            // 2. Masadaki Regula Web API'yi (127.0.0.1:21101 / 41101) sorgula
             $.ajax({
-                url: 'http://127.0.0.1:41101/api/process',
+                url: 'http://127.0.0.1:21101/api/process',
                 type: 'GET',
-                timeout: 800
+                timeout: 600
             }).done(function () {
                 updateOpticalStatusUI(true, 'Regula Document Reader (Masaüstü)', 'Masanızdaki Regula okuyucu bağlı ve dinleniyor.');
             }).fail(function () {
-                // 3. Sunucu HAL kontrolü veya genel hazır durumu
-                checkServerStatusFallback(notifyIfFailed);
+                $.ajax({
+                    url: 'http://127.0.0.1:41101/api/process',
+                    type: 'GET',
+                    timeout: 600
+                }).done(function () {
+                    updateOpticalStatusUI(true, 'Regula Document Reader (Masaüstü)', 'Masanızdaki Regula okuyucu bağlı ve dinleniyor.');
+                }).fail(function () {
+                    // 3. Sunucu HAL kontrolü veya genel hazır durumu
+                    checkServerStatusFallback(notifyIfFailed);
+                });
             });
         }
 

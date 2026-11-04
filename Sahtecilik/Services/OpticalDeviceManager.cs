@@ -765,6 +765,7 @@ namespace Sahtecilik.Services
                 {
                     try
                     {
+                        System.Threading.Thread.Sleep(800);
                         foreach (var p in GetMmmOutputWedgePaths())
                         {
                             if (File.Exists(p))
@@ -773,7 +774,8 @@ namespace Sahtecilik.Services
                                 {
                                     FileName = p,
                                     WorkingDirectory = Path.GetDirectoryName(p),
-                                    UseShellExecute = true
+                                    UseShellExecute = true,
+                                    WindowStyle = ProcessWindowStyle.Minimized
                                 });
                                 break;
                             }
