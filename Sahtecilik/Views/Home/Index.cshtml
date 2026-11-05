@@ -1,4 +1,6 @@
-﻿﻿@{
+@using System.Collections.Generic
+@using System.Linq
+@{
     ViewBag.Title = "Pasaport İnceleme Sistemi";
     Layout = null;
     var isAuthenticated = Request.IsAuthenticated;
@@ -11,6 +13,8 @@
     {
         displayName = Session["UserFullName"].ToString();
     }
+    var recentRefs = ViewBag.RecentReferences as List<Sahtecilik.Models.ReferenceDocument>;
+    int totalCount = ViewBag.TotalReferencesCount != null ? (int)ViewBag.TotalReferencesCount : (recentRefs != null ? recentRefs.Count : 0);
 }
 <!DOCTYPE html>
 <html lang="tr">
@@ -62,16 +66,94 @@
                         <i class="bi bi-box-arrow-in-right"></i>
                         @primaryText
                     </a>
-                    <a href="#tanitim" class="btn-landing-secondary">
-                        <i class="bi bi-play-circle"></i>
-                        Tanıtımı Gör
+                    <a href="#son-referanslar" class="btn-landing-secondary">
+                        <i class="bi bi-collection"></i>
+                        Son Referanslar
                     </a>
                 </div>
                 <div class="landing-trust-row" aria-label="Sistem özellikleri">
                     <span><i class="bi bi-wifi-off"></i> Dış bağlantısız</span>
                     <span><i class="bi bi-file-earmark-lock"></i> Yerel veri</span>
                     <span><i class="bi bi-upc-scan"></i> MRZ kontrolü</span>
+                    <span><i class="bi bi-shield-check"></i> 5 Spektral Katman</span>
                 </div>
+            </div>
+        </section>
+
+        <!-- Son Eklenen Referans Belgeler Vitrini -->
+        <section class="landing-section recent-refs-strip" id="son-referanslar">
+            <div class="section-heading-row">
+                <div class="section-heading-col">
+                    <span class="section-kicker"><i class="bi bi-stars text-warning me-1"></i> Adli Referans Kütüphanesi</span>
+                    <h2>Son Eklenen Referans Belgeler</h2>
+                    <p class="section-sub-desc">EdisonTD ve laboratuvar standartlarında 5 spektral adli katmanlı (VIS, UV, IR, Filigran, Mikrobaskı) altın standart orijinal referanslar.</p>
+                </div>
+                <div class="section-action-col">
+                    <a href="@(isAuthenticated ? Url.Action("Index", "ReferenceDocument") : Url.Action("Login", "Account"))" class="btn-ref-all">
+                        <span>Tüm Referansları Gör (@totalCount)</span>
+                        <i class="bi bi-arrow-right"></i>
+                    </a>
+                </div>
+            </div>
+
+            <div class="recent-refs-grid">
+                @if (recentRefs != null && recentRefs.Any())
+                {
+                    foreach (var r in recentRefs)
+                    {
+                        var regionCount = r.Regions != null ? r.Regions.Count : 0;
+                        <article class="recent-ref-card">
+                            <div class="ref-card-thumb-wrap">
+                                <img src="@(!string.IsNullOrWhiteSpace(r.VisibleImagePath) ? Url.Content(r.VisibleImagePath) : Url.Content("~/Content/images/doc-placeholder.png"))"
+                                     alt="@r.Country @r.DocumentType"
+                                     class="ref-card-thumb"
+                                     loading="lazy"
+                                     onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'400\' height=\'250\' viewBox=\'0 0 400 250\'><rect width=\'400\' height=\'250\' fill=\'%231a2332\'/><text x=\'50%25\' y=\'50%25\' dominant-baseline=\'middle\' text-anchor=\'middle\' fill=\'%2364748b\' font-size=\'16\'>Referans Belge</text></svg>';" />
+                                <div class="ref-card-overlay">
+                                    <span class="ref-card-id">#@r.Id</span>
+                                    <span class="ref-card-country-badge">
+                                        <i class="bi bi-geo-alt-fill me-1"></i>@r.Country
+                                    </span>
+                                </div>
+                            </div>
+                            <div class="ref-card-body">
+                                <div class="ref-card-header">
+                                    <span class="ref-card-doctype">@r.DocumentType</span>
+                                    <span class="ref-card-date"><i class="bi bi-clock me-1"></i>@r.CreatedAt.ToString("dd.MM.yyyy")</span>
+                                </div>
+                                <h4 class="ref-card-title" title="@r.Description">
+                                    @(r.Description != null && r.Description.Length > 90 ? r.Description.Substring(0, 90) + "..." : r.Description)
+                                </h4>
+                                
+                                <!-- 5 Spektral Adli Katman Rozetleri -->
+                                <div class="ref-card-spectra">
+                                    <span class="spec-pill @(!string.IsNullOrEmpty(r.VisibleImagePath) ? "on" : "off")" title="Görünür Işık (VIS)">VIS</span>
+                                    <span class="spec-pill @(!string.IsNullOrEmpty(r.UvImagePath) ? "on" : "off")" title="Morötesi (UV 365nm)">UV</span>
+                                    <span class="spec-pill @(!string.IsNullOrEmpty(r.IrImagePath) ? "on" : "off")" title="Kızılötesi (IR B900)">IR</span>
+                                    <span class="spec-pill @(!string.IsNullOrEmpty(r.WatermarkImagePath) ? "on" : "off")" title="Filigran / Şeffaf Pencere">FLG</span>
+                                    <span class="spec-pill @(!string.IsNullOrEmpty(r.MicroPrintImagePath) ? "on" : "off")" title="Mikrobaskı">MİK</span>
+                                    <span class="regions-pill" title="Tanımlı Adli İnceleme Bölgesi">
+                                        <i class="bi bi-bounding-box-circles me-1"></i>@regionCount Bölge
+                                    </span>
+                                </div>
+
+                                <div class="ref-card-footer">
+                                    <a href="@(isAuthenticated ? Url.Action("Details", "ReferenceDocument", new { id = r.Id }) : Url.Action("Login", "Account"))" class="ref-card-action">
+                                        <span>Adli Detay ve Karşılaştır</span>
+                                        <i class="bi bi-chevron-right"></i>
+                                    </a>
+                                </div>
+                            </div>
+                        </article>
+                    }
+                }
+                else
+                {
+                    <div class="ref-empty-state">
+                        <i class="bi bi-folder-x"></i>
+                        <p>Henüz referans belge eklenmedi.</p>
+                    </div>
+                }
             </div>
         </section>
 

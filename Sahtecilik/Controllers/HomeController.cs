@@ -35,6 +35,24 @@ namespace Sahtecilik.Controllers
         [AllowAnonymous]
         public ActionResult Index()
         {
+            try
+            {
+                var db = Db;
+                var recentRefs = db.ReferenceDocuments
+                    .Include(r => r.Regions)
+                    .OrderByDescending(r => r.CreatedAt)
+                    .Take(6)
+                    .ToList();
+
+                ViewBag.RecentReferences = recentRefs;
+                ViewBag.TotalReferencesCount = db.ReferenceDocuments.Count();
+            }
+            catch
+            {
+                ViewBag.RecentReferences = new List<ReferenceDocument>();
+                ViewBag.TotalReferencesCount = 0;
+            }
+
             return View();
         }
 
