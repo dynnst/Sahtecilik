@@ -91,18 +91,18 @@ try {
     } elseif ($mrzCandidates.Count -ge 2) {
         $mrz1 = $mrzCandidates[$mrzCandidates.Count - 2]
         $mrz2 = $mrzCandidates[$mrzCandidates.Count - 1]
-    } elseif ($extractedLines.Count -ge 2) {
-        $mrz1 = Normalize-MrzLine $extractedLines[$extractedLines.Count - 2]
-        $mrz2 = Normalize-MrzLine $extractedLines[$extractedLines.Count - 1]
     }
+
+    $validMrzLines = @($mrz1, $mrz2, $mrz3) | Where-Object { -not [string]::IsNullOrEmpty($_) }
 
     $resultObj = [PSCustomObject]@{
         success = $true
         rawText = ($extractedLines -join "`n")
+        hasMrz = ($validMrzLines.Count -ge 2)
         mrz1 = $mrz1
         mrz2 = $mrz2
         mrz3 = $mrz3
-        mrzLines = @($mrz1, $mrz2, $mrz3) | Where-Object { -not [string]::IsNullOrEmpty($_) }
+        mrzLines = $validMrzLines
     }
 
     $json = $resultObj | ConvertTo-Json -Compress

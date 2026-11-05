@@ -1059,12 +1059,17 @@
                         $('#inp-base64-photo').val(bridgeRes.photoBase64);
                     }
 
-                    // Belge alanlarını yerel köprüden gelen metadata ile derhal doldur
-                    if (bridgeRes.documentNumber || bridgeRes.fullName || bridgeRes.country) {
+                    // Belge alanlarını yerel köprüden gelen metadata ile derhal doldur (eğer anlamlı veri varsa)
+                    var hasValidBridgeData = bridgeRes && (
+                        (bridgeRes.documentNumber && bridgeRes.documentNumber.trim().length > 2) ||
+                        (bridgeRes.fullName && bridgeRes.fullName.trim().length > 2 && bridgeRes.fullName.trim() !== 'Belge Sahibi') ||
+                        (bridgeRes.birthDate && bridgeRes.birthDate.trim().length > 2)
+                    );
+                    if (hasValidBridgeData) {
                         populateReferenceFields(bridgeRes, bridgeRes.deviceName || "Masaüstü Optik Okuyucu");
                     }
 
-                    // Sunucu tarafında tam ICAO 9303 doğrulaması ve veritabanı eşleştirmesi yap
+                    // Sunucu tarafında tam ICAO 9303 doğrulaması, VIZ OCR ve veritabanı eşleştirmesi yap
                     var mrzText = bridgeRes.rawMrz || (bridgeRes.line1 ? (bridgeRes.line1 + '\n' + (bridgeRes.line2 || '') + (bridgeRes.line3 ? '\n' + bridgeRes.line3 : '')) : '');
                     $.ajax({
                         url: '@Url.Action("ProcessOpticalScan", "ReferenceDocument")',
@@ -1075,17 +1080,24 @@
                         },
                         dataType: 'json'
                     }).done(function (serverMeta) {
-                        if (serverMeta && serverMeta.success) {
+                        if (serverMeta && serverMeta.success && (serverMeta.documentNumber || serverMeta.fullName || serverMeta.birthDate)) {
                             populateReferenceFields(serverMeta, bridgeRes.deviceName || "Masaüstü Optik Okuyucu");
-                        } else if (!bridgeRes.documentNumber && !bridgeRes.country) {
-                            $('#optical-reader-message').html('<span class="text-warning fw-semibold"><i class="bi bi-info-circle me-1"></i> 5 adli katman görseli başarıyla alındı. Kimlik kartlarında MRZ bandı arka yüzdedir; bilgilerin dolması için kartın arka yüzünü okutabilir veya MRZ yapıştırabilirsiniz.</span>');
+                            if (serverMeta.isVisualOcr) {
+                                $('#optical-reader-message').html('<span class="text-success fw-bold"><i class="bi bi-person-badge-fill me-1"></i> 5 adli katman ve Kimlik Kartı Ön Yüz Bilgileri (VIZ OCR) başarıyla alındı! (Not: ICAO MRZ şeridi arka yüzdedir).</span>');
+                            } else {
+                                $('#optical-reader-message').html('<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> Masanızdaki okuyucudan tüm 5 adli katman ve belge bilgileri başarıyla çekildi!</span>');
+                            }
+                        } else if (!hasValidBridgeData) {
+                            $('#optical-reader-message').html('<div class="alert alert-info py-2 px-3 mb-0 mt-2 small shadow-sm"><i class="bi bi-info-circle-fill me-1"></i> <strong>5 Adli Katman Görseli Başarıyla Alındı:</strong> Kimlik kartlarında optik MRZ şeridi <u>arka yüzdedir</u>. Kartın arka yüzünü okutarak çip/MRZ doğrulaması yapabilir veya form alanlarını doldurabilirsiniz.</div>');
                         }
                     });
 
                     isDeviceScanInProgress = false;
                     btn.prop('disabled', false);
                     btnText.html(prevText);
-                    msg.html('<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> Masanızdaki okuyucudan tüm 5 adli katman ve belge bilgileri başarıyla çekildi!</span>');
+                    if (hasValidBridgeData) {
+                        msg.html('<span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> Masanızdaki okuyucudan tüm 5 adli katman ve belge bilgileri başarıyla çekildi!</span>');
+                    }
                     return;
                 }
 
@@ -1573,6 +1585,13 @@
            FORM METİN ALANLARINI DOLDURMA VE EŞLEŞTİRME
            ========================================================================== */
         function populateReferenceFields(res, sourceName) {
+            if (!res) return;
+            var hasData = (res.documentNumber && res.documentNumber.trim().length > 2) ||
+                          (res.fullName && res.fullName.trim().length > 2 && res.fullName.trim() !== 'Belge Sahibi') ||
+                          (res.birthDate && res.birthDate.trim().length > 2) ||
+                          (res.personalNumber && res.personalNumber.trim().length > 2);
+            if (!hasData) return;
+
             playScanBeep(res.allChecksPassed);
 
             var $card = $('#optical-result-card');
@@ -1587,11 +1606,14 @@
             $('#optical-res-exp').text(res.expiryDate || '-');
 
             var secBadge = $('#optical-security-badge');
-            if (res.allChecksPassed) {
-                secBadge.removeClass('bg-danger bg-warning').addClass('bg-success')
+            if (res.isVisualOcr) {
+                secBadge.removeClass('bg-danger bg-warning bg-success').addClass('bg-info text-white')
+                        .html('<i class="bi bi-person-badge me-1"></i> Kimlik Kartı Ön Yüz (VIZ) Okundu');
+            } else if (res.allChecksPassed) {
+                secBadge.removeClass('bg-danger bg-warning bg-info').addClass('bg-success text-white')
                         .html('<i class="bi bi-shield-check me-1"></i> ICAO 9303 Orijinal Belge Doğrulandı');
             } else {
-                secBadge.removeClass('bg-success bg-warning').addClass('bg-warning text-dark')
+                secBadge.removeClass('bg-success bg-info').addClass('bg-warning text-dark')
                         .html('<i class="bi bi-exclamation-triangle-fill me-1"></i> Kontrol Hanesi Uyarısı');
             }
 

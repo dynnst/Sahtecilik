@@ -960,7 +960,7 @@ namespace Sahtecilik.ReaderBridge
         #region MRZ ve ICAO 9303 Ayrıştırma Yardımcıları
         private class BridgeMrzInfo
         {
-            public string DocType = "Umuma Mahsus Pasaport";
+            public string DocType = "";
             public string DocNumber = "";
             public string Country = "";
             public string FullName = "";

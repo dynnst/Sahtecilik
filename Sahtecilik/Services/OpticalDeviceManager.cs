@@ -388,6 +388,7 @@ namespace Sahtecilik.Services
                 return new
                 {
                     success = parsed.Success,
+                    isVisualOcr = parsed.IsVisualOcr,
                     message = parsed.Success ? (parsed.Summary ?? "Optik tarama başarıyla ayrıştırıldı.") : (parsed.Summary ?? "Belge formatı standart ICAO 9303 veya Wedge yapısıyla eşleşmedi."),
                     summary = parsed.Summary,
                     documentType = parsed.DocumentType,
@@ -693,14 +694,14 @@ namespace Sahtecilik.Services
                         }
                     }
 
-                    if (parsed == null || !parsed.Success)
+                    if (parsed == null)
                     {
                         parsed = new MrzExtractionResult
                         {
-                            Success = true,
-                            DocumentType = (string)jsonObj["docType"] ?? "Umuma Mahsus Pasaport",
+                            Success = false,
+                            DocumentType = (string)jsonObj["docType"] ?? "Kimlik Kartı",
                             IssuingCountry = "Türkiye",
-                            Summary = "Optik Okuyucudan Görseller Alındı"
+                            Summary = "Optik Okuyucudan Görseller Alındı (MRZ veya görsel alan tespit edilemedi)"
                         };
                     }
 
@@ -1070,9 +1071,30 @@ namespace Sahtecilik.Services
 
                             if (!string.IsNullOrEmpty(visBase64))
                             {
-                                var parsed = !string.IsNullOrEmpty(rawMrz) 
-                                    ? DocumentMrzScannerService.ParseDirectMrz(rawMrz, dbContext) 
-                                    : new MrzExtractionResult { Success = true, DocumentType = "Pasaport", IssuingCountry = "TÃ¼rkiye" };
+                                MrzExtractionResult parsed = null;
+                                if (!string.IsNullOrEmpty(rawMrz))
+                                {
+                                    parsed = DocumentMrzScannerService.ParseDirectMrz(rawMrz, dbContext);
+                                }
+                                else
+                                {
+                                    string tempVisPath = Path.Combine(Path.GetTempPath(), $"reg_vis_{Guid.NewGuid():N}.jpg");
+                                    try
+                                    {
+                                        File.WriteAllBytes(tempVisPath, Convert.FromBase64String(visBase64));
+                                        parsed = DocumentMrzScannerService.ScanAndMatch(tempVisPath, dbContext);
+                                    }
+                                    catch { }
+                                    finally
+                                    {
+                                        try { if (File.Exists(tempVisPath)) File.Delete(tempVisPath); } catch { }
+                                    }
+                                }
+
+                                if (parsed == null)
+                                {
+                                    parsed = new MrzExtractionResult { Success = false, DocumentType = "Kimlik Kartı", IssuingCountry = "Türkiye" };
+                                }
 
                                 string watermarkBase64 = null;
                                 string microBase64 = null;

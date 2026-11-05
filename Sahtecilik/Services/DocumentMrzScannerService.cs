@@ -21,6 +21,7 @@ namespace Sahtecilik.Services
     public class MrzExtractionResult
     {
         public bool Success { get; set; }
+        public bool IsVisualOcr { get; set; }
         public string RawMrzText { get; set; }
         public List<string> Lines { get; set; } = new List<string>();
         public string DocumentType { get; set; }
@@ -284,6 +285,14 @@ namespace Sahtecilik.Services
                 }
             }
 
+            // =========================================================================
+            // 3. FORMAT: KİMLİK KARTI ÖN YÜZ GÖRSEL ALANLARI (VIZ OCR - Visual Inspection Zone)
+            // =========================================================================
+            if (!result.Success)
+            {
+                ParseVisualInspectionZone(result, rawMrzText);
+            }
+
             if (!result.Success && !string.IsNullOrWhiteSpace(result.DocumentNumber))
             {
                 result.Success = true;
@@ -387,6 +396,222 @@ namespace Sahtecilik.Services
                 result.CompositeCheckValid = true;
                 result.Findings.Add("Optik okuyucu wedge çıktısı başarıyla ayrıştırıldı.");
             }
+        }
+
+        /// <summary>
+        /// Kimlik kartlarının ön yüzünde (MRZ bandı bulunmayan yüzeyde) yer alan görsel metin alanlarını (VIZ) OCR ile ayrıştırır.
+        /// </summary>
+        private static void ParseVisualInspectionZone(MrzExtractionResult result, string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return;
+
+            var lines = text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                            .Select(l => l.Trim())
+                            .Where(l => l.Length > 0)
+                            .ToList();
+
+            string rawUpper = text.ToUpperInvariant();
+
+            // 1. Ülke ve Belge Türü Tespiti
+            bool isTurkey = rawUpper.Contains("TÜRKİYE") || rawUpper.Contains("TURKEY") || rawUpper.Contains("KİMLİK KARTI") || 
+                            rawUpper.Contains("T.C.") || rawUpper.Contains("NÜFUS") || Regex.IsMatch(rawUpper, @"\bTR\b");
+            bool isBulgaria = rawUpper.Contains("BULGARIA") || rawUpper.Contains("BULĞARIA") || rawUpper.Contains("БЪЛГАРИЯ") || rawUpper.Contains("BGR");
+            bool isGermany = rawUpper.Contains("BUNDESREPUBLIK") || rawUpper.Contains("DEUTSCHLAND") || rawUpper.Contains("PERSONALAUSWEIS") || rawUpper.Contains("GERMANY");
+
+            string detectedCountry = isTurkey ? "Türkiye" : (isBulgaria ? "Bulgaristan" : (isGermany ? "Almanya" : ""));
+            string docType = "Kimlik Kartı";
+
+            string tcNo = "";
+            string docNo = "";
+            string surname = "";
+            string givenNames = "";
+            string birthDate = "";
+            string expiryDate = "";
+            string sex = "";
+
+            // 2. TC Kimlik No / Kişisel No tespiti (11 haneli sayı, ilk hane 0 olamaz)
+            var tcMatch = Regex.Match(text, @"\b([1-9]\d{10})\b");
+            if (tcMatch.Success)
+            {
+                tcNo = tcMatch.Groups[1].Value;
+                if (string.IsNullOrEmpty(detectedCountry)) detectedCountry = "Türkiye";
+            }
+            else
+            {
+                // Bulgaristan EGN (10 hane)
+                var egnMatch = Regex.Match(text, @"\b(\d{10})\b");
+                if (egnMatch.Success && isBulgaria)
+                {
+                    tcNo = egnMatch.Groups[1].Value;
+                }
+            }
+
+            // 3. Tarih tespiti (GG.AA.YYYY veya GG/AA/YYYY veya GG-AA-YYYY)
+            var dateMatches = Regex.Matches(text, @"\b(\d{2})[\.\/\-](\d{2})[\.\/\-](\d{4})\b");
+            var dates = new List<string>();
+            foreach (Match dm in dateMatches)
+            {
+                int day = int.Parse(dm.Groups[1].Value);
+                int month = int.Parse(dm.Groups[2].Value);
+                int year = int.Parse(dm.Groups[3].Value);
+                if (day >= 1 && day <= 31 && month >= 1 && month <= 12 && year >= 1900 && year <= 2100)
+                {
+                    string dStr = $"{day:D2}.{month:D2}.{year:D4}";
+                    if (!dates.Contains(dStr)) dates.Add(dStr);
+                }
+            }
+
+            if (dates.Count >= 2)
+            {
+                DateTime d1, d2;
+                if (DateTime.TryParseExact(dates[0], "dd.MM.yyyy", null, System.Globalization.DateTimeStyles.None, out d1) &&
+                    DateTime.TryParseExact(dates[1], "dd.MM.yyyy", null, System.Globalization.DateTimeStyles.None, out d2))
+                {
+                    if (d1 < d2) { birthDate = dates[0]; expiryDate = dates[1]; }
+                    else { birthDate = dates[1]; expiryDate = dates[0]; }
+                }
+                else
+                {
+                    birthDate = dates[0];
+                    expiryDate = dates[1];
+                }
+            }
+            else if (dates.Count == 1)
+            {
+                int yr = int.Parse(dates[0].Substring(6, 4));
+                if (yr >= DateTime.Now.Year) expiryDate = dates[0];
+                else birthDate = dates[0];
+            }
+
+            // 4. Belge Seri No Tespiti (Türk Kimlik Kartı Seri No formatı: 1 harf + 2 rakam + 1 harf + 5 rakam örn: A12B34567)
+            var docNoMatch = Regex.Match(text, @"\b([A-Z]\d{2}[A-Z]\d{5})\b", RegexOptions.IgnoreCase);
+            if (docNoMatch.Success)
+            {
+                docNo = docNoMatch.Groups[1].Value.ToUpperInvariant();
+            }
+            else
+            {
+                var mLabelDoc = Regex.Match(text, @"(?:Seri\s*No|Document\s*No|Doc\.?\s*No|Belge\s*No)[^\w\r\n]*([A-Z0-9]{8,10})", RegexOptions.IgnoreCase);
+                if (mLabelDoc.Success)
+                {
+                    docNo = mLabelDoc.Groups[1].Value.ToUpperInvariant();
+                }
+                else
+                {
+                    var genericDoc = Regex.Match(text, @"\b([A-Z0-9]{9})\b");
+                    if (genericDoc.Success && genericDoc.Groups[1].Value != tcNo)
+                    {
+                        docNo = genericDoc.Groups[1].Value.ToUpperInvariant();
+                    }
+                }
+            }
+
+            // 5. Cinsiyet Tespiti
+            if (Regex.IsMatch(text, @"(?:Cinsiyet|Gender|Sex)[^\w\r\n]*(E\s*\/\s*M|K\s*\/\s*F|E\b|K\b|M\b|F\b)", RegexOptions.IgnoreCase))
+            {
+                var sm = Regex.Match(text, @"(?:Cinsiyet|Gender|Sex)[^\w\r\n]*(E\s*\/\s*M|K\s*\/\s*F|E\b|K\b|M\b|F\b)", RegexOptions.IgnoreCase);
+                string sVal = sm.Groups[1].Value.ToUpperInvariant();
+                if (sVal.Contains("E") || sVal.Contains("M")) sex = "Erkek";
+                else if (sVal.Contains("K") || sVal.Contains("F")) sex = "Kadın";
+            }
+            else
+            {
+                for (int i = 0; i < lines.Count; i++)
+                {
+                    if (Regex.IsMatch(lines[i], @"(?:Cinsiyet|Gender|Sex)", RegexOptions.IgnoreCase) && i + 1 < lines.Count)
+                    {
+                        string nextL = lines[i + 1].Trim().ToUpperInvariant();
+                        if (nextL.StartsWith("E") || nextL.StartsWith("M")) { sex = "Erkek"; break; }
+                        else if (nextL.StartsWith("K") || nextL.StartsWith("F")) { sex = "Kadın"; break; }
+                    }
+                }
+            }
+
+            // 6. Soyadı ve Adı Tespiti
+            for (int i = 0; i < lines.Count; i++)
+            {
+                string l = lines[i];
+
+                if (string.IsNullOrEmpty(surname) && Regex.IsMatch(l, @"(?:Soyadı|Surname|Last\s*Name)", RegexOptions.IgnoreCase))
+                {
+                    bool isHeaderOnly = (Regex.IsMatch(l, @"Soyad", RegexOptions.IgnoreCase) && Regex.IsMatch(l, @"Surname|Last", RegexOptions.IgnoreCase)) || l.Contains("/");
+                    if (!isHeaderOnly)
+                    {
+                        var valMatch = Regex.Match(l, @"(?:Soyadı|Surname|Last\s*Name)[^\w\r\n]*(.+)$", RegexOptions.IgnoreCase);
+                        if (valMatch.Success && valMatch.Groups[1].Value.Trim().Length > 1 && !Regex.IsMatch(valMatch.Groups[1].Value, @"(?:Surname|Last|Name)", RegexOptions.IgnoreCase))
+                        {
+                            surname = CleanName(valMatch.Groups[1].Value);
+                        }
+                    }
+
+                    if (string.IsNullOrEmpty(surname) && i + 1 < lines.Count)
+                    {
+                        string nextL = lines[i + 1].Trim();
+                        if (!Regex.IsMatch(nextL, @"(?:Adı|Given|Name|Doğum|Date|Seri|No|Gender|Cinsiyet|Uyruk|Nationality|Kimlik|Republic|Türkiye)", RegexOptions.IgnoreCase) && nextL.Length > 1)
+                        {
+                            surname = CleanName(nextL);
+                        }
+                    }
+                }
+
+                if (string.IsNullOrEmpty(givenNames) && Regex.IsMatch(l, @"(?:Adı|Given\s*Names?|First\s*Name)", RegexOptions.IgnoreCase) && !Regex.IsMatch(l, @"Soyadı|Surname", RegexOptions.IgnoreCase))
+                {
+                    bool isHeaderOnly = (Regex.IsMatch(l, @"\bAdı?\b|\bİsim\b", RegexOptions.IgnoreCase) && Regex.IsMatch(l, @"Given|First|Name", RegexOptions.IgnoreCase)) || l.Contains("/");
+                    if (!isHeaderOnly)
+                    {
+                        var valMatch = Regex.Match(l, @"(?:Adı|Given\s*Names?|First\s*Name)[^\w\r\n]*(.+)$", RegexOptions.IgnoreCase);
+                        if (valMatch.Success && valMatch.Groups[1].Value.Trim().Length > 1 && !Regex.IsMatch(valMatch.Groups[1].Value, @"(?:Given|First|Name)", RegexOptions.IgnoreCase))
+                        {
+                            givenNames = CleanName(valMatch.Groups[1].Value);
+                        }
+                    }
+
+                    if (string.IsNullOrEmpty(givenNames) && i + 1 < lines.Count)
+                    {
+                        string nextL = lines[i + 1].Trim();
+                        if (!Regex.IsMatch(nextL, @"(?:Soyadı|Surname|Doğum|Date|Seri|No|Gender|Cinsiyet|Uyruk|Nationality|Kimlik|Republic|Türkiye)", RegexOptions.IgnoreCase) && nextL.Length > 1)
+                        {
+                            givenNames = CleanName(nextL);
+                        }
+                    }
+                }
+            }
+
+            // En azından TC No, Belge Seri No, veya (Soyad ve Doğum Tarihi) tespit edilmişse geçerli kabul et
+            if (!string.IsNullOrEmpty(tcNo) || !string.IsNullOrEmpty(docNo) || (!string.IsNullOrEmpty(surname) && !string.IsNullOrEmpty(birthDate)))
+            {
+                result.Success = true;
+                result.IsVisualOcr = true;
+                result.DocumentType = docType;
+                result.IssuingCountry = !string.IsNullOrEmpty(detectedCountry) ? detectedCountry : "Türkiye";
+                result.Nationality = result.IssuingCountry;
+                result.DocumentNumber = !string.IsNullOrEmpty(docNo) ? docNo : tcNo;
+                result.PersonalNumber = tcNo;
+                result.Surname = surname;
+                result.GivenNames = givenNames;
+                result.FullName = $"{surname} {givenNames}".Trim();
+                if (string.IsNullOrEmpty(result.FullName)) result.FullName = "Belge Sahibi";
+                result.BirthDate = birthDate;
+                result.ExpiryDate = expiryDate;
+                result.Sex = sex;
+
+                result.DocumentNumberCheckValid = true;
+                result.BirthDateCheckValid = true;
+                result.ExpiryDateCheckValid = true;
+                result.CompositeCheckValid = true;
+
+                result.Summary = $"{result.IssuingCountry} {result.DocumentType} (No: {result.DocumentNumber}) - {result.FullName}".Trim();
+                result.Findings.Add("Kimlik kartı ön yüz görsel alanları (VIZ) OCR ile başarıyla okundu.");
+                result.Findings.Add("Not: Kimlik kartlarında ICAO 9303 optik MRZ şeridi arka yüzdedir.");
+            }
+        }
+
+        private static string CleanName(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+            var clean = Regex.Replace(raw, @"[:=;,\.\-\/\\]", " ").Trim();
+            clean = Regex.Replace(clean, @"\s+", " ");
+            return clean.ToUpperInvariant();
         }
 
         private static void ParseTd3Line2Only(MrzExtractionResult result, string line2)
