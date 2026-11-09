@@ -17,12 +17,34 @@ namespace Sahtecilik.Services
                                  ?? ConfigurationManager.AppSettings["UploadStorageRoot"];
                 if (!string.IsNullOrWhiteSpace(configured))
                 {
-                    var configuredPath = Path.GetFullPath(configured.Trim());
-                    if (Directory.Exists(configuredPath))
-                        return configuredPath;
+                    try
+                    {
+                        var configuredPath = Path.GetFullPath(configured.Trim());
+                        if (Directory.Exists(configuredPath))
+                            return configuredPath;
+                    }
+                    catch { }
                 }
 
-                // 2. Web uygulaması içinde çalışıyorsa varsayılan olarak web kök dizinini kullan
+                // 2. Masaüstü veri klasörü kontrolü (Desktop\veri)
+                try
+                {
+                    var desktopVeri = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "veri");
+                    if (Directory.Exists(desktopVeri))
+                        return Path.GetFullPath(desktopVeri);
+                }
+                catch { }
+
+                // 3. Sunucu genel veri klasörleri (D:\veri, C:\veri, E:\veri)
+                try
+                {
+                    if (Directory.Exists(@"D:\veri")) return @"D:\veri";
+                    if (Directory.Exists(@"C:\veri")) return @"C:\veri";
+                    if (Directory.Exists(@"E:\veri")) return @"E:\veri";
+                }
+                catch { }
+
+                // 4. Web uygulaması içinde çalışıyorsa web kök dizini (~/)
                 if (System.Web.Hosting.HostingEnvironment.IsHosted)
                 {
                     var appRoot = System.Web.Hosting.HostingEnvironment.MapPath("~/");
@@ -30,7 +52,7 @@ namespace Sahtecilik.Services
                         return Path.GetFullPath(appRoot);
                 }
 
-                // 3. Web dışında veya test ortamında uygulama dizinini kullan
+                // 5. Web dışında veya test ortamında uygulama dizinini kullan
                 var baseDir = AppDomain.CurrentDomain.BaseDirectory;
                 if (!string.IsNullOrWhiteSpace(baseDir) && !baseDir.Contains("System32") && !baseDir.Contains("SysWOW64"))
                 {
@@ -45,26 +67,11 @@ namespace Sahtecilik.Services
                         return Path.GetFullPath(baseDir);
                 }
 
-                // 4. Masaüstü veri klasörü kontrolü (CEZAM uyumlu: Desktop\veri)
-                try
-                {
-                    var desktopVeri = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "veri");
-                    if (Directory.Exists(desktopVeri))
-                        return Path.GetFullPath(desktopVeri);
-                }
-                catch { }
-
-                // 5. Sunucu genel veri klasörleri (C:\veri, D:\veri)
-                try
-                {
-                    if (Directory.Exists(@"C:\veri")) return @"C:\veri";
-                    if (Directory.Exists(@"D:\veri")) return @"D:\veri";
-                }
-                catch { }
-
-                // 6. Son çare olarak yapılandırılan yol geçerli sayılır
+                // 6. Son çare olarak yapılandırılan yol veya uygulama kökü
                 if (!string.IsNullOrWhiteSpace(configured))
-                    return Path.GetFullPath(configured.Trim());
+                {
+                    try { return Path.GetFullPath(configured.Trim()); } catch { }
+                }
 
                 return AppDomain.CurrentDomain.BaseDirectory;
             }
@@ -172,6 +179,27 @@ namespace Sahtecilik.Services
                 var desktopVeri = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "veri", "Uploads", relative);
                 if (File.Exists(desktopVeri))
                     return desktopVeri;
+            }
+            catch { }
+
+            // 5b. Sunucu genel veri klasörleri (C:\veri, D:\veri, E:\veri)
+            try
+            {
+                string[] serverRoots = new[] { @"D:\veri", @"C:\veri", @"E:\veri" };
+                foreach (var sRoot in serverRoots)
+                {
+                    if (Directory.Exists(sRoot))
+                    {
+                        var inServerUploads = Path.Combine(sRoot, "Uploads", relative);
+                        if (File.Exists(inServerUploads)) return inServerUploads;
+
+                        var inServerDirect = Path.Combine(sRoot, relative);
+                        if (File.Exists(inServerDirect)) return inServerDirect;
+
+                        var inServerFlat = Path.Combine(sRoot, Path.GetFileName(relative));
+                        if (File.Exists(inServerFlat)) return inServerFlat;
+                    }
+                }
             }
             catch { }
 
