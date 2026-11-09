@@ -104,7 +104,7 @@
                         var regionCount = r.Regions != null ? r.Regions.Count : 0;
                         <article class="recent-ref-card">
                             <div class="ref-card-thumb-wrap">
-                                <img src="@(!string.IsNullOrWhiteSpace(r.VisibleImagePath) ? Url.Content(r.VisibleImagePath) : Url.Content("~/Content/images/doc-placeholder.png"))"
+                                <img src="@(!string.IsNullOrWhiteSpace(r.VisibleImagePath) ? Url.Action("ReferenceThumbnail", "Home", new { id = r.Id }) : Url.Content("~/Content/images/doc-placeholder.png"))"
                                      alt="@r.Country @r.DocumentType"
                                      class="ref-card-thumb"
                                      loading="lazy"

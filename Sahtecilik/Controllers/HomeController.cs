@@ -6,6 +6,7 @@ using System.Web.Mvc;
 using Sahtecilik.Data;
 using Sahtecilik.Infrastructure;
 using Sahtecilik.Models;
+using Sahtecilik.Services;
 
 namespace Sahtecilik.Controllers
 {
@@ -54,6 +55,53 @@ namespace Sahtecilik.Controllers
             }
 
             return View();
+        }
+
+        /// <summary>
+        /// Ana sayfa vitrin kartları için referans kapak/görsel önizlemesi sunar.
+        /// Sunucu ortamında IIS statik dosya ve dış depolama çakışmalarını aşarak
+        /// resmi UploadStorage üzerinden (yerel Uploads, dış depolama veya alternatif yollar)
+        /// doğrudan bulur ve önbellek dostu image/jpeg olarak tarayıcıya basar.
+        /// </summary>
+        [AllowAnonymous]
+        [OutputCache(Duration = 3600, VaryByParam = "id")]
+        public ActionResult ReferenceThumbnail(int id)
+        {
+            try
+            {
+                var doc = Db.ReferenceDocuments.FirstOrDefault(d => d.Id == id);
+                if (doc == null || string.IsNullOrWhiteSpace(doc.VisibleImagePath))
+                    return HttpNotFound();
+
+                var virtualPath = doc.VisibleImagePath.Trim();
+                var physicalPath = UploadStorage.TryMapUploadsVirtualPath(
+                    virtualPath,
+                    vp => Server.MapPath("~" + (vp.StartsWith("/") ? vp : "/" + vp)));
+
+                // Doğrudan dosya adı ile de arayalım (fallback)
+                if (string.IsNullOrWhiteSpace(physicalPath) || !System.IO.File.Exists(physicalPath))
+                {
+                    var fileName = System.IO.Path.GetFileName(virtualPath);
+                    var candidate = UploadStorage.TryMapUploadsVirtualPath(
+                        "/Uploads/References/" + fileName,
+                        vp => Server.MapPath("~" + (vp.StartsWith("/") ? vp : "/" + vp)));
+                    if (!string.IsNullOrWhiteSpace(candidate) && System.IO.File.Exists(candidate))
+                    {
+                        physicalPath = candidate;
+                    }
+                }
+
+                if (string.IsNullOrWhiteSpace(physicalPath) || !System.IO.File.Exists(physicalPath))
+                    return HttpNotFound();
+
+                Response.Cache.SetCacheability(System.Web.HttpCacheability.Public);
+                Response.Cache.SetMaxAge(TimeSpan.FromHours(12));
+                return File(physicalPath, UploadStorage.GetContentType(physicalPath));
+            }
+            catch
+            {
+                return HttpNotFound();
+            }
         }
 
         [Authorize]
