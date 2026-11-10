@@ -29,7 +29,10 @@ namespace Sahtecilik.Services
         {
             if (dbContext == null) throw new ArgumentNullException(nameof(dbContext));
 
-            var doc = dbContext.ReferenceDocuments.Include("Regions").FirstOrDefault(d => d.Id == documentId);
+            var doc = dbContext.ReferenceDocuments
+                .Include("Regions")
+                .Include("AdditionalImages")
+                .FirstOrDefault(d => d.Id == documentId);
             if (doc == null)
             {
                 throw new FileNotFoundException($"#{documentId} numaralı referans belge bulunamadı.");
@@ -131,7 +134,10 @@ namespace Sahtecilik.Services
         {
             if (dbContext == null) throw new ArgumentNullException(nameof(dbContext));
 
-            var allDocs = dbContext.ReferenceDocuments.Include("Regions").ToList();
+            var allDocs = dbContext.ReferenceDocuments
+                .Include("Regions")
+                .Include("AdditionalImages")
+                .ToList();
 
             using (var memoryStream = new MemoryStream())
             {

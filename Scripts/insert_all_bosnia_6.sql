@@ -24,8 +24,7 @@ BEGIN
         CreatedBySicil,
         CreatedGate,
         SharingScope,
-        CreatedAt,
-        UpdatedAt
+        CreatedAt
     )
     VALUES (
         7915,
@@ -41,7 +40,6 @@ BEGIN
         N'313258',
         N'ANTALYA GAZİPAŞA HAVA LİMANI',
         N'GateOnly',
-        GETDATE(),
         GETDATE()
     );
     SET IDENTITY_INSERT ReferenceDocuments OFF;
@@ -57,8 +55,7 @@ BEGIN
         UvImagePath = N'/Uploads/References/7915/uv.jpg',
         IrImagePath = N'/Uploads/References/7915/ir.jpg',
         WatermarkImagePath = N'/Uploads/References/7915/watermark.jpg',
-        MicroPrintImagePath = N'/Uploads/References/7915/microprint.jpg',
-        UpdatedAt = GETDATE()
+        MicroPrintImagePath = N'/Uploads/References/7915/microprint.jpg'
     WHERE Id = 7915;
     PRINT N'✓ [7915] Bosna-Hersek Pasaport Referans Belgesi Güncellendi.';
 END;
@@ -106,8 +103,7 @@ BEGIN
         CreatedBySicil,
         CreatedGate,
         SharingScope,
-        CreatedAt,
-        UpdatedAt
+        CreatedAt
     )
     VALUES (
         5437,
@@ -123,7 +119,6 @@ BEGIN
         N'313258',
         N'ANTALYA GAZİPAŞA HAVA LİMANI',
         N'GateOnly',
-        GETDATE(),
         GETDATE()
     );
     SET IDENTITY_INSERT ReferenceDocuments OFF;
@@ -139,8 +134,7 @@ BEGIN
         UvImagePath = N'/Uploads/References/5437/uv.jpg',
         IrImagePath = N'/Uploads/References/5437/ir.jpg',
         WatermarkImagePath = N'/Uploads/References/5437/watermark.jpg',
-        MicroPrintImagePath = N'/Uploads/References/5437/microprint.jpg',
-        UpdatedAt = GETDATE()
+        MicroPrintImagePath = N'/Uploads/References/5437/microprint.jpg'
     WHERE Id = 5437;
     PRINT N'✓ [5437] Bosna-Hersek Kimlik Kartı Referans Belgesi Güncellendi.';
 END;
@@ -187,8 +181,7 @@ BEGIN
         CreatedBySicil,
         CreatedGate,
         SharingScope,
-        CreatedAt,
-        UpdatedAt
+        CreatedAt
     )
     VALUES (
         6396,
@@ -204,7 +197,6 @@ BEGIN
         N'313258',
         N'ANTALYA GAZİPAŞA HAVA LİMANI',
         N'GateOnly',
-        GETDATE(),
         GETDATE()
     );
     SET IDENTITY_INSERT ReferenceDocuments OFF;
@@ -220,8 +212,7 @@ BEGIN
         UvImagePath = N'/Uploads/References/6396/uv.jpg',
         IrImagePath = N'/Uploads/References/6396/ir.jpg',
         WatermarkImagePath = N'/Uploads/References/6396/watermark.jpg',
-        MicroPrintImagePath = N'/Uploads/References/6396/microprint.jpg',
-        UpdatedAt = GETDATE()
+        MicroPrintImagePath = N'/Uploads/References/6396/microprint.jpg'
     WHERE Id = 6396;
     PRINT N'✓ [6396] Bosna-Hersek Diplomatik Pasaport Referans Belgesi Güncellendi.';
 END;
@@ -269,8 +260,7 @@ BEGIN
         CreatedBySicil,
         CreatedGate,
         SharingScope,
-        CreatedAt,
-        UpdatedAt
+        CreatedAt
     )
     VALUES (
         7453,
@@ -286,7 +276,6 @@ BEGIN
         N'313258',
         N'ANTALYA GAZİPAŞA HAVA LİMANI',
         N'GateOnly',
-        GETDATE(),
         GETDATE()
     );
     SET IDENTITY_INSERT ReferenceDocuments OFF;
@@ -302,8 +291,7 @@ BEGIN
         UvImagePath = N'/Uploads/References/7453/uv.jpg',
         IrImagePath = N'/Uploads/References/7453/ir.jpg',
         WatermarkImagePath = N'/Uploads/References/7453/watermark.jpg',
-        MicroPrintImagePath = N'/Uploads/References/7453/microprint.jpg',
-        UpdatedAt = GETDATE()
+        MicroPrintImagePath = N'/Uploads/References/7453/microprint.jpg'
     WHERE Id = 7453;
     PRINT N'✓ [7453] Bosna-Hersek Yabancılar Seyahat Belgesi Referans Belgesi Güncellendi.';
 END;
@@ -351,8 +339,7 @@ BEGIN
         CreatedBySicil,
         CreatedGate,
         SharingScope,
-        CreatedAt,
-        UpdatedAt
+        CreatedAt
     )
     VALUES (
         10259,
@@ -368,7 +355,6 @@ BEGIN
         N'313258',
         N'ANTALYA GAZİPAŞA HAVA LİMANI',
         N'GateOnly',
-        GETDATE(),
         GETDATE()
     );
     SET IDENTITY_INSERT ReferenceDocuments OFF;
@@ -384,8 +370,7 @@ BEGIN
         UvImagePath = N'/Uploads/References/10259/uv.jpg',
         IrImagePath = N'/Uploads/References/10259/ir.jpg',
         WatermarkImagePath = N'/Uploads/References/10259/watermark.jpg',
-        MicroPrintImagePath = N'/Uploads/References/10259/microprint.jpg',
-        UpdatedAt = GETDATE()
+        MicroPrintImagePath = N'/Uploads/References/10259/microprint.jpg'
     WHERE Id = 10259;
     PRINT N'✓ [10259] Bosna-Hersek Vize Referans Belgesi Güncellendi.';
 END;
@@ -432,8 +417,7 @@ BEGIN
         CreatedBySicil,
         CreatedGate,
         SharingScope,
-        CreatedAt,
-        UpdatedAt
+        CreatedAt
     )
     VALUES (
         7892,
@@ -449,7 +433,6 @@ BEGIN
         N'313258',
         N'ANTALYA GAZİPAŞA HAVA LİMANI',
         N'GateOnly',
-        GETDATE(),
         GETDATE()
     );
     SET IDENTITY_INSERT ReferenceDocuments OFF;
@@ -465,8 +448,7 @@ BEGIN
         UvImagePath = N'/Uploads/References/7892/uv.jpg',
         IrImagePath = N'/Uploads/References/7892/ir.jpg',
         WatermarkImagePath = N'/Uploads/References/7892/watermark.jpg',
-        MicroPrintImagePath = N'/Uploads/References/7892/microprint.jpg',
-        UpdatedAt = GETDATE()
+        MicroPrintImagePath = N'/Uploads/References/7892/microprint.jpg'
     WHERE Id = 7892;
     PRINT N'✓ [7892] Bosna-Hersek Seyahat Belgesi Referans Belgesi Güncellendi.';
 END;
