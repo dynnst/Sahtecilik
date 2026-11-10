@@ -426,7 +426,7 @@ namespace Sahtecilik.Controllers
         public ActionResult Image(int? id, string layer, string path, bool? watermark = null)
         {
             var doc = id.HasValue
-                ? _service.GetById(id.Value)
+                ? _service.GetByIdWithRegions(id.Value)
                 : FindReferenceDocumentByPath(path);
             if (doc == null)
                 return HttpNotFound();
@@ -441,7 +441,7 @@ namespace Sahtecilik.Controllers
                 return HttpNotFound();
 
             var documentLabel = doc.DocumentType + " - " + doc.Country + " #" + doc.Id;
-            var layerLabel = GetReferenceLayerLabel(resolvedLayer);
+            var layerLabel = GetReferenceLayerLabel(resolvedLayer, doc);
 
             ApplyProtectedImageHeaders();
             ProtectedReferenceImageService.LogAccess(GetWatermarkUserLabel(), documentLabel, layerLabel, physicalPath);
@@ -1298,6 +1298,11 @@ namespace Sahtecilik.Controllers
                     return "micro";
             }
 
+            if (normalizedLayer.StartsWith("extra_"))
+            {
+                return normalizedLayer;
+            }
+
             if (doc == null || string.IsNullOrWhiteSpace(path))
                 return "vis";
 
@@ -1305,6 +1310,13 @@ namespace Sahtecilik.Controllers
             if (string.Equals(doc.IrImagePath, path, StringComparison.OrdinalIgnoreCase)) return "ir";
             if (string.Equals(doc.WatermarkImagePath, path, StringComparison.OrdinalIgnoreCase)) return "watermark";
             if (string.Equals(doc.MicroPrintImagePath, path, StringComparison.OrdinalIgnoreCase)) return "micro";
+
+            if (doc.AdditionalImages != null)
+            {
+                var extra = doc.AdditionalImages.FirstOrDefault(x => string.Equals(x.ImagePath, path, StringComparison.OrdinalIgnoreCase));
+                if (extra != null) return "extra_" + extra.Id;
+            }
+
             return "vis";
         }
 
@@ -1312,27 +1324,52 @@ namespace Sahtecilik.Controllers
         {
             if (doc == null) return null;
 
-            switch ((layer ?? string.Empty).ToLowerInvariant())
+            var norm = (layer ?? string.Empty).Trim().ToLowerInvariant();
+            switch (norm)
             {
                 case "uv": return doc.UvImagePath;
                 case "ir": return doc.IrImagePath;
                 case "watermark": return doc.WatermarkImagePath;
                 case "micro": return doc.MicroPrintImagePath;
-                case "vis":
-                default: return doc.VisibleImagePath;
+                case "vis": return doc.VisibleImagePath;
+                default:
+                    if (norm.StartsWith("extra_"))
+                    {
+                        var idStr = norm.Substring("extra_".Length);
+                        int imgId;
+                        if (int.TryParse(idStr, out imgId) && doc.AdditionalImages != null)
+                        {
+                            var extra = doc.AdditionalImages.FirstOrDefault(x => x.Id == imgId);
+                            if (extra != null) return extra.ImagePath;
+                        }
+                    }
+                    return doc.VisibleImagePath;
             }
         }
 
-        private static string GetReferenceLayerLabel(string layer)
+        private static string GetReferenceLayerLabel(string layer, ReferenceDocument doc = null)
         {
-            switch ((layer ?? string.Empty).ToLowerInvariant())
+            var norm = (layer ?? string.Empty).Trim().ToLowerInvariant();
+            switch (norm)
             {
                 case "uv": return "UV";
                 case "ir": return "IR";
                 case "watermark": return "Filigran";
                 case "micro": return "Mikrobaski";
-                case "vis":
-                default: return "VIS";
+                case "vis": return "VIS";
+                default:
+                    if (norm.StartsWith("extra_") && doc != null && doc.AdditionalImages != null)
+                    {
+                        var idStr = norm.Substring("extra_".Length);
+                        int imgId;
+                        if (int.TryParse(idStr, out imgId))
+                        {
+                            var extra = doc.AdditionalImages.FirstOrDefault(x => x.Id == imgId);
+                            if (extra != null && !string.IsNullOrWhiteSpace(extra.Title))
+                                return extra.Title;
+                        }
+                    }
+                    return "Ek Katman";
             }
         }
 

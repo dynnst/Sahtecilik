@@ -4,29 +4,14 @@
     ViewBag.Title = Model.Document.DocumentType + " - " + Model.Document.Country + " (#" + Model.Document.Id + ")";
     var offlinePackageImages = ViewBag.OfflinePackageImages as IEnumerable<Tuple<string, string, string, string>>;
 
-    var hasVis = !string.IsNullOrWhiteSpace(Model.Document.VisibleImagePath);
-    var hasUv = !string.IsNullOrWhiteSpace(Model.Document.UvImagePath);
-    var hasIr = !string.IsNullOrWhiteSpace(Model.Document.IrImagePath);
-    var hasWatermark = !string.IsNullOrWhiteSpace(Model.Document.WatermarkImagePath);
-    var hasMicro = !string.IsNullOrWhiteSpace(Model.Document.MicroPrintImagePath);
-
-    var layerCount = (hasVis ? 1 : 0) + (hasUv ? 1 : 0) + (hasIr ? 1 : 0) + (hasWatermark ? 1 : 0) + (hasMicro ? 1 : 0);
+    var layers = Model.GetLayers();
+    var loadedLayers = layers.Where(l => l.HasImage).ToList();
+    var layerCount = loadedLayers.Count;
+    var totalLayers = layers.Count;
 
     // İlk dolu olan sekmeyi aktif sekme yap (görünür yoksa boş kalmasın)
-    string defaultTab = hasVis ? "tab-vis" :
-                        hasUv ? "tab-uv" :
-                        hasIr ? "tab-ir" :
-                        hasWatermark ? "tab-watermark" :
-                        hasMicro ? "tab-micro" : "tab-vis";
-
-    var layers = new[]
-    {
-        new { TabId = "tab-vis", ImgId = "img-vis", Layer = "vis", Path = Model.Document.VisibleImagePath, Label = "Görünür Işık (VIS)", Short = "VIS", HasImage = hasVis, BadgeClass = "bg-primary text-white", Icon = "bi-sun-fill", Desc = "Beyaz ışık altında genel belge yüzeyi, portre ve metin kontrolü" },
-        new { TabId = "tab-uv", ImgId = "img-uv", Layer = "uv", Path = Model.Document.UvImagePath, Label = "Ultraviyole (UV 365nm)", Short = "UV", HasImage = hasUv, BadgeClass = "bg-warning text-dark", Icon = "bi-lightbulb-fill", Desc = "UV reaktif floresan lifler, parlak güvenlik desenleri ve optik parlatıcı analizi" },
-        new { TabId = "tab-ir", ImgId = "img-ir", Layer = "ir", Path = Model.Document.IrImagePath, Label = "Kızılötesi (IR / B1-B2)", Short = "IR", HasImage = hasIr, BadgeClass = "bg-danger text-white", Icon = "bi-eye-fill", Desc = "IR emici ve geçirgen mürekkepler, gizli kodlar ve silinti/kazıntı denetimi" },
-        new { TabId = "tab-watermark", ImgId = "img-watermark", Layer = "watermark", Path = Model.Document.WatermarkImagePath, Label = "Filigran (Transmitted Light)", Short = "FİLİGRAN", HasImage = hasWatermark, BadgeClass = "bg-info text-dark", Icon = "bi-droplet-half", Desc = "Kağıt hamuruna gömülü filigran ve gölgeli güvenlik şeridi incelemesi" },
-        new { TabId = "tab-micro", ImgId = "img-micro", Layer = "micro", Path = Model.Document.MicroPrintImagePath, Label = "Mikrobaskı (Microtext)", Short = "MİKRO", HasImage = hasMicro, BadgeClass = "bg-dark text-white", Icon = "bi-zoom-in", Desc = "Yüksek optik büyütmeyle mikrometin satırları, giyos ve intaglio baskı detayları" }
-    };
+    var defaultLayer = layers.FirstOrDefault(l => l.HasImage) ?? layers.FirstOrDefault();
+    string defaultTab = defaultLayer != null ? defaultLayer.TabId : "tab-vis";
 }
 
 <style>
@@ -119,13 +104,13 @@
                     @if (layerCount >= 3)
                     {
                         <span class="badge bg-success-subtle text-success border border-success-subtle">
-                            <i class="bi bi-layers-half me-1"></i>@layerCount / 5 Spektral Katman Yüklü
+                            <i class="bi bi-layers-half me-1"></i>@layerCount / @totalLayers Spektral Katman Yüklü
                         </span>
                     }
                     else
                     {
                         <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
-                            <i class="bi bi-exclamation-triangle me-1"></i>@layerCount / 5 Spektral Katman (Eksik Katmanlar Var)
+                            <i class="bi bi-exclamation-triangle me-1"></i>@layerCount / @totalLayers Spektral Katman (Eksik Katmanlar Var)
                         </span>
                     }
                     <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">
@@ -208,13 +193,13 @@
     </div>
 </div>
 
-<!-- 5 Katmanlı Spektral İnceleme Masası -->
+<!-- Çok Katmanlı Adli Spektral İnceleme Masası -->
 <div class="card shadow-sm mb-4 border-0">
     <div class="card-header bg-white border-bottom p-2 p-md-3">
-        <ul class="nav nav-tabs border-0 flex-grow-1" id="forensicTabs" role="tablist">
+        <ul class="nav nav-tabs border-0 flex-grow-1 d-flex flex-wrap" id="forensicTabs" role="tablist">
             @foreach (var l in layers)
             {
-                <li class="nav-item me-1" role="presentation">
+                <li class="nav-item me-1 mb-1" role="presentation">
                     <button class="nav-link @(l.TabId == defaultTab ? "active" : "")"
                             id="tab-btn-@l.TabId"
                             data-bs-toggle="tab"
@@ -383,12 +368,11 @@
                     </div>
                     <div class="col-auto">
                         <label class="form-label small mb-1 fw-semibold">Aktarılacak Sekme</label>
-                        <select id="pdf-target-tab" class="form-select form-select-sm" style="width:130px">
-                            <option value="img-vis">VIS</option>
-                            <option value="img-uv">UV</option>
-                            <option value="img-ir">IR</option>
-                            <option value="img-watermark">Filigran</option>
-                            <option value="img-micro">Mikrobaskı</option>
+                        <select id="pdf-target-tab" class="form-select form-select-sm" style="width:140px">
+                            @foreach (var l in layers)
+                            {
+                                <option value="@l.ImgId">@l.Short (@l.Label)</option>
+                            }
                         </select>
                     </div>
                     <div class="col-auto">
@@ -595,13 +579,17 @@
 
                 <!-- Katman Filtreleme Butonları (Pills) -->
                 <div class="p-2 bg-light border-bottom d-flex align-items-center justify-content-between flex-wrap gap-1">
-                    <div class="btn-group btn-group-sm" id="region-layer-filter-bar">
+                    <div class="btn-group btn-group-sm flex-wrap" id="region-layer-filter-bar">
                         <button type="button" class="btn btn-outline-secondary active py-0 px-2" data-layer-filter="all">Tümü (@Model.Regions.Count())</button>
                         <button type="button" class="btn btn-outline-primary py-0 px-2" data-layer-filter="vis">VIS</button>
                         <button type="button" class="btn btn-outline-warning text-dark py-0 px-2" data-layer-filter="uv">UV</button>
                         <button type="button" class="btn btn-outline-danger py-0 px-2" data-layer-filter="ir">IR</button>
                         <button type="button" class="btn btn-outline-info py-0 px-2" data-layer-filter="watermark">Filigran</button>
                         <button type="button" class="btn btn-outline-dark py-0 px-2" data-layer-filter="micro">Mikrobaskı</button>
+                        @foreach (var l in layers.Where(x => !x.IsStandard && x.HasImage))
+                        {
+                            <button type="button" class="btn btn-outline-secondary py-0 px-2" data-layer-filter="@l.Layer">@l.Short</button>
+                        }
                     </div>
                     <small class="text-muted" id="region-filter-count-badge">Filtrelendi: @Model.Regions.Count()</small>
                 </div>
@@ -644,6 +632,17 @@
                                                        nameLower.Contains("[ir]") ? "ir" :
                                                        nameLower.Contains("[filigran]") || nameLower.Contains("watermark") ? "watermark" :
                                                        nameLower.Contains("[mikro]") || nameLower.Contains("micro") ? "micro" : "vis";
+
+                                        foreach (var extraLayer in layers.Where(x => !x.IsStandard))
+                                        {
+                                            if (nameLower.Contains("[" + extraLayer.Short.ToLowerInvariant() + "]") ||
+                                                nameLower.Contains("[" + extraLayer.Layer.ToLowerInvariant() + "]") ||
+                                                nameLower.Contains(extraLayer.Label.ToLowerInvariant()))
+                                            {
+                                                layerTag = extraLayer.Layer;
+                                                break;
+                                            }
+                                        }
 
                                         <tr class="region-row" data-region-id="@region.Id" data-rx="@region.X" data-ry="@region.Y" data-rw="@region.Width" data-rh="@region.Height" data-layer="@layerTag" data-type-int="@((int)region.RegionType)" data-custom-name="@(region.CustomRegionName ?? "")" style="cursor: pointer;">
                                             <td>
@@ -827,21 +826,22 @@
                     <div class="d-flex align-items-center gap-1 bg-secondary bg-opacity-25 rounded px-2 py-1">
                         <span class="small text-light">Sol:</span>
                         <select id="sel-compare-layer-left" class="form-select form-select-sm py-0 bg-dark text-white border-secondary" style="width:auto;" onchange="updateCompareViewports()">
-                            <option value="vis" selected>VIS (Beyaz Işık)</option>
-                            <option value="uv">UV 365nm</option>
-                            <option value="ir">IR B900</option>
-                            <option value="watermark">Filigran</option>
-                            <option value="micro">Mikrobaskı</option>
+                            @foreach (var l in layers.Where(x => x.HasImage))
+                            {
+                                <option value="@l.Layer" @(l.Layer == "vis" ? "selected" : "")>@l.Short - @l.Label</option>
+                            }
                         </select>
                     </div>
                     <div class="d-flex align-items-center gap-1 bg-secondary bg-opacity-25 rounded px-2 py-1">
                         <span class="small text-light">Sağ:</span>
                         <select id="sel-compare-layer-right" class="form-select form-select-sm py-0 bg-dark text-white border-secondary" style="width:auto;" onchange="updateCompareViewports()">
-                            <option value="vis">VIS (Beyaz Işık)</option>
-                            <option value="uv" selected>UV 365nm</option>
-                            <option value="ir">IR B900</option>
-                            <option value="watermark">Filigran</option>
-                            <option value="micro">Mikrobaskı</option>
+                            @{
+                                var defaultRight = layers.FirstOrDefault(x => x.HasImage && x.Layer != "vis") ?? layers.FirstOrDefault(x => x.HasImage);
+                            }
+                            @foreach (var l in layers.Where(x => x.HasImage))
+                            {
+                                <option value="@l.Layer" @(defaultRight != null && l.Layer == defaultRight.Layer ? "selected" : "")>@l.Short - @l.Label</option>
+                            }
                         </select>
                     </div>
                     <div class="btn-group btn-group-sm">
@@ -1302,7 +1302,7 @@
                             'img-watermark': 'tab-watermark',
                             'img-micro': 'tab-micro'
                         };
-                        var targetTabId = tabMap[targetImgId];
+                        var targetTabId = tabMap[targetImgId] || (targetImgId ? targetImgId.replace('img-', 'tab-') : null);
                         if (targetTabId) {
                             var tabBtn = document.querySelector('#tab-btn-' + targetTabId);
                             if (tabBtn) bootstrap.Tab.getOrCreateInstance(tabBtn).show();

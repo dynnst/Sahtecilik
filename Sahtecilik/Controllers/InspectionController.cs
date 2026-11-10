@@ -2478,7 +2478,7 @@ namespace Sahtecilik.Controllers
                 throw new UnauthorizedAccessException("Geçersiz referans görsel token'ı.");
 
             var layer = NormalizeReferenceLayer(parts[2]);
-            var refDoc = _referenceDocumentService.GetById(referenceDocumentId);
+            var refDoc = _referenceDocumentService.GetByIdWithRegions(referenceDocumentId);
             if (refDoc == null)
                 throw new UnauthorizedAccessException("Referans belge bulunamadı.");
 
@@ -2511,7 +2511,9 @@ namespace Sahtecilik.Controllers
 
         private static string NormalizeReferenceLayer(string layer)
         {
-            switch ((layer ?? string.Empty).Trim().ToLowerInvariant())
+            var l = (layer ?? string.Empty).Trim().ToLowerInvariant();
+            if (l.StartsWith("extra_")) return l;
+            switch (l)
             {
                 case "uv": return "uv";
                 case "ir": return "ir";
@@ -2528,14 +2530,26 @@ namespace Sahtecilik.Controllers
         {
             if (doc == null) return null;
 
-            switch (NormalizeReferenceLayer(layer))
+            var norm = NormalizeReferenceLayer(layer);
+            switch (norm)
             {
                 case "uv": return doc.UvImagePath;
                 case "ir": return doc.IrImagePath;
                 case "watermark": return doc.WatermarkImagePath;
                 case "micro": return doc.MicroPrintImagePath;
-                case "vis":
-                default: return doc.VisibleImagePath;
+                case "vis": return doc.VisibleImagePath;
+                default:
+                    if (norm.StartsWith("extra_"))
+                    {
+                        var idStr = norm.Substring("extra_".Length);
+                        int imgId;
+                        if (int.TryParse(idStr, out imgId) && doc.AdditionalImages != null)
+                        {
+                            var extra = doc.AdditionalImages.FirstOrDefault(x => x.Id == imgId);
+                            if (extra != null) return extra.ImagePath;
+                        }
+                    }
+                    return doc.VisibleImagePath;
             }
         }
 
@@ -2599,14 +2613,16 @@ namespace Sahtecilik.Controllers
 
         private static string GetReferenceLayerLabel(string layer)
         {
-            switch (NormalizeReferenceLayer(layer))
+            var norm = NormalizeReferenceLayer(layer);
+            switch (norm)
             {
                 case "uv": return "UV";
                 case "ir": return "IR";
                 case "watermark": return "Filigran";
                 case "micro": return "Mikrobaski";
-                case "vis":
-                default: return "VIS";
+                case "vis": return "VIS";
+                default:
+                    return norm.StartsWith("extra_") ? "Ek Katman" : "VIS";
             }
         }
 
