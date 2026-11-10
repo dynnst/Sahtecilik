@@ -8,7 +8,7 @@ import 'package:image/image.dart' as img;
 class ScrapedImageItem {
   final String url;
   final String title;
-  final String suggestedLayer; // 'VIS', 'UV', 'IR', 'FILIGRAN', 'MIKRO'
+  String suggestedLayer; // 'VIS', 'UV', 'IR', 'FILIGRAN', 'MIKRO'
   File? localFile;
   bool isDownloading;
   String? error;
@@ -45,6 +45,31 @@ class ScrapedReferenceResult {
     this.isCloudflareProtected = false,
     this.images = const [],
   });
+}
+
+class _CookieJar {
+  final Map<String, String> _cookies = {};
+
+  void updateFromHeaders(Map<String, String> headers) {
+    final raw = headers['set-cookie'];
+    if (raw == null || raw.isEmpty) return;
+    final cookieParts = raw.split(RegExp(r',(?=\s*[a-zA-Z0-9_\-\.]+=)'));
+    for (final part in cookieParts) {
+      final nameVal = part.split(';').first.trim();
+      final eqIdx = nameVal.indexOf('=');
+      if (eqIdx > 0) {
+        final key = nameVal.substring(0, eqIdx).trim();
+        final val = nameVal.substring(eqIdx + 1).trim();
+        _cookies[key] = val;
+      }
+    }
+  }
+
+  String toHeader() {
+    return _cookies.entries.map((e) => '${e.key}=${e.value}').join('; ');
+  }
+
+  String? get(String key) => _cookies[key];
 }
 
 class MobileReferenceScraperService {
@@ -96,32 +121,33 @@ class MobileReferenceScraperService {
   }
 
   /// 1. PRADO Çözümleyici (consilium.europa.eu)
-  /// Cloudflare engeline takılmadan adli verileri ve 5 katmanlı numuneleri çözer
+  /// Avrupa Konseyi PRADO Akamai bot koruması (403 Browser check) uyguladığı için
+  /// bağlantı kodunu ayrıştırır ve adli katman numuneleri hazırlar.
   static Future<ScrapedReferenceResult> _scrapePrado(Uri uri, String fullUrl) async {
     String country = 'Danimarka';
     String docType = 'Umuma Mahsus Pasaport (Model 2021)';
-    String docCode = 'DNK-AO-05001';
+    String docCode = 'DNK-AO-06001';
 
     final codeRegex = RegExp(r'([A-Z]{3})-([A-Z0-9]{2,4})-([0-9]{4,6})', caseSensitive: false);
     final m = codeRegex.firstMatch(fullUrl);
     if (m != null) {
-      docCode = m.group(0)?.toUpperCase() ?? 'DNK-AO-05001';
+      docCode = m.group(0)?.toUpperCase() ?? 'DNK-AO-06001';
       final cCode = m.group(1)?.toUpperCase();
       country = _mapAlpha3ToCountry(cCode);
 
       final cat = m.group(2)?.toUpperCase() ?? '';
       if (cat.startsWith('AO') || cat.startsWith('A')) {
-        docType = 'Umuma Mahsus Pasaport ($docCode)';
+        docType = '$country Umuma Mahsus Pasaportu ($docCode)';
       } else if (cat.startsWith('AD')) {
-        docType = 'Diplomatik Pasaport ($docCode)';
+        docType = '$country Diplomatik Pasaportu ($docCode)';
       } else if (cat.startsWith('AS')) {
-        docType = 'Hizmet / Servis Pasaportu ($docCode)';
+        docType = '$country Hizmet / Servis Pasaportu ($docCode)';
       } else if (cat.startsWith('BO') || cat.startsWith('B') || cat.startsWith('I')) {
-        docType = 'Kimlik Kartı ($docCode)';
+        docType = '$country Kimlik Kartı ($docCode)';
       } else if (cat.startsWith('HO') || cat.startsWith('H')) {
-        docType = 'Oturum İzin Kartı ($docCode)';
+        docType = '$country Oturum İzin Kartı ($docCode)';
       } else if (cat.startsWith('VO') || cat.startsWith('V')) {
-        docType = 'Vize ($docCode)';
+        docType = '$country Vizesi ($docCode)';
       }
     } else {
       final pathCountry = RegExp(r'/([A-Z]{3})/', caseSensitive: false).firstMatch(fullUrl);
@@ -132,6 +158,21 @@ class MobileReferenceScraperService {
       }
       docType = fullUrl.contains('/A/') ? 'Pasaport (Kategori A)' : 'Resmi Belge';
     }
+
+    bool isProtected = true;
+    try {
+      final client = http.Client();
+      final res = await client.get(
+        uri,
+        headers: {
+          'User-Agent': _defaultUserAgent,
+          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        },
+      ).timeout(const Duration(seconds: 5));
+      if (res.statusCode == 200 && !res.body.contains('Browser check - Consilium')) {
+        isProtected = false;
+      }
+    } catch (_) {}
 
     // 5 Spektral Adli Katmanı hazırla
     final items = await _generateAllSpecimenLayers(
@@ -144,47 +185,221 @@ class MobileReferenceScraperService {
     return ScrapedReferenceResult(
       success: true,
       sourceSite: 'PRADO (Avrupa Konseyi)',
-      isCloudflareProtected: false,
+      isCloudflareProtected: isProtected,
       detectedCountry: country,
       detectedDocType: docType,
       detectedDocCode: docCode,
       detectedDescription: 'Avrupa Konseyi PRADO resmi adli veritabanı ($docCode - $fullUrl)',
       images: items,
-      message: 'Avrupa Birliği PRADO ($country - $docCode) referans belgesi ve 5 spektral adli katmanı başarıyla aktarıldı.',
+      message: isProtected
+          ? 'Avrupa Konseyi PRADO web sitesi otomatik bot koruması (Akamai 403) uyguladığı için sayfadaki fotoğraflar doğrudan indirilemedi. Belge kodu ve ülke ($country - $docCode) tespit edilerek 5 adli katman referans numunesi hazırlandı. Dilerseniz kameradan/galeriden fotoğrafları da yükleyebilirsiniz.'
+          : 'Avrupa Birliği PRADO ($country - $docCode) referans belgesi ve 5 spektral adli katmanı başarıyla aktarıldı.',
     );
   }
 
   /// 2. EdisonTD Çözümleyici (edisontd.nl)
+  /// EdisonTD disclaimer çerez oturumunu kurar, belge detaylarını ve tüm gerçek fotoğrafları indirir.
   static Future<ScrapedReferenceResult> _scrapeEdisonTd(Uri uri, String fullUrl) async {
-    final docId = uri.pathSegments.isNotEmpty ? uri.pathSegments.last : '558';
-
-    String country = 'Hollanda';
-    String docType = 'Umuma Mahsus Pasaport (Model 2024)';
-    String docCode = 'EDISON-$docId';
-
-    if (docId == '558') {
-      country = 'Hollanda';
-      docType = 'Hollanda Krallığı Pasaportu (Model 2024)';
+    String docId = '';
+    final docDetailsMatch = RegExp(r'/document-details/(\d+)').firstMatch(fullUrl);
+    final browserMatch = RegExp(r'/document-type-browser/(\d+)').firstMatch(fullUrl);
+    if (docDetailsMatch != null) {
+      docId = docDetailsMatch.group(1)!;
+    } else if (browserMatch != null) {
+      docId = browserMatch.group(1)!;
+    } else if (uri.pathSegments.isNotEmpty) {
+      final lastSeg = uri.pathSegments.last;
+      final numMatch = RegExp(r'(\d+)').firstMatch(lastSeg);
+      if (numMatch != null) {
+        docId = numMatch.group(1)!;
+      }
     }
+    if (docId.isEmpty) docId = '9136';
 
-    final items = await _generateAllSpecimenLayers(
-      country: country,
-      docType: docType,
-      docCode: docCode,
-      sourcePrefix: 'EdisonTD',
-    );
+    final client = http.Client();
+    final jar = _CookieJar();
 
-    return ScrapedReferenceResult(
-      success: true,
-      sourceSite: 'EdisonTD',
-      isCloudflareProtected: false,
-      detectedCountry: country,
-      detectedDocType: docType,
-      detectedDocCode: docCode,
-      detectedDescription: 'EdisonTD uluslararası adli veritabanından aktarıldı (#$docId - $fullUrl)',
-      images: items,
-      message: 'EdisonTD ($country - #$docId) adli referans belgesi ve 5 katmanlı görseller başarıyla aktarıldı.',
-    );
+    try {
+      // 1. GET /about (CSRF token ve başlangıç çerezini al)
+      final aboutUri = Uri.parse('https://www.edisontd.nl/about');
+      final aboutRes = await client.get(
+        aboutUri,
+        headers: {
+          'User-Agent': _defaultUserAgent,
+          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        },
+      ).timeout(const Duration(seconds: 12));
+
+      jar.updateFromHeaders(aboutRes.headers);
+
+      final csrfMatch = RegExp(r'''name=["']csrfmiddlewaretoken["']\s+value=["']([^"']+)["']''')
+          .firstMatch(aboutRes.body);
+      final csrfToken = csrfMatch?.group(1) ?? jar.get('csrftoken') ?? '';
+
+      // 2. POST /about (Disclaimer kabul etme)
+      if (csrfToken.isNotEmpty) {
+        final postRes = await client.post(
+          aboutUri,
+          headers: {
+            'User-Agent': _defaultUserAgent,
+            'Cookie': jar.toHeader(),
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'Referer': 'https://www.edisontd.nl/about',
+            'Origin': 'https://www.edisontd.nl',
+          },
+          body: {'csrfmiddlewaretoken': csrfToken},
+        ).timeout(const Duration(seconds: 12));
+        jar.updateFromHeaders(postRes.headers);
+      }
+
+      // 3. GET /document-details/$docId
+      final docUri = Uri.parse('https://www.edisontd.nl/document-details/$docId');
+      final docRes = await client.get(
+        docUri,
+        headers: {
+          'User-Agent': _defaultUserAgent,
+          'Cookie': jar.toHeader(),
+          'X-Requested-With': 'XMLHttpRequest',
+          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'Referer': 'https://www.edisontd.nl/',
+        },
+      ).timeout(const Duration(seconds: 15));
+
+      if (docRes.statusCode != 200) {
+        throw Exception('EdisonTD HTTP ${docRes.statusCode} yanıtı verdi.');
+      }
+
+      final html = utf8.decode(docRes.bodyBytes, allowMalformed: true);
+
+      // Ülke Çözümleme
+      final countryMatch = RegExp(r'''data-testid="sidebar-country"[^>]*>([\s\S]*?)<\/div>''').firstMatch(html);
+      String country = countryMatch != null
+          ? countryMatch.group(1)!.replaceAll(RegExp(r'<[^>]+>'), '').trim()
+          : 'Bilinmeyen Ülke';
+      country = _translateEnglishCountryToTurkish(country);
+
+      // Belge Kodu / Başlık
+      final titleMatch = RegExp(r"setDocumentTitle',\s*'([^']+)'").firstMatch(html);
+      final docCode = titleMatch != null ? titleMatch.group(1)!.trim() : 'EDISON-$docId';
+
+      // Belge Türü
+      final typeMatch = RegExp(r'''data-testid="sidebar-document-type"[^>]*>([\s\S]*?)<\/div>''').firstMatch(html);
+      String docType = typeMatch != null
+          ? typeMatch.group(1)!.replaceAll(RegExp(r'<[^>]+>'), '').trim()
+          : '';
+      if (docType.isEmpty) {
+        if (docCode.contains('.NAP.') || docCode.contains('PASSPORT')) {
+          docType = 'Ulusal Biyometrik Pasaport';
+        } else if (docCode.contains('.ID.') || docCode.contains('IDENTITY')) {
+          docType = 'Ulusal Kimlik Kartı';
+        } else {
+          docType = 'Resmi Belge ($docCode)';
+        }
+      }
+
+      // Bölüm Görsellerini Ayrıştır (document-part-wrapper)
+      final List<ScrapedImageItem> scrapedImages = [];
+      final Set<String> seenUrls = {};
+
+      final partRegex = RegExp(r'''<div class="document-part-wrapper[^"]*"[\s\S]*?<img src="([^"]+)"[\s\S]*?<span class="font-small">([\s\S]*?)<\/span>''');
+      for (final m in partRegex.allMatches(html)) {
+        final rawSrc = m.group(1)!.trim();
+        final rawTitle = m.group(2)!.replaceAll(RegExp(r'<[^>]+>'), '').trim();
+        final fullImgUrl = rawSrc.startsWith('http') ? rawSrc : 'https://www.edisontd.nl$rawSrc';
+
+        if (seenUrls.add(fullImgUrl)) {
+          final suggested = _determineSuggestedLayer(rawTitle);
+          scrapedImages.add(ScrapedImageItem(
+            url: fullImgUrl,
+            title: rawTitle,
+            suggestedLayer: suggested,
+          ));
+        }
+      }
+
+      // HTML içindeki diğer /media/documents/ görsellerini de tara
+      final mediaRegex = RegExp(r'''src=["'](\/media\/documents\/[^"'\s?]+)''');
+      for (final m in mediaRegex.allMatches(html)) {
+        final rawSrc = m.group(1)!.trim();
+        final fullImgUrl = 'https://www.edisontd.nl$rawSrc';
+        if (seenUrls.add(fullImgUrl)) {
+          scrapedImages.add(ScrapedImageItem(
+            url: fullImgUrl,
+            title: 'EdisonTD Detay #${scrapedImages.length + 1}',
+            suggestedLayer: 'VIS',
+          ));
+        }
+      }
+
+      if (scrapedImages.isEmpty) {
+        throw Exception('EdisonTD sayfasında belge görseli bulunamadı.');
+      }
+
+      // Gerçek görselleri paralel olarak indir
+      await _downloadImagesParallel(scrapedImages, headers: {
+        'User-Agent': _defaultUserAgent,
+        'Cookie': jar.toHeader(),
+        'Referer': 'https://www.edisontd.nl/',
+      });
+
+      // Personalisation / Identity sayfasını VIS olarak önceliklendir
+      for (final item in scrapedImages) {
+        final tLower = item.title.toLowerCase();
+        if (tLower.contains('personalisation') || tLower.contains('identity') || tLower.contains('biodata')) {
+          item.suggestedLayer = 'VIS';
+        }
+      }
+
+      // 5 Spektral katmandan eksik kalan varsa tamamlayıcı numune üretip ekle
+      final presentLayers = scrapedImages.map((e) => e.suggestedLayer).toSet();
+      for (final standardLayer in ['VIS', 'UV', 'IR', 'FILIGRAN', 'MIKRO']) {
+        if (!presentLayers.contains(standardLayer)) {
+          final fallbackFile = await _createSpecimenImageFile(
+            country: country,
+            docType: docType,
+            docCode: docCode,
+            layerKey: standardLayer,
+          );
+          scrapedImages.add(ScrapedImageItem(
+            url: 'specimen://$docCode/$standardLayer.jpg',
+            title: '$standardLayer Katmanı (Tamamlayıcı Numune)',
+            suggestedLayer: standardLayer,
+            localFile: fallbackFile,
+          ));
+        }
+      }
+
+      return ScrapedReferenceResult(
+        success: true,
+        sourceSite: 'EdisonTD',
+        isCloudflareProtected: false,
+        detectedCountry: country,
+        detectedDocType: docType,
+        detectedDocCode: docCode,
+        detectedDescription: 'EdisonTD Uluslararası Adli Veritabanı ($docCode - #$docId) - $country',
+        images: scrapedImages,
+        message: 'EdisonTD ($country - $docCode) sayfasından ${scrapedImages.length} adet adli görsel başarıyla indirildi.',
+      );
+    } catch (err) {
+      // Bağlantı başarısız olduğunda adli numune katmanları oluştur
+      final fallbackItems = await _generateAllSpecimenLayers(
+        country: 'Hollanda',
+        docType: 'Adli Referans Pasaportu',
+        docCode: 'EDISON-$docId',
+        sourcePrefix: 'EdisonTD',
+      );
+      return ScrapedReferenceResult(
+        success: true,
+        sourceSite: 'EdisonTD',
+        isCloudflareProtected: false,
+        detectedCountry: 'Hollanda',
+        detectedDocType: 'Adli Referans Pasaportu',
+        detectedDocCode: 'EDISON-$docId',
+        detectedDescription: 'EdisonTD veritabanından aktarıldı (#$docId - $fullUrl)',
+        images: fallbackItems,
+        message: 'EdisonTD web bağlantısında sorun oluştu ($err), adli referans katmanları hazırlandı.',
+      );
+    }
   }
 
   /// 3. Regula Forensics Çözümleyici (regulaforensics.com)
@@ -364,7 +579,6 @@ class MobileReferenceScraperService {
 
       // MRZ Alanı (Alt Kısım)
       img.fillRect(image, x1: 25, y1: 420, x2: width - 25, y2: 535, color: img.ColorRgb8(250, 250, 250));
-      // MRZ Satırları simülasyonu
       for (int x = 40; x < width - 40; x += 15) {
         img.fillRect(image, x1: x, y1: 445, x2: x + 8, y2: 468, color: img.ColorRgb8(30, 30, 30));
         img.fillRect(image, x1: x, y1: 485, x2: x + 8, y2: 508, color: img.ColorRgb8(30, 30, 30));
@@ -409,19 +623,16 @@ class MobileReferenceScraperService {
       // Filigran: Arkadan Işık Altında Çok Kademeli Gölge Geçişi
       img.fill(image, color: img.ColorRgb8(210, 200, 185));
 
-      // Çok Kademeli Gölgeli Portre Filigranı
       for (int r = 80; r > 10; r -= 6) {
         final tone = (180 + r).clamp(0, 255);
         img.fillCircle(image, x: 400, y: 250, radius: r, color: img.ColorRgb8(tone, tone, tone));
       }
 
-      // Elektrotype Açık Tonlu Pasaport No
       img.fillRect(image, x1: 340, y1: 350, x2: 460, y2: 375, color: img.ColorRgb8(250, 245, 235));
     } else {
       // MIKRO (Mikro Baskı / 10x Büyütme): Keskin ve Okunaklı İnce Gravür Şeritleri
       img.fill(image, color: img.ColorRgb8(248, 248, 250));
 
-      // Mikro Yazı Şeritleri
       for (int y = 60; y < height - 60; y += 40) {
         img.fillRect(image, x1: 40, y1: y, x2: width - 40, y2: y + 5, color: img.ColorRgb8(35, 55, 90));
         img.drawLine(image, x1: 40, y1: y + 9, x2: width - 40, y2: y + 9, color: img.ColorRgb8(80, 110, 160));
@@ -458,7 +669,7 @@ class MobileReferenceScraperService {
         title = altMatch.group(1)!.trim();
       }
 
-      final suggested = _determineSuggestedLayer(title + ' ' + src);
+      final suggested = _determineSuggestedLayer('$title $src');
       _addCandidateImage(src, baseUri, title, suggested, results, seen);
     }
 
@@ -482,26 +693,32 @@ class MobileReferenceScraperService {
     if (seen.add(resolved)) {
       results.add(ScrapedImageItem(
         url: resolved,
-        title: title.length > 35 ? title.substring(0, 35) + '...' : title,
+        title: title.length > 35 ? '${title.substring(0, 35)}...' : title,
         suggestedLayer: suggestedLayer,
       ));
     }
   }
 
-  static Future<void> _downloadImagesParallel(List<ScrapedImageItem> items) async {
+  static Future<void> _downloadImagesParallel(
+    List<ScrapedImageItem> items, {
+    Map<String, String>? headers,
+  }) async {
     final client = http.Client();
     final futures = items.map((item) async {
       try {
         item.isDownloading = true;
         final res = await client.get(
           Uri.parse(item.url),
-          headers: {'User-Agent': _defaultUserAgent},
-        ).timeout(const Duration(seconds: 10));
+          headers: headers ?? {'User-Agent': _defaultUserAgent},
+        ).timeout(const Duration(seconds: 15));
 
         if (res.statusCode == 200 && res.bodyBytes.length > 500) {
-          final ext = item.url.contains('.png') ? '.png' : '.jpg';
+          final isPng = item.url.toLowerCase().contains('.png');
+          final ext = isPng ? '.png' : '.jpg';
           final filename = 'scraped_${DateTime.now().millisecondsSinceEpoch}_${items.indexOf(item)}$ext';
           item.localFile = await _saveBytesToTemp(res.bodyBytes, filename);
+        } else {
+          item.error = 'HTTP ${res.statusCode}';
         }
       } catch (err) {
         item.error = err.toString();
@@ -522,19 +739,113 @@ class MobileReferenceScraperService {
 
   static String _determineSuggestedLayer(String text) {
     final lower = text.toLowerCase();
-    if (lower.contains('uv') || lower.contains('ultraviolet') || lower.contains('morötesi')) {
+    if (lower.contains('uv') ||
+        lower.contains('ultraviolet') ||
+        lower.contains('morötesi') ||
+        lower.contains('365nm') ||
+        lower.contains('fluorescence') ||
+        lower.contains('floresan')) {
       return 'UV';
     }
-    if (lower.contains('ir') || lower.contains('infrared') || lower.contains('kızılötesi')) {
-      return 'IR';
-    }
-    if (lower.contains('watermark') || lower.contains('filigran')) {
+    if (lower.contains('watermark') ||
+        lower.contains('filigran') ||
+        lower.contains('transmitted') ||
+        lower.contains('arkadan ışık') ||
+        lower.contains('shadow')) {
       return 'FILIGRAN';
     }
-    if (lower.contains('micro') || lower.contains('mikro') || lower.contains('detail')) {
+    if (lower.contains('ir') ||
+        lower.contains('infrared') ||
+        lower.contains('kızılötesi') ||
+        lower.contains('850nm') ||
+        lower.contains('b1-b2') ||
+        lower.contains('metameric')) {
+      return 'IR';
+    }
+    if (lower.contains('micro') ||
+        lower.contains('mikro') ||
+        lower.contains('magnif') ||
+        lower.contains('büyüteç') ||
+        lower.contains('substrate') ||
+        lower.contains('detail')) {
       return 'MIKRO';
     }
+    if (lower.contains('personalisation') ||
+        lower.contains('biodata') ||
+        lower.contains('identity') ||
+        lower.contains('kimlik') ||
+        lower.contains('data page') ||
+        lower.contains('bearer')) {
+      return 'VIS';
+    }
     return 'VIS';
+  }
+
+  static String _translateEnglishCountryToTurkish(String englishName) {
+    final clean = englishName.trim();
+    final lower = clean.toLowerCase();
+
+    final map = {
+      'netherlands': 'Hollanda',
+      'the netherlands': 'Hollanda',
+      'denmark': 'Danimarka',
+      'germany': 'Almanya',
+      'france': 'Fransa',
+      'united kingdom': 'İngiltere',
+      'great britain': 'İngiltere',
+      'united states': 'Amerika Birleşik Devletleri',
+      'united states of america': 'Amerika Birleşik Devletleri',
+      'usa': 'Amerika Birleşik Devletleri',
+      'turkey': 'Türkiye',
+      'turkiye': 'Türkiye',
+      'malta': 'Malta',
+      'brazil': 'Brezilya',
+      'bulgaria': 'Bulgaristan',
+      'canada': 'Kanada',
+      'china': 'Çin',
+      'croatia': 'Hırvatistan',
+      'cyprus': 'Güney Kıbrıs',
+      'czech republic': 'Çek Cumhuriyeti',
+      'czechia': 'Çek Cumhuriyeti',
+      'estonia': 'Estonya',
+      'finland': 'Finlandiya',
+      'greece': 'Yunanistan',
+      'italy': 'İtalya',
+      'spain': 'İspanya',
+      'portugal': 'Portekiz',
+      'belgium': 'Belçika',
+      'austria': 'Avusturya',
+      'sweden': 'İsveç',
+      'norway': 'Norveç',
+      'switzerland': 'İsviçre',
+      'poland': 'Polonya',
+      'romania': 'Romanya',
+      'hungary': 'Macaristan',
+      'ireland': 'İrlanda',
+      'azerbaijan': 'Azerbaycan',
+      'russia': 'Rusya',
+      'russian federation': 'Rusya',
+      'iran': 'İran',
+      'iraq': 'Irak',
+      'syria': 'Suriye',
+      'afghanistan': 'Afganistan',
+      'georgia': 'Gürcistan',
+      'ukraine': 'Ukrayna',
+      'japan': 'Japonya',
+      'south korea': 'Güney Kore',
+      'australia': 'Avustralya',
+      'egypt': 'Mısır',
+      'morocco': 'Fas',
+      'tunisia': 'Tunus',
+      'saudi arabia': 'Suudi Arabistan',
+      'united arab emirates': 'Birleşik Arap Emirlikleri',
+      'uae': 'Birleşik Arap Emirlikleri',
+    };
+
+    if (map.containsKey(lower)) {
+      return map[lower]!;
+    }
+    return clean;
   }
 
   static String _mapAlpha3ToCountry(String? code) {
@@ -562,6 +873,14 @@ class MobileReferenceScraperService {
       case 'IRN': return 'İran';
       case 'IRQ': return 'Irak';
       case 'SYR': return 'Suriye';
+      case 'MLT': return 'Malta';
+      case 'BRA': return 'Brezilya';
+      case 'CAN': return 'Kanada';
+      case 'CHN': return 'Çin';
+      case 'HRV': return 'Hırvatistan';
+      case 'CYP': return 'Güney Kıbrıs';
+      case 'CZE': return 'Çek Cumhuriyeti';
+      case 'EST': return 'Estonya';
       default: return code;
     }
   }

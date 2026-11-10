@@ -143,19 +143,47 @@ class _AddReferenceScreenState extends State<AddReferenceScreen> {
     }
   }
 
-  /// Çıkarılan görselleri otomatik olarak 5 spektral katmana dağıtır
+  /// Çıkarılan görselleri akıllı önceliklendirme ile 5 spektral katmana dağıtır
   void _autoAssignScrapedLayers() {
     if (_scrapedResult == null || _scrapedResult!.images.isEmpty) return;
 
     int assignedCount = 0;
     setState(() {
-      for (final item in _scrapedResult!.images) {
-        if (item.localFile == null || !item.localFile!.existsSync()) continue;
+      // 1. VIS İçin En Uygun Biyometrik / Kişiselleştirme Sayfasını Seç
+      final validImages = _scrapedResult!.images
+          .where((img) => img.localFile != null && img.localFile!.existsSync())
+          .toList();
 
-        if (item.suggestedLayer == 'VIS' && _visImage == null) {
-          _visImage = item.localFile;
-          assignedCount++;
-        } else if (item.suggestedLayer == 'UV' && _uvImage == null) {
+      if (validImages.isEmpty) return;
+
+      if (_visImage == null) {
+        // Öncelik: Personalisation / Identity / Biodata > Diğer VIS
+        ScrapedImageItem? bestVis;
+        for (final item in validImages) {
+          final t = item.title.toLowerCase();
+          if (t.contains('personalisation') ||
+              t.contains('identity') ||
+              t.contains('biodata') ||
+              t.contains('biyometri') ||
+              t.contains('bearer')) {
+            bestVis = item;
+            break;
+          }
+        }
+        bestVis ??= validImages.firstWhere(
+          (img) => img.suggestedLayer == 'VIS',
+          orElse: () => validImages.first,
+        );
+
+        _visImage = bestVis.localFile;
+        assignedCount++;
+      }
+
+      // 2. UV, IR, FILIGRAN, MIKRO katmanlarını tara ve ata
+      for (final item in validImages) {
+        if (item.localFile == _visImage) continue;
+
+        if (item.suggestedLayer == 'UV' && _uvImage == null) {
           _uvImage = item.localFile;
           assignedCount++;
         } else if (item.suggestedLayer == 'IR' && _irImage == null) {
@@ -170,14 +198,25 @@ class _AddReferenceScreenState extends State<AddReferenceScreen> {
         }
       }
 
-      // Eğer VIS hala boşsa, ilk mevcut görseli ata
-      if (_visImage == null) {
-        final firstValid = _scrapedResult!.images.firstWhere(
-          (img) => img.localFile != null && img.localFile!.existsSync(),
-          orElse: () => _scrapedResult!.images.first,
-        );
-        if (firstValid.localFile != null) {
-          _visImage = firstValid.localFile;
+      // 3. Hala boşta kalan katman varsa ve atanmamış görsel varsa, yedek eşleştirme yap
+      for (final item in validImages) {
+        if (item.localFile == _visImage ||
+            item.localFile == _uvImage ||
+            item.localFile == _irImage ||
+            item.localFile == _watermarkImage ||
+            item.localFile == _microImage) {
+          continue;
+        }
+
+        final t = item.title.toLowerCase();
+        if (_uvImage == null && (t.contains('uv') || t.contains('floresan'))) {
+          _uvImage = item.localFile;
+          assignedCount++;
+        } else if (_watermarkImage == null && (t.contains('watermark') || t.contains('filigran'))) {
+          _watermarkImage = item.localFile;
+          assignedCount++;
+        } else if (_microImage == null && (t.contains('micro') || t.contains('mikro') || t.contains('substrate') || t.contains('polymer'))) {
+          _microImage = item.localFile;
           assignedCount++;
         }
       }
@@ -739,6 +778,42 @@ class _AddReferenceScreenState extends State<AddReferenceScreen> {
             Text(
               _scrapeStatusMessage ?? 'Taranıyor...',
               style: const TextStyle(color: Colors.amberAccent, fontSize: 11),
+            ),
+          ],
+
+          // PRADO Akamai Bot Koruması Bilgilendirme Kutusu
+          if (_scrapedResult != null && _scrapedResult!.isCloudflareProtected) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.amber.shade900.withAlpha(35),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.amber.shade700, width: 1),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.shield_outlined, color: Colors.amberAccent, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'PRADO Otomatik Bot Koruması (Akamai 403)',
+                          style: TextStyle(color: Colors.amberAccent, fontWeight: FontWeight.bold, fontSize: 11.5),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          'Avrupa Konseyi PRADO web sitesi otomatik bot erişimini kısıtladığı için görseller doğrudan çekilemedi. Belge kodu (${_scrapedResult!.detectedDocCode}) ve ülke (${_scrapedResult!.detectedCountry}) tanımlanarak 5 adli katman referans numunesi hazırlandı. Dilerseniz galeriden veya kameradan gerçek fotoğrafları yükleyebilirsiniz.',
+                          style: const TextStyle(color: Colors.white70, fontSize: 10.5, height: 1.3),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
 
