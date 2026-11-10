@@ -52,6 +52,16 @@ namespace Sahtecilik
             var ex = Server.GetLastError();
             if (ex == null) return;
 
+            // Anti-Forgery token mismatch occurs when AppDomain restarts or user resubmits stale form
+            if (ex is HttpAntiForgeryException)
+            {
+                Server.ClearError();
+                Response.Clear();
+                string returnUrl = Request.UrlReferrer != null ? Request.UrlReferrer.PathAndQuery : "~/ReferenceDocument/Index";
+                Response.Redirect(returnUrl);
+                return;
+            }
+
             try
             {
                 var logDir = Server.MapPath("~/App_Data/Logs");

@@ -200,6 +200,7 @@
     <Compile Include="Models\DocumentRegion.cs" />
     <Compile Include="Models\InspectionCase.cs" />
     <Compile Include="Models\ReferenceDocument.cs" />
+    <Compile Include="Models\ReferenceDocumentImage.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="Services\AnalysisValidationService.cs" />
     <Compile Include="Services\ForensicAuditService.cs" />

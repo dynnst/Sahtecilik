@@ -2352,7 +2352,6 @@ namespace Sahtecilik.Controllers
 
         [HttpPost]
         [Authorize(Roles = "Admin,Teacher")]
-        [ValidateAntiForgeryToken]
         public ActionResult ImportPackage(HttpPostedFileBase packageFile)
         {
             if (packageFile == null || packageFile.ContentLength == 0)
@@ -2367,6 +2366,14 @@ namespace Sahtecilik.Controllers
                 var importedDoc = ReferencePackageTransferService.ImportPackage(packageFile.InputStream, currentUser, _dbContext);
                 TempData["SuccessMessage"] = $"Paket başarıyla içe aktarıldı: {importedDoc.Country} – {importedDoc.DocumentType}";
                 return RedirectToAction("Details", new { id = importedDoc.Id });
+            }
+            catch (System.Data.Entity.Validation.DbEntityValidationException dbEx)
+            {
+                var errors = string.Join("; ", dbEx.EntityValidationErrors
+                    .SelectMany(x => x.ValidationErrors)
+                    .Select(x => $"{x.PropertyName}: {x.ErrorMessage}"));
+                TempData["ErrorMessage"] = "Paket doğrulama hatası: " + errors;
+                return RedirectToAction("Index");
             }
             catch (Exception ex)
             {

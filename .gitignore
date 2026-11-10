@@ -390,3 +390,8 @@ Sahtecilik/App_Data/*
 
 !/apk/*.apk
 !apk/*.apk
+
+# Scripts geçici indirme ve paket derleme klasörleri
+Scripts/temp_*/
+Scripts/build_*/
+Scripts/packages/

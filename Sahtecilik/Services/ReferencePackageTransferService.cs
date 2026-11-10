@@ -84,6 +84,30 @@ namespace Sahtecilik.Services
                         }
                     }
 
+                    // Dinamik Ek Spektral Görselleri Arşive Ekle
+                    if (doc.AdditionalImages != null && doc.AdditionalImages.Any())
+                    {
+                        var addImagesArray = new JArray();
+                        int idx = 1;
+                        foreach (var img in doc.AdditionalImages)
+                        {
+                            string archiveFileName = $"extra_{idx}_{img.ChannelType}.jpg";
+                            AddImageToArchive(archive, img.ImagePath, archiveFileName, null, null);
+                            addImagesArray.Add(new JObject
+                            {
+                                ["channelType"] = (int)img.ChannelType,
+                                ["channelTypeName"] = img.ChannelType.ToString(),
+                                ["title"] = img.Title,
+                                ["archiveFileName"] = archiveFileName,
+                                ["description"] = img.Description,
+                                ["wavelengthOrAngle"] = img.WavelengthOrAngle,
+                                ["sortOrder"] = img.SortOrder
+                            });
+                            idx++;
+                        }
+                        manifest["additionalImages"] = addImagesArray;
+                    }
+
                     // Manifest Dosyasını Yaz
                     var manifestEntry = archive.CreateEntry(ManifestFileName, CompressionLevel.Optimal);
                     using (var writer = new StreamWriter(manifestEntry.Open(), Encoding.UTF8))
@@ -157,12 +181,36 @@ namespace Sahtecilik.Services
 
                 string uploadDir = UploadStorage.GetUploadDirectory("References");
 
+                string country = (string)manifest["country"] ?? "Bilinmiyor";
+                if (country.Length > 100) country = country.Substring(0, 100);
+
+                string docType = (string)manifest["documentType"] ?? "Referans Belge";
+                if (docType.Length > 100) docType = docType.Substring(0, 100);
+
+                string desc = (string)manifest["description"] ?? "[CEZAM Referans Paket Transferi]";
+                if (desc.Length > 500) desc = desc.Substring(0, 500);
+
+                string createdBy = uploadedBy ?? (string)manifest["createdBy"] ?? "Sistem";
+                if (createdBy.Length > 200) createdBy = createdBy.Substring(0, 200);
+
+                string createdBySicil = (string)manifest["createdBySicil"];
+                if (createdBySicil != null && createdBySicil.Length > 50) createdBySicil = createdBySicil.Substring(0, 50);
+
+                string createdGate = (string)manifest["createdGate"];
+                if (createdGate != null && createdGate.Length > 200) createdGate = createdGate.Substring(0, 200);
+
+                string sharingScope = (string)manifest["sharingScope"] ?? "GateOnly";
+                if (sharingScope.Length > 50) sharingScope = sharingScope.Substring(0, 50);
+
                 var doc = new ReferenceDocument
                 {
-                    Country = (string)manifest["country"] ?? "Bilinmiyor",
-                    DocumentType = (string)manifest["documentType"] ?? "Referans Belge",
-                    Description = (string)manifest["description"] ?? "[CEZAM Referans Paket Transferi]",
-                    CreatedBy = uploadedBy ?? (string)manifest["createdBy"] ?? "Sistem",
+                    Country = country,
+                    DocumentType = docType,
+                    Description = desc,
+                    CreatedBy = createdBy,
+                    CreatedBySicil = createdBySicil,
+                    CreatedGate = createdGate,
+                    SharingScope = sharingScope,
                     CreatedAt = DateTime.Now
                 };
 
@@ -174,7 +222,17 @@ namespace Sahtecilik.Services
                 doc.MicroPrintImagePath = ExtractAndSaveImage(archive, (string)manifest["microPrintImage"], "micro", uploadDir);
 
                 dbContext.ReferenceDocuments.Add(doc);
-                dbContext.SaveChanges();
+                try
+                {
+                    dbContext.SaveChanges();
+                }
+                catch (System.Data.Entity.Validation.DbEntityValidationException dbEx)
+                {
+                    var errors = string.Join("; ", dbEx.EntityValidationErrors
+                        .SelectMany(x => x.ValidationErrors)
+                        .Select(x => $"{x.PropertyName}: {x.ErrorMessage}"));
+                    throw new InvalidOperationException($"Referans belge doğrulama hatası ({errors})", dbEx);
+                }
 
                 // Güvenlik bölgelerini (DocumentRegions) geri yükle
                 var regionsArray = manifest["regions"] as JArray;
@@ -184,11 +242,17 @@ namespace Sahtecilik.Services
                     {
                         try
                         {
+                            string customRegionName = (string)rObj["customRegionName"];
+                            if (customRegionName != null && customRegionName.Length > 100)
+                            {
+                                customRegionName = customRegionName.Substring(0, 100);
+                            }
+
                             var reg = new DocumentRegion
                             {
                                 ReferenceDocumentId = doc.Id,
                                 RegionType = (RegionType)(int)rObj["regionType"],
-                                CustomRegionName = (string)rObj["customRegionName"],
+                                CustomRegionName = customRegionName,
                                 X = (int)rObj["x"],
                                 Y = (int)rObj["y"],
                                 Width = (int)rObj["width"],
@@ -198,7 +262,53 @@ namespace Sahtecilik.Services
                         }
                         catch { }
                     }
-                    dbContext.SaveChanges();
+                    try
+                    {
+                        dbContext.SaveChanges();
+                    }
+                    catch (System.Data.Entity.Validation.DbEntityValidationException dbEx)
+                    {
+                        var errors = string.Join("; ", dbEx.EntityValidationErrors
+                            .SelectMany(x => x.ValidationErrors)
+                            .Select(x => $"{x.PropertyName}: {x.ErrorMessage}"));
+                        throw new InvalidOperationException($"Bölge kayıt doğrulama hatası ({errors})", dbEx);
+                    }
+                }
+
+                // Ek Spektral Görselleri Geri Yükle
+                var addImagesArray = manifest["additionalImages"] as JArray;
+                if (addImagesArray != null && addImagesArray.Any())
+                {
+                    foreach (var item in addImagesArray)
+                    {
+                        try
+                        {
+                            string archFile = (string)item["archiveFileName"];
+                            string prefix = "extra_" + (string)item["channelTypeName"];
+                            string savedPath = ExtractAndSaveImage(archive, archFile, prefix, uploadDir);
+                            if (!string.IsNullOrWhiteSpace(savedPath))
+                            {
+                                var refImg = new ReferenceDocumentImage
+                                {
+                                    ReferenceDocumentId = doc.Id,
+                                    ChannelType = (SpectralChannelType)(int)item["channelType"],
+                                    Title = (string)item["title"] ?? "Ek Spektral Görsel",
+                                    ImagePath = savedPath,
+                                    Description = (string)item["description"],
+                                    WavelengthOrAngle = (string)item["wavelengthOrAngle"],
+                                    SortOrder = (int)(item["sortOrder"] ?? 0),
+                                    CreatedAt = DateTime.Now
+                                };
+                                dbContext.ReferenceDocumentImages.Add(refImg);
+                            }
+                        }
+                        catch { }
+                    }
+                    try
+                    {
+                        dbContext.SaveChanges();
+                    }
+                    catch { }
                 }
 
                 return doc;

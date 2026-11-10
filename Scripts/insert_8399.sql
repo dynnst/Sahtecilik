@@ -1,0 +1,72 @@
+-- =========================================================================================
+-- EdisonTD #8399 - Belçika Seyahat Belgesi (Model 2017) (003 - Model 2017 (Fransızca, Gri Kapak)) Veritabanı Kayıt Betiği
+-- Veritabanı: PasaportDB (veya CEZA)
+-- Oluşturulma Tarihi: 2026-11-09T22:29:31.223Z
+-- =========================================================================================
+
+SET NOCOUNT ON;
+
+-- 1. Referans Belge Kaydını Ekle / Güncelle
+IF NOT EXISTS (SELECT 1 FROM ReferenceDocuments WHERE Id = 8399)
+BEGIN
+    SET IDENTITY_INSERT ReferenceDocuments ON;
+    INSERT INTO ReferenceDocuments (
+        Id, Country, DocumentType, Description,
+        VisibleImagePath, UvImagePath, IrImagePath, WatermarkImagePath, MicroPrintImagePath,
+        CreatedAt, CreatedBy, CreatedBySicil, CreatedGate, SharingScope
+    )
+    VALUES (
+        8399,
+        N'Belçika',
+        N'Seyahat Belgesi (Model 2017)',
+        N'Belçika Seyahat Belgesi (Model 2017 - Fransızca, Gri Kapak, 32 Sayfa) [EdisonTD: 504.TRD.003.S.0 - No: 8399]. Koyu gri sentetik kapak, 32 sayfa, menteşeli polikarbonat biyoveri sayfası, sayfa 1-32 kağıt filigranı, UV floresan güvenlik lifleri ve ICAO TD3 MRZ bandı içeren adli referans belge kaydı.',
+        N'/Uploads/References/8399/vis.jpg',
+        N'/Uploads/References/8399/uv.jpg',
+        N'/Uploads/References/8399/ir.jpg',
+        N'/Uploads/References/8399/watermark.jpg',
+        N'/Uploads/References/8399/microprint.jpg',
+        GETDATE(),
+        N'Naşit DAYAN',
+        N'313258',
+        N'ANTALYA GAZİPAŞA HAVA LİMANI',
+        N'GateOnly'
+    );
+    SET IDENTITY_INSERT ReferenceDocuments OFF;
+    PRINT N'ReferenceDocuments: 8399 nolu Belçika belgesi başarıyla eklendi.';
+END
+ELSE
+BEGIN
+    UPDATE ReferenceDocuments SET
+        Country = N'Belçika',
+        DocumentType = N'Seyahat Belgesi (Model 2017)',
+        Description = N'Belçika Seyahat Belgesi (Model 2017 - Fransızca, Gri Kapak, 32 Sayfa) [EdisonTD: 504.TRD.003.S.0 - No: 8399]. Koyu gri sentetik kapak, 32 sayfa, menteşeli polikarbonat biyoveri sayfası, sayfa 1-32 kağıt filigranı, UV floresan güvenlik lifleri ve ICAO TD3 MRZ bandı içeren adli referans belge kaydı.',
+        VisibleImagePath = N'/Uploads/References/8399/vis.jpg',
+        UvImagePath = N'/Uploads/References/8399/uv.jpg',
+        IrImagePath = N'/Uploads/References/8399/ir.jpg',
+        WatermarkImagePath = N'/Uploads/References/8399/watermark.jpg',
+        MicroPrintImagePath = N'/Uploads/References/8399/microprint.jpg',
+        SharingScope = N'GateOnly'
+    WHERE Id = 8399;
+    PRINT N'ReferenceDocuments: 8399 nolu Belçika belgesi güncellendi.';
+END
+
+-- 2. Adli İnceleme Bölgelerini (DocumentRegions) Yenile
+DELETE FROM DocumentRegions WHERE ReferenceDocumentId = 8399;
+
+INSERT INTO DocumentRegions (ReferenceDocumentId, RegionType, CustomRegionName, X, Y, Width, Height)
+VALUES (8399, 0, N'Biyometrik Portre ve OVD Güvenlik Elemanı', 120, 350, 520, 710);
+INSERT INTO DocumentRegions (ReferenceDocumentId, RegionType, CustomRegionName, X, Y, Width, Height)
+VALUES (8399, 1, N'Pasaport Numarası (Sağ Üst Bölge)', 1350, 120, 580, 120);
+INSERT INTO DocumentRegions (ReferenceDocumentId, RegionType, CustomRegionName, X, Y, Width, Height)
+VALUES (8399, 2, N'Doğum Tarihi (Date of Birth)', 700, 620, 500, 80);
+INSERT INTO DocumentRegions (ReferenceDocumentId, RegionType, CustomRegionName, X, Y, Width, Height)
+VALUES (8399, 3, N'Son Geçerlilik Tarihi (Date of Expiry)', 700, 960, 500, 80);
+INSERT INTO DocumentRegions (ReferenceDocumentId, RegionType, CustomRegionName, X, Y, Width, Height)
+VALUES (8399, 4, N'Cilt Dikiş İpliği ve Polikarbonat Menteşe (Hinge)', 10, 20, 80, 1400);
+INSERT INTO DocumentRegions (ReferenceDocumentId, RegionType, CustomRegionName, X, Y, Width, Height)
+VALUES (8399, 5, N'ICAO 9303 TD3 2-Satırlı Makine Okunabilir Alan (MRZ Bandı)', 60, 1150, 1960, 260);
+INSERT INTO DocumentRegions (ReferenceDocumentId, RegionType, CustomRegionName, X, Y, Width, Height)
+VALUES (8399, 7, N'Vize Sayfaları Emniyet Filigranı', 700, 250, 700, 600);
+
+PRINT N'DocumentRegions: 8399 için 7 adet adli güvenlik bölgesi tanımlandı.';
+PRINT N'Tamamlandı.';

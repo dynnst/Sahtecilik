@@ -16,5 +16,8 @@ namespace Sahtecilik.Services
         void UpdateRegion(DocumentRegion region);
         void DeleteRegion(int regionId);
         DocumentRegion GetRegionById(int id);
+        void AddImage(ReferenceDocumentImage image);
+        void DeleteImage(int imageId);
+        IEnumerable<ReferenceDocumentImage> GetImagesByDocumentId(int referenceDocumentId);
     }
 }

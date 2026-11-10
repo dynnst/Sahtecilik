@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+ï»¿using System.Collections.Generic;
 using System.Data.Entity;
 using System.Linq;
 using Sahtecilik.Data;
@@ -24,6 +24,7 @@ namespace Sahtecilik.Services
         public ReferenceDocument GetByIdWithRegions(int id) =>
             _context.ReferenceDocuments
                 .Include(r => r.Regions)
+                .Include(r => r.AdditionalImages)
                 .FirstOrDefault(r => r.Id == id);
 
         public void Create(ReferenceDocument document)
@@ -43,7 +44,7 @@ namespace Sahtecilik.Services
             var doc = _context.ReferenceDocuments.Find(id);
             if (doc == null) return;
 
-            // Önce baðlý inceleme kayýtlarýný sil (cascade delete kapalý)
+            // Ã–nce baÄŸlÄ± inceleme kayÄ±tlarÄ±nÄ± sil (cascade delete kapalÄ±)
             var inspections = _context.InspectionCases
                 .Where(i => i.ReferenceDocumentId == id)
                 .ToList();
@@ -77,5 +78,27 @@ namespace Sahtecilik.Services
 
         public DocumentRegion GetRegionById(int id) =>
             _context.DocumentRegions.Find(id);
+
+        public void AddImage(ReferenceDocumentImage image)
+        {
+            _context.ReferenceDocumentImages.Add(image);
+            _context.SaveChanges();
+        }
+
+        public void DeleteImage(int imageId)
+        {
+            var img = _context.ReferenceDocumentImages.Find(imageId);
+            if (img != null)
+            {
+                _context.ReferenceDocumentImages.Remove(img);
+                _context.SaveChanges();
+            }
+        }
+
+        public IEnumerable<ReferenceDocumentImage> GetImagesByDocumentId(int referenceDocumentId) =>
+            _context.ReferenceDocumentImages
+                .Where(i => i.ReferenceDocumentId == referenceDocumentId)
+                .OrderBy(i => i.SortOrder)
+                .ToList();
     }
 }

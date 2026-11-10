@@ -19,6 +19,7 @@ namespace Sahtecilik.Data
         }
 
         public DbSet<ReferenceDocument> ReferenceDocuments { get; set; }
+        public DbSet<ReferenceDocumentImage> ReferenceDocumentImages { get; set; }
         public DbSet<DocumentRegion> DocumentRegions { get; set; }
         public DbSet<InspectionCase> InspectionCases { get; set; }
 
@@ -30,6 +31,12 @@ namespace Sahtecilik.Data
                 .HasMany(r => r.Regions)
                 .WithRequired(d => d.ReferenceDocument)
                 .HasForeignKey(d => d.ReferenceDocumentId)
+                .WillCascadeOnDelete(true);
+
+            modelBuilder.Entity<ReferenceDocument>()
+                .HasMany(r => r.AdditionalImages)
+                .WithRequired(i => i.ReferenceDocument)
+                .HasForeignKey(i => i.ReferenceDocumentId)
                 .WillCascadeOnDelete(true);
 
             modelBuilder.Entity<ReferenceDocument>()
