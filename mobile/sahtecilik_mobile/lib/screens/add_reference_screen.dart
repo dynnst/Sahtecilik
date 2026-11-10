@@ -761,11 +761,15 @@ class _AddReferenceScreenState extends State<AddReferenceScreen> {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                _buildPresetChip('🇩🇰 PRADO Danimarka', 'https://www.consilium.europa.eu/prado/en/prado-documents/DNK/A/docs-per-category.html'),
+                _buildPresetChip('🇩🇰 Danimarka Pasaportu', 'https://www.edisontd.nl/document-details/9397'),
                 const SizedBox(width: 6),
-                _buildPresetChip('🇳🇱 EdisonTD #558', 'https://www.edisontd.nl/document-type-browser/558'),
+                _buildPresetChip('🇲🇹 Malta Pasaportu', 'https://www.edisontd.nl/document-details/9136'),
                 const SizedBox(width: 6),
-                _buildPresetChip('🔬 Regula Forensics', 'https://regulaforensics.com/glossary/documents/'),
+                _buildPresetChip('🇧🇷 Brezilya Pasaportu', 'https://www.edisontd.nl/document-details/9842'),
+                const SizedBox(width: 6),
+                _buildPresetChip('🇧🇬 Bulgaristan Pasaportu', 'https://www.edisontd.nl/document-details/10322'),
+                const SizedBox(width: 6),
+                _buildPresetChip('🇩🇰 PRADO Danimarka (Köprü)', 'https://www.consilium.europa.eu/prado/en/DNK-AO-06001/index.html'),
               ],
             ),
           ),
