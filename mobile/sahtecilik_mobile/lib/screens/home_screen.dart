@@ -209,11 +209,20 @@ class _HomeDashboardViewState extends State<_HomeDashboardView> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.shield_outlined, color: Colors.blueAccent),
-            SizedBox(width: 8),
-            Text('Pasaport İnceleme', style: TextStyle(fontWeight: FontWeight.bold)),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.asset(
+                'assets/img/app_logo.png',
+                width: 30,
+                height: 30,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const Icon(Icons.shield_outlined, color: Colors.blueAccent),
+              ),
+            ),
+            const SizedBox(width: 10),
+            const Text('Pasaport İnceleme', style: TextStyle(fontWeight: FontWeight.bold)),
           ],
         ),
         actions: [
@@ -292,7 +301,16 @@ class _HomeDashboardViewState extends State<_HomeDashboardView> {
                             ),
                           ),
                         ),
-                        const Icon(Icons.verified_user, color: Colors.blueAccent, size: 28),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: Image.asset(
+                            'assets/img/app_logo.png',
+                            width: 36,
+                            height: 36,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => const Icon(Icons.verified_user, color: Colors.blueAccent, size: 28),
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 12),
