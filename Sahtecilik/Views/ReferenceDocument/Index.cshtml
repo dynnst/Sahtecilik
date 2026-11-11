@@ -1,232 +1,636 @@
 @model IEnumerable<Sahtecilik.Models.ReferenceDocument>
+@using System.Linq
 @{
     ViewBag.Title = "Referans Belgeler";
     var isAdmin = (ViewBag.IsAdmin as bool?) == true;
     var isTeacher = (ViewBag.IsTeacher as bool?) == true;
     var currentFullName = (ViewBag.CurrentUserFullName as string) ?? string.Empty;
     var currentUserName = (ViewBag.CurrentUserName as string) ?? string.Empty;
-    var docCount = Model != null ? Model.Count() : 0;
+    var docList = Model != null ? Model.ToList() : new List<Sahtecilik.Models.ReferenceDocument>();
+    var docCount = docList.Count;
+
+    // Ülke listesi ve belge sayıları (Filtreleme & İstatistik için)
+    var countries = docList
+        .Where(d => !string.IsNullOrWhiteSpace(d.Country))
+        .GroupBy(d => d.Country.Trim())
+        .Select(g => new { Name = g.Key, Count = g.Count() })
+        .OrderByDescending(g => g.Count)
+        .ThenBy(g => g.Name)
+        .ToList();
+
+    var totalCountries = countries.Count;
+    var totalUv = docList.Count(d => !string.IsNullOrEmpty(d.UvImagePath));
+    var totalIr = docList.Count(d => !string.IsNullOrEmpty(d.IrImagePath));
+    var totalWm = docList.Count(d => !string.IsNullOrEmpty(d.WatermarkImagePath));
+    var totalMicro = docList.Count(d => !string.IsNullOrEmpty(d.MicroPrintImagePath));
 }
 
-<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
-    <div>
-        <h2 class="h3 fw-bold mb-1">
-            <i class="bi bi-archive-fill text-primary me-2"></i>Referans Belge Kütüphanesi
-        </h2>
-        <p class="text-muted small mb-0">Adli sahtecilik karşılaştırmasında kullanılan orijinal pasaport ve kimlik modelleri</p>
-    </div>
-    <div class="d-flex align-items-center gap-2">
-        <span class="badge bg-primary rounded-pill px-3 py-2 fs-6">
-            <i class="bi bi-file-earmark-check me-1"></i> @docCount Referans Belge
-        </span>
-        @if (isAdmin || isTeacher)
-        {
-            <div class="btn-group shadow-sm">
-                <button type="button" class="btn btn-outline-success dropdown-toggle fw-semibold" data-bs-toggle="dropdown" aria-expanded="false">
-                    <i class="bi bi-box-arrow-down me-1"></i> Paket Transferi
-                </button>
-                <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0">
-                    <li>
-                        <a class="dropdown-item py-2" href="javascript:void(0)" data-bs-toggle="modal" data-bs-target="#modal-import-package">
-                            <i class="bi bi-box-arrow-in-up me-2 text-primary"></i>Paket İçe Aktar (.refpkg / .zip)
-                        </a>
-                    </li>
-                    <li>
-                        <a class="dropdown-item py-2" href="@Url.Action("ExportAllPackages")">
-                            <i class="bi bi-file-earmark-zip me-2 text-success"></i>Tüm Referansları İndir (.zip)
-                        </a>
-                    </li>
-                </ul>
-            </div>
-            @Html.ActionLink("Offline Paketler", "OfflinePackages", null, new { @class = "btn btn-outline-warning fw-semibold shadow-sm" })
-        }
-        <a href="@Url.Action("Create")" class="btn btn-primary fw-semibold shadow-sm">
-            <i class="bi bi-plus-lg me-1"></i> Yeni Referans Ekle
-        </a>
-    </div>
-</div>
+<style>
+    /* ==========================================================================
+       REFERANS BELGE KÜTÜPHANESİ - MODERN & PERFORMANS ODAKLI STİL SİSTEMİ
+       ========================================================================== */
+    .ref-library-wrapper {
+        animation: fadeIn .3s ease-in-out;
+    }
+    @@keyframes fadeIn {
+        from { opacity: 0; transform: translateY(6px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
 
-<!-- Arama ve Filtreleme Çubuğu -->
-<div class="card border-0 shadow-sm rounded-3 mb-4">
-    <div class="card-body p-3">
-        <div class="row g-2 align-items-center">
-            <div class="col-md-6 col-lg-5">
-                <div class="input-group">
-                    <span class="input-group-text bg-light border-end-0"><i class="bi bi-search text-muted"></i></span>
-                    <input type="text" id="ref-search-input" class="form-control border-start-0 bg-light" placeholder="Belge türü, ülke veya anahtar kelime ile filtrele..." />
+    /* Üst İstatistik Kartları */
+    .stat-pill-card {
+        background: #fff;
+        border: 1px solid rgba(0,0,0,0.06);
+        border-radius: 14px;
+        padding: 12px 18px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.03);
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        transition: all .2s ease;
+    }
+    .stat-pill-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 16px rgba(0,0,0,0.06);
+    }
+    .stat-pill-icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.35rem;
+    }
+
+    /* Filtre ve Arama Çubuğu */
+    .filter-panel {
+        background: #fff;
+        border: 1px solid rgba(0,0,0,0.06);
+        border-radius: 16px;
+        padding: 18px;
+        box-shadow: 0 4px 14px rgba(0,0,0,0.03);
+    }
+    .search-input-group {
+        border-radius: 12px;
+        overflow: hidden;
+        border: 1px solid #ced4da;
+        transition: border-color .15s, box-shadow .15s;
+    }
+    .search-input-group:focus-within {
+        border-color: #0d6efd;
+        box-shadow: 0 0 0 0.25rem rgba(13,110,253,0.15);
+    }
+    .search-input-group input {
+        border: none;
+        box-shadow: none !important;
+    }
+
+    /* Görünüm Değiştirici Butonlar */
+    .view-toggle-btn.active {
+        background: #0d6efd;
+        color: #fff;
+        border-color: #0d6efd;
+    }
+
+    /* Kart Tasarımı */
+    .ref-card {
+        transition: transform .2s ease, box-shadow .2s ease;
+        border: 1px solid rgba(0,0,0,0.06) !important;
+        background: #fff;
+    }
+    .ref-card:hover {
+        transform: translateY(-4px);
+        box-shadow: 0 12px 24px rgba(0,0,0,0.09) !important;
+    }
+    .ref-thumb-wrapper {
+        height: 190px;
+        position: relative;
+        background: #0f172a;
+        overflow: hidden;
+    }
+    .ref-thumb-img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: center;
+        transition: transform .3s ease;
+    }
+    .ref-card:hover .ref-thumb-img {
+        transform: scale(1.04);
+    }
+    .ref-card-overlay {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(180deg, rgba(0,0,0,0.4) 0%, transparent 40%, rgba(0,0,0,0.7) 100%);
+        pointer-events: none;
+    }
+
+    /* Kompakt Liste Görünümü (İsteğe Bağlı) */
+    .ref-list-item {
+        background: #fff;
+        border: 1px solid rgba(0,0,0,0.06);
+        border-radius: 12px;
+        padding: 12px 16px;
+        margin-bottom: 8px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        transition: all .15s ease;
+    }
+    .ref-list-item:hover {
+        background: #f8fafc;
+        border-color: #cbd5e1;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.04);
+    }
+    .ref-list-thumb {
+        width: 64px;
+        height: 48px;
+        border-radius: 8px;
+        object-fit: cover;
+        background: #0f172a;
+        flex-shrink: 0;
+    }
+
+    /* Sayfalama (Pagination) */
+    .pagination-custom .page-link {
+        border-radius: 10px !important;
+        margin: 0 3px;
+        border: 1px solid #e2e8f0;
+        color: #334155;
+        font-weight: 600;
+        min-width: 40px;
+        text-align: center;
+        padding: 8px 14px;
+    }
+    .pagination-custom .page-item.active .page-link {
+        background: #0d6efd;
+        border-color: #0d6efd;
+        color: #fff;
+        box-shadow: 0 4px 10px rgba(13,110,253,0.3);
+    }
+    .pagination-custom .page-item.disabled .page-link {
+        color: #94a3b8;
+        background: #f8fafc;
+        border-color: #e2e8f0;
+    }
+
+    /* Katman Hap Rozetleri */
+    .layer-badge {
+        font-size: 0.68rem;
+        font-weight: 700;
+        letter-spacing: 0.5px;
+        padding: 3px 7px;
+        border-radius: 6px;
+    }
+    .layer-vis { background: rgba(13,110,253,0.1); color: #0d6efd; border: 1px solid rgba(13,110,253,0.25); }
+    .layer-uv { background: rgba(255,193,7,0.15); color: #856404; border: 1px solid rgba(255,193,7,0.35); }
+    .layer-ir { background: rgba(220,53,69,0.1); color: #dc3545; border: 1px solid rgba(220,53,69,0.25); }
+    .layer-wm { background: rgba(108,117,125,0.1); color: #495057; border: 1px solid rgba(108,117,125,0.25); }
+    .layer-micro { background: rgba(33,37,41,0.1); color: #212529; border: 1px solid rgba(33,37,41,0.25); }
+
+    /* Lazy loading yumuşak geçiş */
+    img[loading="lazy"] {
+        opacity: 0;
+        transition: opacity .3s ease-in;
+    }
+    img[loading="lazy"].loaded {
+        opacity: 1;
+    }
+</style>
+
+<div class="ref-library-wrapper">
+
+    <!-- 1. ÜST BAŞLIK & İŞLEM BUTONLARI -->
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-1">
+                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-2 py-1">
+                    <i class="bi bi-shield-check me-1"></i> Altın Standart Adli Arşiv
+                </span>
+                <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 px-2 py-1">
+                    v2.5 Yüksek Performans
+                </span>
+            </div>
+            <h2 class="h3 fw-bold mb-1 text-dark">
+                <i class="bi bi-archive-fill text-primary me-2"></i>Referans Belge Kütüphanesi
+            </h2>
+            <p class="text-muted small mb-0">Laboratuvar ve operasyonel doğrulama için 5 spektral adli katmanlı referans koleksiyonu</p>
+        </div>
+
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            @if (isAdmin || isTeacher)
+            {
+                <div class="btn-group shadow-sm">
+                    <button type="button" class="btn btn-outline-success dropdown-toggle fw-semibold" data-bs-toggle="dropdown" aria-expanded="false">
+                        <i class="bi bi-box-arrow-down me-1"></i> Paket Transferi
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0">
+                        <li>
+                            <a class="dropdown-item py-2" href="javascript:void(0)" data-bs-toggle="modal" data-bs-target="#modal-import-package">
+                                <i class="bi bi-box-arrow-in-up me-2 text-primary"></i>Paket İçe Aktar (.refpkg / .zip)
+                            </a>
+                        </li>
+                        <li>
+                            <a class="dropdown-item py-2" href="@Url.Action("ExportAllPackages")">
+                                <i class="bi bi-file-earmark-zip me-2 text-success"></i>Tüm Referansları İndir (.zip)
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+                @Html.ActionLink("Offline Paketler", "OfflinePackages", null, new { @class = "btn btn-outline-warning fw-semibold shadow-sm" })
+            }
+            <a href="@Url.Action("Create")" class="btn btn-primary fw-semibold shadow-sm">
+                <i class="bi bi-plus-lg me-1"></i> Yeni Referans Ekle
+            </a>
+        </div>
+    </div>
+
+    <!-- 2. HIZLI İSTATİSTİK ŞERİDİ -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+            <div class="stat-pill-card">
+                <div class="stat-pill-icon bg-primary bg-opacity-10 text-primary">
+                    <i class="bi bi-files"></i>
+                </div>
+                <div>
+                    <div class="fw-bold fs-5 text-dark" id="stat-total-count">@docCount</div>
+                    <div class="text-muted small">Kayıtlı Belge</div>
                 </div>
             </div>
-            <div class="col-md-6 col-lg-7 d-flex justify-content-md-end gap-2 flex-wrap" id="ref-layer-filter-buttons">
-                <span class="small text-muted align-self-center me-1"><i class="bi bi-funnel"></i> Katman:</span>
-                <button class="btn btn-sm btn-outline-secondary active filter-btn" data-filter="all">Tümü</button>
-                <button class="btn btn-sm btn-outline-warning filter-btn" data-filter="uv">UV İçerenler</button>
-                <button class="btn btn-sm btn-outline-danger filter-btn" data-filter="ir">IR İçerenler</button>
-                <button class="btn btn-sm btn-outline-secondary filter-btn" data-filter="wm">Filigran İçerenler</button>
-                <button class="btn btn-sm btn-outline-dark filter-btn" data-filter="micro">Mikrobaskı İçerenler</button>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="stat-pill-card">
+                <div class="stat-pill-icon bg-success bg-opacity-10 text-success">
+                    <i class="bi bi-globe-americas"></i>
+                </div>
+                <div>
+                    <div class="fw-bold fs-5 text-dark">@totalCountries</div>
+                    <div class="text-muted small">Farklı Ülke</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="stat-pill-card">
+                <div class="stat-pill-icon bg-warning bg-opacity-10 text-warning">
+                    <i class="bi bi-lightbulb-fill"></i>
+                </div>
+                <div>
+                    <div class="fw-bold fs-5 text-dark">@totalUv</div>
+                    <div class="text-muted small">UV Katmanlı</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="stat-pill-card">
+                <div class="stat-pill-icon bg-danger bg-opacity-10 text-danger">
+                    <i class="bi bi-eye-fill"></i>
+                </div>
+                <div>
+                    <div class="fw-bold fs-5 text-dark">@totalIr</div>
+                    <div class="text-muted small">IR Katmanlı</div>
+                </div>
             </div>
         </div>
     </div>
-</div>
 
-@if (Model == null || !Model.Any())
-{
-    <div class="alert alert-info border-0 shadow-sm p-4 text-center">
-        <i class="bi bi-info-circle fs-3 text-info d-block mb-2"></i>
-        <h5 class="fw-bold">Henüz erişebileceğiniz bir referans belge bulunamadı.</h5>
-        <p class="text-muted mb-3">İnceleme başlatabilmek için sisteme en az bir adet orijinal referans belge kaydedilmeli veya bağlı bulunduğunuz kapı/öğretmenler tarafından paylaşılmalıdır.</p>
-        <a href="@Url.Action("Create")" class="btn btn-primary"><i class="bi bi-plus-circle me-1"></i> Yeni Referans Belge Ekle</a>
+    <!-- 3. GELİŞMİŞ FİLTRELEME & KONTROL PANELİ -->
+    <div class="filter-panel mb-4">
+        <div class="row g-3 align-items-center">
+            <!-- Arama -->
+            <div class="col-12 col-md-4 col-lg-4">
+                <div class="input-group search-input-group">
+                    <span class="input-group-text bg-white border-0 text-muted"><i class="bi bi-search"></i></span>
+                    <input type="text" id="ref-search-input" class="form-control" placeholder="Belge adı, ülke, no veya açıklama ara..." autocomplete="off" />
+                    <button class="btn btn-link text-muted text-decoration-none border-0 d-none" type="button" id="btn-clear-search">
+                        <i class="bi bi-x-circle-fill"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Ülke Seçimi -->
+            <div class="col-6 col-md-3 col-lg-3">
+                <select id="select-country-filter" class="form-select border-1 rounded-3">
+                    <option value="">🌍 Tüm Ülkeler (@totalCountries Ülke)</option>
+                    @foreach (var c in countries)
+                    {
+                        <option value="@c.Name.ToLowerInvariant()">@c.Name (@c.Count)</option>
+                    }
+                </select>
+            </div>
+
+            <!-- Spektral Katman Seçimi -->
+            <div class="col-6 col-md-3 col-lg-3">
+                <select id="select-layer-filter" class="form-select border-1 rounded-3">
+                    <option value="all">⚡ Spektral Katman: Tümü</option>
+                    <option value="uv">🟡 UV (Morötesi) İçerenler (@totalUv)</option>
+                    <option value="ir">🔴 IR (Kızılötesi) İçerenler (@totalIr)</option>
+                    <option value="wm">⚪ Filigran İçerenler (@totalWm)</option>
+                    <option value="micro">⚫ Mikrobaskı İçerenler (@totalMicro)</option>
+                </select>
+            </div>
+
+            <!-- Sıralama & Görünüm Değiştirici -->
+            <div class="col-12 col-md-2 col-lg-2 d-flex justify-content-end align-items-center gap-2">
+                <select id="select-page-size" class="form-select form-select-sm border-1 rounded-3 w-auto" title="Sayfa Başına Adet">
+                    <option value="12" selected>12 / sf</option>
+                    <option value="24">24 / sf</option>
+                    <option value="48">48 / sf</option>
+                    <option value="96">96 / sf</option>
+                </select>
+
+                <div class="btn-group btn-group-sm" role="group">
+                    <button type="button" class="btn btn-outline-secondary view-toggle-btn active" id="btn-view-grid" title="Kart Görünümü">
+                        <i class="bi bi-grid-3x3-gap-fill"></i>
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary view-toggle-btn" id="btn-view-list" title="Liste Görünümü">
+                        <i class="bi bi-list-ul"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Aktif Filtre İpuçları & Hızlı Sayaç -->
+        <div class="d-flex justify-content-between align-items-center mt-3 pt-3 border-top flex-wrap gap-2 text-muted small">
+            <div>
+                <span id="filter-status-text">Toplam <strong>@docCount</strong> referans belgeden <strong>@docCount</strong> tanesi listeleniyor.</span>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <button type="button" class="btn btn-link btn-sm text-decoration-none text-muted p-0 d-none" id="btn-reset-all-filters">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i> Filtreleri Temizle
+                </button>
+            </div>
+        </div>
     </div>
-}
-else
-{
-    <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4" id="ref-cards-container">
-        @foreach (var doc in Model)
-        {
-            var canEditDoc = isAdmin
-                || (string.Equals(doc.CreatedBySicil, currentUserName, StringComparison.OrdinalIgnoreCase))
-                || (string.Equals(doc.CreatedBy, currentFullName, StringComparison.OrdinalIgnoreCase))
-                || (string.Equals(doc.CreatedBy, currentUserName, StringComparison.OrdinalIgnoreCase))
-                || isTeacher;
 
-            var hasUv = !string.IsNullOrEmpty(doc.UvImagePath);
-            var hasIr = !string.IsNullOrEmpty(doc.IrImagePath);
-            var hasWm = !string.IsNullOrEmpty(doc.WatermarkImagePath);
-            var hasMicro = !string.IsNullOrEmpty(doc.MicroPrintImagePath);
+    @if (!docList.Any())
+    {
+        <div class="alert alert-info border-0 shadow-sm p-5 text-center rounded-4">
+            <i class="bi bi-info-circle fs-1 text-info d-block mb-3"></i>
+            <h5 class="fw-bold">Henüz sisteme referans belge kaydedilmedi.</h5>
+            <p class="text-muted mb-3">İnceleme başlatabilmek için sisteme en az bir adet orijinal referans belge ekleyebilir veya paket içe aktarabilirsiniz.</p>
+            <a href="@Url.Action("Create")" class="btn btn-primary px-4 fw-semibold"><i class="bi bi-plus-circle me-1"></i> Yeni Referans Belge Ekle</a>
+        </div>
+    }
+    else
+    {
+        <!-- 4A. KART (GRID) GÖRÜNÜMÜ -->
+        <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4" id="ref-cards-container">
+            @for (int i = 0; i < docList.Count; i++)
+            {
+                var doc = docList[i];
+                var canEditDoc = isAdmin
+                    || (string.Equals(doc.CreatedBySicil, currentUserName, StringComparison.OrdinalIgnoreCase))
+                    || (string.Equals(doc.CreatedBy, currentFullName, StringComparison.OrdinalIgnoreCase))
+                    || (string.Equals(doc.CreatedBy, currentUserName, StringComparison.OrdinalIgnoreCase))
+                    || isTeacher;
 
-            <div class="col ref-card-col" 
-                 data-doc-name="@((doc.DocumentType ?? "").ToLowerInvariant())"
-                 data-country="@((doc.Country ?? "").ToLowerInvariant())"
-                 data-desc="@((doc.Description ?? "").ToLowerInvariant())"
-                 data-has-uv="@(hasUv ? "true" : "false")"
-                 data-has-ir="@(hasIr ? "true" : "false")"
-                 data-has-wm="@(hasWm ? "true" : "false")"
-                 data-has-micro="@(hasMicro ? "true" : "false")">
-                <div class="card h-100 border-0 shadow-sm rounded-4 overflow-hidden ref-card">
-                    <div class="position-relative bg-dark" style="height: 180px; overflow: hidden;">
-                        @if (!string.IsNullOrEmpty(doc.VisibleImagePath))
-                        {
-                            <img src="@Url.Action("Image", "ReferenceDocument", new { id = doc.Id, layer = "vis" })" 
-                                 class="w-100 h-100 protected-reference-image" 
-                                 alt="@doc.DocumentType"
-                                 style="object-fit: cover; object-position: center;" />
-                        }
-                        else
-                        {
-                            <div class="w-100 h-100 bg-secondary d-flex align-items-center justify-content-center text-white-50">
-                                <i class="bi bi-image fs-1"></i>
+                var hasUv = !string.IsNullOrEmpty(doc.UvImagePath);
+                var hasIr = !string.IsNullOrEmpty(doc.IrImagePath);
+                var hasWm = !string.IsNullOrEmpty(doc.WatermarkImagePath);
+                var hasMicro = !string.IsNullOrEmpty(doc.MicroPrintImagePath);
+                var docTypeLower = (doc.DocumentType ?? "").ToLowerInvariant();
+                var countryLower = (doc.Country ?? "").ToLowerInvariant();
+                var descLower = (doc.Description ?? "").ToLowerInvariant();
+
+                <div class="col ref-item-col"
+                     data-id="@doc.Id"
+                     data-doc-name="@docTypeLower"
+                     data-country="@countryLower"
+                     data-desc="@descLower"
+                     data-has-uv="@(hasUv ? "true" : "false")"
+                     data-has-ir="@(hasIr ? "true" : "false")"
+                     data-has-wm="@(hasWm ? "true" : "false")"
+                     data-has-micro="@(hasMicro ? "true" : "false")">
+
+                    <div class="card h-100 ref-card rounded-4 overflow-hidden shadow-sm">
+                        <!-- Görsel Alanı (Lazy Loading Destekli) -->
+                        <div class="ref-thumb-wrapper">
+                            @if (!string.IsNullOrEmpty(doc.VisibleImagePath))
+                            {
+                                <img src="@Url.Action("ReferenceThumbnail", "Home", new { id = doc.Id })"
+                                     data-fallback="@Url.Action("Image", "ReferenceDocument", new { id = doc.Id, layer = "vis" })"
+                                     class="ref-thumb-img"
+                                     alt="@doc.Country @doc.DocumentType"
+                                     loading="lazy"
+                                     onload="this.classList.add('loaded')"
+                                     onerror="if(!this.dataset.tried){this.dataset.tried=1;this.src=this.dataset.fallback;}else{this.src='data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'400\' height=\'250\' viewBox=\'0 0 400 250\'><rect width=\'400\' height=\'250\' fill=\'%230f172a\'/><text x=\'50%25\' y=\'50%25\' dominant-baseline=\'middle\' text-anchor=\'middle\' fill=\'%2364748b\' font-size=\'16\'>Referans Belge</text></svg>';}" />
+                            }
+                            else
+                            {
+                                <div class="w-100 h-100 d-flex align-items-center justify-content-center text-white-50">
+                                    <i class="bi bi-image fs-1"></i>
+                                </div>
+                            }
+                            <div class="ref-card-overlay"></div>
+
+                            <!-- Üst Rozetler -->
+                            <div class="position-absolute top-0 start-0 m-2">
+                                <span class="badge bg-black bg-opacity-75 text-white px-2 py-1 shadow-sm font-monospace">
+                                    #@doc.Id
+                                </span>
                             </div>
-                        }
-                        <div class="position-absolute top-0 end-0 m-2">
-                            <span class="badge bg-dark bg-opacity-75 backdrop-blur text-white px-2 py-1 shadow-sm">
-                                <i class="bi bi-flag-fill me-1 text-primary"></i>@doc.Country
-                            </span>
+                            <div class="position-absolute top-0 end-0 m-2">
+                                <span class="badge bg-primary px-2 py-1 shadow-sm">
+                                    <i class="bi bi-flag-fill me-1"></i>@doc.Country
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- Kart Gövdesi -->
+                        <div class="card-body p-3 d-flex flex-column">
+                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                <h5 class="card-title fw-bold text-dark mb-0 fs-6 text-truncate" title="@doc.DocumentType">@doc.DocumentType</h5>
+                            </div>
+
+                            <!-- Erişim Kapsamı -->
+                            <div class="mb-2">
+                                <span class="badge @Sahtecilik.Helpers.ReferenceDocumentAccessHelper.GetSharingScopeBadgeClass(doc.SharingScope) shadow-sm" style="font-size:0.75rem;">
+                                    <i class="bi @Sahtecilik.Helpers.ReferenceDocumentAccessHelper.GetSharingScopeIcon(doc.SharingScope) me-1"></i>
+                                    @Sahtecilik.Helpers.ReferenceDocumentAccessHelper.GetSharingScopeDisplay(doc.SharingScope, doc.CreatedGate)
+                                </span>
+                            </div>
+
+                            <!-- Katmanlar -->
+                            <div class="d-flex flex-wrap gap-1 mb-2">
+                                <span class="layer-badge layer-vis" title="Görünür Işık (VIS)">VIS</span>
+                                @if (hasUv) { <span class="layer-badge layer-uv" title="Ultraviyole (UV 365nm)">UV</span> }
+                                @if (hasIr) { <span class="layer-badge layer-ir" title="Kızılötesi (IR B900)">IR</span> }
+                                @if (hasWm) { <span class="layer-badge layer-wm" title="Filigran">FLG</span> }
+                                @if (hasMicro) { <span class="layer-badge layer-micro" title="Mikrobaskı">MİK</span> }
+                            </div>
+
+                            <!-- Açıklama -->
+                            @if (!string.IsNullOrEmpty(doc.Description))
+                            {
+                                <p class="card-text text-muted small mb-3 flex-grow-1" style="max-height: 40px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;" title="@doc.Description">
+                                    @doc.Description
+                                </p>
+                            }
+                            else
+                            {
+                                <div class="flex-grow-1"></div>
+                            }
+
+                            <!-- Alt Bilgi -->
+                            <div class="pt-2 border-top mt-auto d-flex justify-content-between align-items-center text-muted" style="font-size: 0.75rem;">
+                                <span><i class="bi bi-calendar3 me-1"></i>@doc.CreatedAt.ToString("dd.MM.yyyy")</span>
+                                <span class="text-truncate ms-2" title="Ekleyen: @(string.IsNullOrWhiteSpace(doc.CreatedBy) ? "Sistem" : doc.CreatedBy)">
+                                    <i class="bi bi-person me-1"></i>@(string.IsNullOrWhiteSpace(doc.CreatedBy) ? "Sistem" : doc.CreatedBy)
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- Kart Altı Butonlar -->
+                        <div class="card-footer bg-light border-0 p-3 pt-0 d-flex gap-2 align-items-center">
+                            <a href="@Url.Action("Details", new { id = doc.Id })" class="btn btn-sm btn-outline-primary fw-semibold flex-grow-1">
+                                <i class="bi bi-eye me-1"></i> Detay
+                            </a>
+                            <a href="@Url.Action("Index", "Inspection", new { referenceDocumentId = doc.Id })" class="btn btn-sm btn-primary fw-semibold" title="Bu referansla inceleme başlat">
+                                <i class="bi bi-play-fill me-1"></i> İncele
+                            </a>
+
+                            @if (canEditDoc)
+                            {
+                                <div class="btn-group">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                                        <i class="bi bi-gear"></i>
+                                    </button>
+                                    <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                                        <li>
+                                            <a class="dropdown-item" href="@Url.Action("ExportPackage", new { id = doc.Id })">
+                                                <i class="bi bi-box-arrow-down me-2 text-success"></i>Paket İndir (.refpkg)
+                                            </a>
+                                        </li>
+                                        <li>
+                                            <a class="dropdown-item" href="@Url.Action("Edit", new { id = doc.Id })">
+                                                <i class="bi bi-pencil me-2 text-secondary"></i>Düzenle
+                                            </a>
+                                        </li>
+                                        <li><hr class="dropdown-divider"></li>
+                                        <li>
+                                            @using (Html.BeginForm("Delete", "ReferenceDocument", FormMethod.Post, new { onsubmit = "return confirm('Bu referans belgeyi ve bağlı tüm kayıtları silmek istediğinize emin misiniz?');" }))
+                                            {
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="id" value="@doc.Id" />
+                                                <button type="submit" class="dropdown-item text-danger">
+                                                    <i class="bi bi-trash me-2"></i>Sil
+                                                </button>
+                                            }
+                                        </li>
+                                    </ul>
+                                </div>
+                            }
                         </div>
                     </div>
+                </div>
+            }
+        </div>
 
-                    <div class="card-body p-3 d-flex flex-column">
-                        <div class="d-flex justify-content-between align-items-start mb-2">
-                            <h5 class="card-title fw-bold text-dark mb-0 fs-6">@doc.DocumentType</h5>
-                            <span class="badge bg-light text-secondary border">#@doc.Id</span>
+        <!-- 4B. LİSTE (KOMPAKT) GÖRÜNÜMÜ (Gizli Başlar) -->
+        <div id="ref-list-container" class="d-none">
+            @for (int i = 0; i < docList.Count; i++)
+            {
+                var doc = docList[i];
+                var canEditDoc = isAdmin
+                    || (string.Equals(doc.CreatedBySicil, currentUserName, StringComparison.OrdinalIgnoreCase))
+                    || (string.Equals(doc.CreatedBy, currentFullName, StringComparison.OrdinalIgnoreCase))
+                    || (string.Equals(doc.CreatedBy, currentUserName, StringComparison.OrdinalIgnoreCase))
+                    || isTeacher;
+
+                var hasUv = !string.IsNullOrEmpty(doc.UvImagePath);
+                var hasIr = !string.IsNullOrEmpty(doc.IrImagePath);
+                var hasWm = !string.IsNullOrEmpty(doc.WatermarkImagePath);
+                var hasMicro = !string.IsNullOrEmpty(doc.MicroPrintImagePath);
+
+                <div class="ref-list-item ref-item-col"
+                     data-id="@doc.Id"
+                     data-doc-name="@((doc.DocumentType ?? "").ToLowerInvariant())"
+                     data-country="@((doc.Country ?? "").ToLowerInvariant())"
+                     data-desc="@((doc.Description ?? "").ToLowerInvariant())"
+                     data-has-uv="@(hasUv ? "true" : "false")"
+                     data-has-ir="@(hasIr ? "true" : "false")"
+                     data-has-wm="@(hasWm ? "true" : "false")"
+                     data-has-micro="@(hasMicro ? "true" : "false")">
+
+                    <img src="@Url.Action("ReferenceThumbnail", "Home", new { id = doc.Id })"
+                         data-fallback="@Url.Action("Image", "ReferenceDocument", new { id = doc.Id, layer = "vis" })"
+                         class="ref-list-thumb"
+                         alt="@doc.DocumentType"
+                         loading="lazy"
+                         onerror="if(!this.dataset.tried){this.dataset.tried=1;this.src=this.dataset.fallback;}else{this.src='data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'64\' height=\'48\' viewBox=\'0 0 64 48\'><rect width=\'64\' height=\'48\' fill=\'%230f172a\'/></svg>';}" />
+
+                    <div class="flex-grow-1" style="min-width: 0;">
+                        <div class="d-flex align-items-center gap-2 mb-1">
+                            <span class="badge bg-light text-secondary border font-monospace">#@doc.Id</span>
+                            <span class="badge bg-primary px-2 py-0">@doc.Country</span>
+                            <span class="fw-bold text-dark text-truncate">@doc.DocumentType</span>
                         </div>
-
-                        <!-- Görünürlük & Yetkilendirme Rozeti -->
-                        <div class="mb-2">
-                            <span class="badge @Sahtecilik.Helpers.ReferenceDocumentAccessHelper.GetSharingScopeBadgeClass(doc.SharingScope) shadow-sm" title="Erişim Kapsamı">
-                                <i class="bi @Sahtecilik.Helpers.ReferenceDocumentAccessHelper.GetSharingScopeIcon(doc.SharingScope) me-1"></i>
-                                @Sahtecilik.Helpers.ReferenceDocumentAccessHelper.GetSharingScopeDisplay(doc.SharingScope, doc.CreatedGate)
-                            </span>
-                        </div>
-
-                        <!-- Güvenlik Katmanı Rozetleri -->
-                        <div class="d-flex flex-wrap gap-1 mb-2">
-                            <span class="badge bg-info bg-opacity-10 text-primary border border-info border-opacity-25" title="Görünür Işık">VIS</span>
-                            @if (hasUv)
-                            {
-                                <span class="badge bg-warning bg-opacity-10 text-dark border border-warning border-opacity-50" title="Ultraviyole Katmanı">UV</span>
-                            }
-                            @if (hasIr)
-                            {
-                                <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25" title="Kızılötesi Katmanı">IR</span>
-                            }
-                            @if (hasWm)
-                            {
-                                <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25" title="Filigran Katmanı">Filigran</span>
-                            }
-                            @if (hasMicro)
-                            {
-                                <span class="badge bg-dark bg-opacity-10 text-dark border border-dark border-opacity-25" title="Mikrobaskı Katmanı">Mikro</span>
-                            }
-                        </div>
-
-                        @if (!string.IsNullOrEmpty(doc.Description))
-                        {
-                            <p class="card-text text-muted small mb-3 flex-grow-1" style="max-height: 48px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;">
-                                @doc.Description
-                            </p>
-                        }
-                        else
-                        {
-                            <div class="flex-grow-1"></div>
-                        }
-
-                        <div class="pt-2 border-top mt-auto d-flex justify-content-between align-items-center text-muted small">
+                        <div class="d-flex align-items-center gap-2 flex-wrap text-muted small">
                             <span><i class="bi bi-calendar3 me-1"></i>@doc.CreatedAt.ToString("dd.MM.yyyy")</span>
-                            <span title="Ekleyen ve Kapı"><i class="bi bi-person me-1"></i>@(string.IsNullOrWhiteSpace(doc.CreatedBy) ? "Sistem" : doc.CreatedBy)@(!string.IsNullOrWhiteSpace(doc.CreatedGate) ? " • " + doc.CreatedGate : "")</span>
+                            <span>•</span>
+                            <span class="text-truncate"><i class="bi bi-person me-1"></i>@(string.IsNullOrWhiteSpace(doc.CreatedBy) ? "Sistem" : doc.CreatedBy)</span>
+                            <span>•</span>
+                            <span class="text-truncate" style="max-width: 320px;" title="@doc.Description">@doc.Description</span>
                         </div>
                     </div>
 
-                    <div class="card-footer bg-light border-0 p-3 pt-0 d-flex gap-2 align-items-center">
-                        <a href="@Url.Action("Details", new { id = doc.Id })" class="btn btn-sm btn-outline-primary fw-semibold flex-grow-1">
-                            <i class="bi bi-eye me-1"></i> Detay & Bölgeler
-                        </a>
-                        <a href="@Url.Action("Index", "Inspection", new { referenceDocumentId = doc.Id })" class="btn btn-sm btn-primary fw-semibold" title="Bu referansla yeni inceleme başlat">
-                            <i class="bi bi-play-circle me-1"></i> İncele
-                        </a>
+                    <div class="d-none d-md-flex gap-1 flex-shrink-0">
+                        <span class="layer-badge layer-vis">VIS</span>
+                        @if (hasUv) { <span class="layer-badge layer-uv">UV</span> }
+                        @if (hasIr) { <span class="layer-badge layer-ir">IR</span> }
+                        @if (hasWm) { <span class="layer-badge layer-wm">FLG</span> }
+                        @if (hasMicro) { <span class="layer-badge layer-micro">MİK</span> }
+                    </div>
 
+                    <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                        <a href="@Url.Action("Details", new { id = doc.Id })" class="btn btn-sm btn-outline-primary fw-semibold">
+                            <i class="bi bi-eye"></i>
+                        </a>
+                        <a href="@Url.Action("Index", "Inspection", new { referenceDocumentId = doc.Id })" class="btn btn-sm btn-primary fw-semibold" title="İncele">
+                            <i class="bi bi-play-fill"></i>
+                        </a>
                         @if (canEditDoc)
                         {
                             <div class="btn-group">
-                                <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
-                                    <i class="bi bi-gear"></i>
+                                <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown">
+                                    <i class="bi bi-three-dots-vertical"></i>
                                 </button>
                                 <ul class="dropdown-menu dropdown-menu-end shadow-sm">
-                                    <li>
-                                        <a class="dropdown-item" href="@Url.Action("ExportPackage", new { id = doc.Id })">
-                                            <i class="bi bi-box-arrow-down me-2 text-success"></i>Paket İndir (.refpkg)
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a class="dropdown-item" href="@Url.Action("Edit", new { id = doc.Id })">
-                                            <i class="bi bi-pencil me-2 text-secondary"></i>Düzenle
-                                        </a>
-                                    </li>
-                                    <li><hr class="dropdown-divider"></li>
-                                    <li>
-                                        @using (Html.BeginForm("Delete", "ReferenceDocument", FormMethod.Post, new { onsubmit = "return confirm('Bu referans belgeyi ve bağlı tüm kayıtları silmek istediğinize emin misiniz?');" }))
-                                        {
-                                            @Html.AntiForgeryToken()
-                                            <input type="hidden" name="id" value="@doc.Id" />
-                                            <button type="submit" class="dropdown-item text-danger">
-                                                <i class="bi bi-trash me-2"></i>Sil
-                                            </button>
-                                        }
-                                    </li>
+                                    <li><a class="dropdown-item" href="@Url.Action("ExportPackage", new { id = doc.Id })"><i class="bi bi-box-arrow-down me-2 text-success"></i>İndir</a></li>
+                                    <li><a class="dropdown-item" href="@Url.Action("Edit", new { id = doc.Id })"><i class="bi bi-pencil me-2 text-secondary"></i>Düzenle</a></li>
                                 </ul>
                             </div>
                         }
                     </div>
                 </div>
-            </div>
-        }
-    </div>
+            }
+        </div>
 
-    <!-- Filtre sonucu boş durumu -->
-    <div id="no-search-results" class="alert alert-secondary border-0 shadow-sm text-center p-4 d-none">
-        <i class="bi bi-search fs-3 d-block text-muted mb-2"></i>
-        <h6 class="fw-bold mb-1">Arama kriterlerine uygun referans belge bulunamadı.</h6>
-        <p class="text-muted small mb-0">Filtreleri sıfırlayarak tüm referans belgeleri görüntüleyebilirsiniz.</p>
-    </div>
-}
+        <!-- 5. GELİŞMİŞ SAYFALAMA (PAGINATION) BÖLÜMÜ -->
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mt-4 pt-3 border-top" id="pagination-wrapper">
+            <div class="text-muted small" id="pagination-info">
+                Sayfa 1 / 1 (Toplam @docCount kayıt)
+            </div>
+            <nav aria-label="Referans Sayfalama">
+                <ul class="pagination pagination-custom mb-0" id="pagination-controls">
+                    <!-- JavaScript dinamik oluşturacak -->
+                </ul>
+            </nav>
+        </div>
+
+        <!-- Filtre Sonucu Boş Uyarısı -->
+        <div id="no-search-results" class="alert alert-secondary border-0 shadow-sm text-center p-5 rounded-4 d-none">
+            <i class="bi bi-search fs-1 d-block text-muted mb-3"></i>
+            <h5 class="fw-bold mb-1 text-dark">Arama kriterlerine uygun referans belge bulunamadı.</h5>
+            <p class="text-muted small mb-3">Farklı bir anahtar kelime deneyebilir veya ülke/katman filtresini sıfırlayabilirsiniz.</p>
+            <button type="button" class="btn btn-outline-primary btn-sm px-3 fw-semibold" id="btn-reset-filters-inner">
+                <i class="bi bi-arrow-counterclockwise me-1"></i> Tüm Filtreleri Temizle
+            </button>
+        </div>
+    }
+
+</div>
 
 <!-- Paket İçe Aktarma Modal'ı -->
 <div class="modal fade" id="modal-import-package" tabindex="-1" aria-labelledby="modalImportPkgTitle" aria-hidden="true">
@@ -264,65 +668,291 @@ else
 
 @section scripts {
     <script>
-        document.addEventListener('DOMContentLoaded', function () {
-            var searchInput = document.getElementById('ref-search-input');
-            var filterButtons = document.querySelectorAll('.filter-btn');
-            var cards = document.querySelectorAll('.ref-card-col');
-            var noResults = document.getElementById('no-search-results');
-            var activeFilter = 'all';
+        (function () {
+            'use strict';
 
+            // DOM Referansları
+            var searchInput = document.getElementById('ref-search-input');
+            var btnClearSearch = document.getElementById('btn-clear-search');
+            var selectCountry = document.getElementById('select-country-filter');
+            var selectLayer = document.getElementById('select-layer-filter');
+            var selectPageSize = document.getElementById('select-page-size');
+            var btnViewGrid = document.getElementById('btn-view-grid');
+            var btnViewList = document.getElementById('btn-view-list');
+            var gridContainer = document.getElementById('ref-cards-container');
+            var listContainer = document.getElementById('ref-list-container');
+            var paginationControls = document.getElementById('pagination-controls');
+            var paginationInfo = document.getElementById('pagination-info');
+            var paginationWrapper = document.getElementById('pagination-wrapper');
+            var noResults = document.getElementById('no-search-results');
+            var filterStatusText = document.getElementById('filter-status-text');
+            var btnResetAll = document.getElementById('btn-reset-all-filters');
+            var btnResetInner = document.getElementById('btn-reset-filters-inner');
+
+            // Durum Değişkenleri
+            var allItems = [];
+            var filteredItems = [];
+            var currentPage = 1;
+            var pageSize = 12;
+            var currentView = 'grid'; // 'grid' veya 'list'
+
+            // Sayfa yüklendiğinde elemanları önbelleğe al
+            function initItems() {
+                var gridCols = gridContainer ? gridContainer.querySelectorAll('.ref-item-col') : [];
+                var listItems = listContainer ? listContainer.querySelectorAll('.ref-item-col') : [];
+
+                for (var i = 0; i < gridCols.length; i++) {
+                    var col = gridCols[i];
+                    var listRow = listItems[i] || null;
+                    allItems.push({
+                        id: col.getAttribute('data-id'),
+                        name: col.getAttribute('data-doc-name') || '',
+                        country: col.getAttribute('data-country') || '',
+                        desc: col.getAttribute('data-desc') || '',
+                        hasUv: col.getAttribute('data-has-uv') === 'true',
+                        hasIr: col.getAttribute('data-has-ir') === 'true',
+                        hasWm: col.getAttribute('data-has-wm') === 'true',
+                        hasMicro: col.getAttribute('data-has-micro') === 'true',
+                        gridElement: col,
+                        listElement: listRow
+                    });
+                }
+                filteredItems = allItems.slice();
+            }
+
+            // Filtreleri Uygula
             function applyFilters() {
                 var query = (searchInput ? searchInput.value : '').toLowerCase().trim();
-                var visibleCount = 0;
+                var country = (selectCountry ? selectCountry.value : '').toLowerCase().trim();
+                var layer = (selectLayer ? selectLayer.value : 'all').toLowerCase().trim();
 
-                cards.forEach(function (card) {
-                    var name = card.getAttribute('data-doc-name') || '';
-                    var country = card.getAttribute('data-country') || '';
-                    var desc = card.getAttribute('data-desc') || '';
-                    var hasUv = card.getAttribute('data-has-uv') === 'true';
-                    var hasIr = card.getAttribute('data-has-ir') === 'true';
-                    var hasWm = card.getAttribute('data-has-wm') === 'true';
-                    var hasMicro = card.getAttribute('data-has-micro') === 'true';
+                // Arama temizleme butonu görünürlüğü
+                if (btnClearSearch) {
+                    btnClearSearch.classList.toggle('d-none', !query);
+                }
 
-                    // Metin araması
-                    var matchesText = !query || name.indexOf(query) !== -1 || country.indexOf(query) !== -1 || desc.indexOf(query) !== -1;
+                // Filtreleme
+                filteredItems = allItems.filter(function (item) {
+                    // Metin sorgusu
+                    if (query) {
+                        var inName = item.name.indexOf(query) !== -1;
+                        var inCountry = item.country.indexOf(query) !== -1;
+                        var inDesc = item.desc.indexOf(query) !== -1;
+                        var inId = item.id.indexOf(query) !== -1;
+                        if (!inName && !inCountry && !inDesc && !inId) return false;
+                    }
+
+                    // Ülke filtresi
+                    if (country && item.country !== country) {
+                        return false;
+                    }
 
                     // Katman filtresi
-                    var matchesLayer = true;
-                    if (activeFilter === 'uv') matchesLayer = hasUv;
-                    else if (activeFilter === 'ir') matchesLayer = hasIr;
-                    else if (activeFilter === 'wm') matchesLayer = hasWm;
-                    else if (activeFilter === 'micro') matchesLayer = hasMicro;
+                    if (layer === 'uv' && !item.hasUv) return false;
+                    if (layer === 'ir' && !item.hasIr) return false;
+                    if (layer === 'wm' && !item.hasWm) return false;
+                    if (layer === 'micro' && !item.hasMicro) return false;
 
-                    if (matchesText && matchesLayer) {
-                        card.style.display = '';
-                        visibleCount++;
-                    } else {
-                        card.style.display = 'none';
-                    }
+                    return true;
                 });
 
-                if (noResults) {
-                    if (visibleCount === 0 && cards.length > 0) {
-                        noResults.classList.remove('d-none');
-                    } else {
-                        noResults.classList.add('d-none');
+                // Filtre sıfırlandı mı?
+                var isFiltered = query || country || layer !== 'all';
+                if (btnResetAll) {
+                    btnResetAll.classList.toggle('d-none', !isFiltered);
+                }
+
+                // Sayfayı başa al ve yeniden çiz
+                currentPage = 1;
+                renderPage();
+            }
+
+            // Sayfayı Ekrana Çiz
+            function renderPage() {
+                var total = filteredItems.length;
+                var totalPages = Math.ceil(total / pageSize) || 1;
+                if (currentPage > totalPages) currentPage = totalPages;
+                if (currentPage < 1) currentPage = 1;
+
+                var startIndex = (currentPage - 1) * pageSize;
+                var endIndex = Math.min(startIndex + pageSize, total);
+
+                // Tüm elemanları gizle
+                allItems.forEach(function (item) {
+                    if (item.gridElement) item.gridElement.style.display = 'none';
+                    if (item.listElement) item.listElement.style.display = 'none';
+                });
+
+                // Sadece mevcut sayfanın elemanlarını aç
+                for (var i = startIndex; i < endIndex; i++) {
+                    var item = filteredItems[i];
+                    if (currentView === 'grid' && item.gridElement) {
+                        item.gridElement.style.display = '';
+                    } else if (currentView === 'list' && item.listElement) {
+                        item.listElement.style.display = 'flex';
                     }
                 }
+
+                // Bilgilendirme Metinleri
+                if (filterStatusText) {
+                    filterStatusText.innerHTML = 'Toplam <strong>' + allItems.length + '</strong> referans belgeden <strong>' + total + '</strong> tanesi listeleniyor (Gösterilen: ' + (total > 0 ? (startIndex + 1) + ' - ' + endIndex : '0') + ').';
+                }
+
+                if (noResults) {
+                    noResults.classList.toggle('d-none', total > 0);
+                }
+
+                if (paginationWrapper) {
+                    paginationWrapper.classList.toggle('d-none', total === 0);
+                }
+
+                if (paginationInfo) {
+                    paginationInfo.innerText = 'Sayfa ' + currentPage + ' / ' + totalPages + ' (Toplam ' + total + ' kayıt)';
+                }
+
+                renderPaginationControls(totalPages);
             }
 
+            // Sayfalama Kontrollerini Oluştur
+            function renderPaginationControls(totalPages) {
+                if (!paginationControls) return;
+                paginationControls.innerHTML = '';
+
+                if (totalPages <= 1) return;
+
+                // Önceki Butonu
+                var prevLi = document.createElement('li');
+                prevLi.className = 'page-item ' + (currentPage === 1 ? 'disabled' : '');
+                prevLi.innerHTML = '<a class="page-link" href="javascript:void(0)" aria-label="Önceki"><i class="bi bi-chevron-left"></i></a>';
+                prevLi.addEventListener('click', function () {
+                    if (currentPage > 1) {
+                        currentPage--;
+                        renderPage();
+                        scrollToTop();
+                    }
+                });
+                paginationControls.appendChild(prevLi);
+
+                // Sayfa Numaraları (Maksimum 7 adet görünür)
+                var startPage = Math.max(1, currentPage - 2);
+                var endPage = Math.min(totalPages, currentPage + 2);
+
+                if (startPage > 1) {
+                    paginationControls.appendChild(createPageItem(1));
+                    if (startPage > 2) {
+                        var ellipsis = document.createElement('li');
+                        ellipsis.className = 'page-item disabled';
+                        ellipsis.innerHTML = '<span class="page-link border-0">...</span>';
+                        paginationControls.appendChild(ellipsis);
+                    }
+                }
+
+                for (var p = startPage; p <= endPage; p++) {
+                    paginationControls.appendChild(createPageItem(p));
+                }
+
+                if (endPage < totalPages) {
+                    if (endPage < totalPages - 1) {
+                        var ellipsis2 = document.createElement('li');
+                        ellipsis2.className = 'page-item disabled';
+                        ellipsis2.innerHTML = '<span class="page-link border-0">...</span>';
+                        paginationControls.appendChild(ellipsis2);
+                    }
+                    paginationControls.appendChild(createPageItem(totalPages));
+                }
+
+                // Sonraki Butonu
+                var nextLi = document.createElement('li');
+                nextLi.className = 'page-item ' + (currentPage === totalPages ? 'disabled' : '');
+                nextLi.innerHTML = '<a class="page-link" href="javascript:void(0)" aria-label="Sonraki"><i class="bi bi-chevron-right"></i></a>';
+                nextLi.addEventListener('click', function () {
+                    if (currentPage < totalPages) {
+                        currentPage++;
+                        renderPage();
+                        scrollToTop();
+                    }
+                });
+                paginationControls.appendChild(nextLi);
+            }
+
+            function createPageItem(pageNumber) {
+                var li = document.createElement('li');
+                li.className = 'page-item ' + (currentPage === pageNumber ? 'active' : '');
+                li.innerHTML = '<a class="page-link" href="javascript:void(0)">' + pageNumber + '</a>';
+                li.addEventListener('click', function () {
+                    currentPage = pageNumber;
+                    renderPage();
+                    scrollToTop();
+                });
+                return li;
+            }
+
+            function scrollToTop() {
+                var el = document.querySelector('.filter-panel');
+                if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+
+            function resetFilters() {
+                if (searchInput) searchInput.value = '';
+                if (selectCountry) selectCountry.value = '';
+                if (selectLayer) selectLayer.value = 'all';
+                applyFilters();
+            }
+
+            // Olay Dinleyicileri (Event Listeners)
             if (searchInput) {
-                searchInput.addEventListener('input', applyFilters);
+                var debounceTimer;
+                searchInput.addEventListener('input', function () {
+                    clearTimeout(debounceTimer);
+                    debounceTimer = setTimeout(applyFilters, 150);
+                });
             }
 
-            filterButtons.forEach(function (btn) {
-                btn.addEventListener('click', function () {
-                    filterButtons.forEach(function (b) { b.classList.remove('active'); });
-                    this.classList.add('active');
-                    activeFilter = this.getAttribute('data-filter');
+            if (btnClearSearch) {
+                btnClearSearch.addEventListener('click', function () {
+                    if (searchInput) searchInput.value = '';
                     applyFilters();
                 });
-            });
-        });
+            }
+
+            if (selectCountry) selectCountry.addEventListener('change', applyFilters);
+            if (selectLayer) selectLayer.addEventListener('change', applyFilters);
+
+            if (selectPageSize) {
+                selectPageSize.addEventListener('change', function () {
+                    pageSize = parseInt(this.value, 10) || 12;
+                    currentPage = 1;
+                    renderPage();
+                });
+            }
+
+            if (btnResetAll) btnResetAll.addEventListener('click', resetFilters);
+            if (btnResetInner) btnResetInner.addEventListener('click', resetFilters);
+
+            // Görünüm Değiştiriciler
+            if (btnViewGrid && btnViewList) {
+                btnViewGrid.addEventListener('click', function () {
+                    currentView = 'grid';
+                    btnViewGrid.classList.add('active');
+                    btnViewList.classList.remove('active');
+                    if (gridContainer) gridContainer.classList.remove('d-none');
+                    if (listContainer) listContainer.classList.add('d-none');
+                    renderPage();
+                });
+
+                btnViewList.addEventListener('click', function () {
+                    currentView = 'list';
+                    btnViewList.classList.add('active');
+                    btnViewGrid.classList.remove('active');
+                    if (gridContainer) gridContainer.classList.add('d-none');
+                    if (listContainer) listContainer.classList.remove('d-none');
+                    renderPage();
+                });
+            }
+
+            // Başlat
+            initItems();
+            renderPage();
+        })();
     </script>
 }
