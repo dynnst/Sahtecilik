@@ -90,6 +90,94 @@ namespace Sahtecilik
             catch { }
         }
 
+        protected void Application_AuthenticateRequest(object sender, EventArgs e)
+        {
+            try
+            {
+                if (Context.User != null && Context.User.Identity != null && Context.User.Identity.IsAuthenticated)
+                    return;
+
+                string ssoToken = Request.QueryString["ssoToken"];
+                if (string.IsNullOrWhiteSpace(ssoToken))
+                {
+                    var cookie = Request.Cookies["Token"];
+                    if (cookie != null && !string.IsNullOrWhiteSpace(cookie.Value))
+                    {
+                        ssoToken = cookie.Value;
+                    }
+                }
+
+                if (!string.IsNullOrWhiteSpace(ssoToken))
+                {
+                    ssoToken = ssoToken.Trim();
+                    var tokenAlt1 = ssoToken.Contains("+") ? ssoToken.Replace("+", " ") : ssoToken.Replace(" ", "+");
+                    var tokenAlt2 = HttpUtility.UrlDecode(ssoToken);
+                    var cutoffTime = DateTime.Now.AddHours(-12);
+
+                    using (var db = new CezaDbContext())
+                    {
+                        var tokenRecord = db.E_Tokens
+                            .FirstOrDefault(t => (t.fldToken == ssoToken || t.fldToken == tokenAlt1 || t.fldToken == tokenAlt2) &&
+                                                 t.fldDateTime >= cutoffTime);
+
+                        if (tokenRecord != null && tokenRecord.fldUserId.HasValue)
+                        {
+                            var user = db.E_Users.FirstOrDefault(u => u.fldId == tokenRecord.fldUserId.Value &&
+                                (u.IsActive == null || u.IsActive == true) &&
+                                u.fldActive != "0");
+
+                            if (user != null)
+                            {
+                                var issuedAt = DateTime.Now;
+                                var expiresAt = issuedAt.AddHours(12);
+                                string userRole = user.Role ?? "Student";
+
+                                var authTicket = new FormsAuthenticationTicket(
+                                    version: 1,
+                                    name: user.fldSicil,
+                                    issueDate: issuedAt,
+                                    expiration: expiresAt,
+                                    isPersistent: false,
+                                    userData: userRole
+                                );
+
+                                string encryptedTicket = FormsAuthentication.Encrypt(authTicket);
+                                var authCookie = new HttpCookie(FormsAuthentication.FormsCookieName, encryptedTicket)
+                                {
+                                    HttpOnly = true,
+                                    Secure = FormsAuthentication.RequireSSL
+                                };
+                                Response.Cookies.Add(authCookie);
+
+                                var identity = new System.Security.Principal.GenericIdentity(user.fldSicil);
+                                var principal = new System.Security.Principal.GenericPrincipal(identity, new[] { userRole });
+                                Context.User = principal;
+                                System.Threading.Thread.CurrentPrincipal = principal;
+
+                                Context.Items["SsoUser"] = user;
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+        }
+
+        protected void Application_PostAcquireRequestState(object sender, EventArgs e)
+        {
+            try
+            {
+                if (Context.Items["SsoUser"] is Sahtecilik.Models.E_User user && Session != null)
+                {
+                    Session["UserFullName"] = $"{user.fldName} {user.fldLastName}".Trim();
+                    Session["UserRole"] = user.Role ?? "Student";
+                    Session["UserGate"] = user.fldBorder;
+                    Session["UserSicil"] = user.fldSicil;
+                }
+            }
+            catch { }
+        }
+
         // Rol bilgisini authentication cookie'sinden çıkart
         protected void Application_PostAuthenticateRequest(Object sender, EventArgs e)
         {

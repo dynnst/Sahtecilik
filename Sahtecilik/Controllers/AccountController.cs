@@ -46,6 +46,22 @@ namespace Sahtecilik.Controllers
             try
             {
                 string rawToken = Request.QueryString["ssoToken"];
+                
+                // ReturnUrl içinde URL-encode edilmiş ssoToken varsa onu da ayıkla
+                if (string.IsNullOrWhiteSpace(rawToken) && !string.IsNullOrWhiteSpace(returnUrl))
+                {
+                    try
+                    {
+                        var qIdx = returnUrl.IndexOf('?');
+                        if (qIdx >= 0 && qIdx < returnUrl.Length - 1)
+                        {
+                            var parsedQs = HttpUtility.ParseQueryString(returnUrl.Substring(qIdx + 1));
+                            rawToken = parsedQs["ssoToken"];
+                        }
+                    }
+                    catch { }
+                }
+
                 if (string.IsNullOrWhiteSpace(rawToken))
                 {
                     var tokenCookie = Request.Cookies["Token"];
@@ -58,11 +74,16 @@ namespace Sahtecilik.Controllers
                 if (!string.IsNullOrWhiteSpace(rawToken))
                 {
                     rawToken = rawToken.Trim();
-                    var tokenAlt = rawToken.Contains("+") ? rawToken.Replace("+", " ") : rawToken.Replace(" ", "+");
+                    var tokenAlt1 = rawToken.Contains("+") ? rawToken.Replace("+", " ") : rawToken.Replace(" ", "+");
+                    var tokenAlt2 = HttpUtility.UrlDecode(rawToken);
+
+                    // EF6: DateTime.Now.AddHours(...) metodu LINQ to Entities ifadesi içinde
+                    // SQL'e çevrilemediğinden (NotSupportedException fırlattığından) dışarıda hesaplanmalıdır!
+                    var cutoffTime = DateTime.Now.AddHours(-12);
 
                     var tokenRecord = _cezaContext.E_Tokens
-                        .FirstOrDefault(t => (t.fldToken == rawToken || t.fldToken == tokenAlt) &&
-                                             t.fldDateTime >= DateTime.Now.AddHours(-12));
+                        .FirstOrDefault(t => (t.fldToken == rawToken || t.fldToken == tokenAlt1 || t.fldToken == tokenAlt2) &&
+                                             t.fldDateTime >= cutoffTime);
 
                     if (tokenRecord != null && tokenRecord.fldUserId.HasValue)
                     {
