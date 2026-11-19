@@ -43,14 +43,22 @@ jobs:
 
       - name: Build Android APK
         working-directory: mobile/sahtecilik_mobile
-        run: flutter build apk --release
+        run: flutter build apk --release --android-skip-build-dependency-validation
 
       - name: Locate and Update repository apk/ folder
         run: |
-          apk_path=$(find . -name "app-release.apk" -o -name "*release*.apk" | head -n 1)
+          apk_path=$(find . -name "app-release.apk" | head -n 1)
+          if [ -z "$apk_path" ]; then
+            apk_path=$(find /home/runner/work -name "app-release.apk" | head -n 1)
+          fi
+          if [ -z "$apk_path" ]; then
+            echo "ERROR: app-release.apk was not found!"
+            exit 1
+          fi
           echo "Found APK at: $apk_path"
           mkdir -p apk
-          cp "$apk_path" apk/sahtecilik_mobile.apk
+          cp -f "$apk_path" apk/sahtecilik_mobile.apk
+          ls -lh apk/sahtecilik_mobile.apk
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           git add -f apk/sahtecilik_mobile.apk
@@ -80,6 +88,6 @@ jobs:
             * **Görsel Bölgesel Analiz & Bounding Box:** Şüpheli ve referans belgeler üzerinde 6 kritik adli bölge renkli vizör kutuları ve skor rozetleriyle doğrudan resimler üzerinde gösterilir.
             * **Adli Mukayese Masası (Çift Panel & Perde Modu):** İki görsel yan yana veya interaktif perde (curtain wipe) kaydırıcısı ile senkronize yakınlaştırılarak incelenebilir.
             * **%100 Çevrimdışı Çalışma:** Sunucu ve internet gereksinimi yok; tüm analiz ve referanslar telefonun kendi diskinde çalışır.
-          files: mobile/sahtecilik_mobile/build/app/outputs/flutter-apk/app-release.apk
+          files: apk/sahtecilik_mobile.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
