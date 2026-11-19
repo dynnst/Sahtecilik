@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -17,16 +17,86 @@ namespace Sahtecilik.ReaderBridge
     {
         private const int Port = 41102;
         private static HttpListener _listener;
-        private static bool _isRunning = true;
+        private static volatile bool _isRunning = true;
         private static string _resolved3mBinDir = null;
+        private static dynamic _regulaReader = null;
+        private static readonly object _logFileLock = new object();
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        private static extern IntPtr GetConsoleWindow();
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        private static extern bool FreeConsole();
+
+        private const int SW_HIDE = 0;
+
+        private static void Log(string message)
+        {
+            try
+            {
+                Console.WriteLine(message);
+            }
+            catch { }
+
+            try
+            {
+                string logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EgmReaderBridge");
+                if (!Directory.Exists(logDir)) Directory.CreateDirectory(logDir);
+
+                string logPath = Path.Combine(logDir, "bridge.log");
+                lock (_logFileLock)
+                {
+                    var logFile = new FileInfo(logPath);
+                    if (logFile.Exists && logFile.Length > 2 * 1024 * 1024)
+                    {
+                        File.WriteAllText(logPath, "");
+                    }
+
+                    File.AppendAllText(logPath, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff ") + message + Environment.NewLine, Encoding.UTF8);
+                }
+            }
+            catch { }
+        }
 
         static void Main(string[] args)
         {
+            // Komut penceresini (CMD siyah ekranını) arka planda tamamen gizle - Kullanıcıyı tedirgin etmez
+            try
+            {
+                IntPtr hWnd = GetConsoleWindow();
+                if (hWnd != IntPtr.Zero)
+                {
+                    ShowWindow(hWnd, SW_HIDE);
+                }
+                FreeConsole();
+            }
+            catch { }
+
+            AppDomain.CurrentDomain.UnhandledException += (s, e) =>
+            {
+                try
+                {
+                    string logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EgmReaderBridge");
+                    if (!Directory.Exists(logDir)) Directory.CreateDirectory(logDir);
+                    File.AppendAllText(Path.Combine(logDir, "bridge_error.log"), DateTime.Now.ToString("s") + " [FATAL] " + e.ExceptionObject + Environment.NewLine);
+                }
+                catch { }
+            };
+
+            if (args.Any(IsBridgeStopCommand))
+            {
+                RequestBridgeStop();
+                return;
+            }
+
             EnsureAutoStartInstalled();
             RegisterProtocolInHkcu();
             KillConflictingWedges();
 
-            if (!Environment.UserInteractive)
+            if (!Environment.UserInteractive && (args.Length > 0 && args[0] == "--service"))
             {
                 ServiceBase.Run(new EgmBridgeService());
                 return;
@@ -40,76 +110,64 @@ namespace Sahtecilik.ReaderBridge
                     // Başka bir EgmReaderBridge örneği zaten arka planda çalışıyor!
                     return;
                 }
-            Console.OutputEncoding = Encoding.UTF8;
-            Console.Title = "EGM Optik Okuyucu Köprüsü (3M / Regula) - Port " + Port;
+                try { Console.OutputEncoding = Encoding.UTF8; } catch { }
+                try { Console.Title = "EGM Optik Okuyucu Köprüsü (3M / Regula) - Port " + Port; } catch { }
 
-            Console.WriteLine("====================================================================");
-            Console.WriteLine("  EGM ADLİ BELGE VE PASAPORT İNCELEME SİSTEMİ");
-            Console.WriteLine("  Masaüstü Optik Okuyucu Donanım Köprüsü (3M & Regula)");
-            Console.WriteLine("====================================================================");
+                Log("====================================================================");
+                Log("  EGM ADLİ BELGE VE PASAPORT İNCELEME SİSTEMİ");
+                Log("  Masaüstü Optik Okuyucu Donanım Köprüsü (3M & Regula)");
+                Log("====================================================================");
 
-            _resolved3mBinDir = Find3mSdkBinDir();
-            if (_resolved3mBinDir != null)
-            {
-                Console.WriteLine("  [✓] 3M / Gemalto / Thales SDK Dizini: " + _resolved3mBinDir);
-                AppDomain.CurrentDomain.AssemblyResolve += (s, e) =>
+                _resolved3mBinDir = Find3mSdkBinDir();
+                if (_resolved3mBinDir != null)
                 {
-                    try
+                    Log("  [✓] 3M / Gemalto / Thales SDK Dizini: " + _resolved3mBinDir);
+                    AppDomain.CurrentDomain.AssemblyResolve += (s, e) =>
                     {
-                        var name = new AssemblyName(e.Name).Name;
-                        var p = Path.Combine(_resolved3mBinDir, name + ".dll");
-                        if (File.Exists(p)) return Assembly.LoadFrom(p);
-                    }
-                    catch { }
-                    return null;
-                };
-            }
-            else
-            {
-                Console.WriteLine("  [!] 3M SDK bu bilgisayarda bulunamadı.");
-            }
+                        try
+                        {
+                            var name = new AssemblyName(e.Name).Name;
+                            var p = Path.Combine(_resolved3mBinDir, name + ".dll");
+                            if (File.Exists(p)) return Assembly.LoadFrom(p);
+                        }
+                        catch { }
+                        return null;
+                    };
+                }
+                else
+                {
+                    Log("  [!] 3M SDK bu bilgisayarda bulunamadı.");
+                }
 
-            // Regula kontrolü
-            bool hasRegula = false;
-            try
-            {
-                Type t = Type.GetTypeFromProgID("READERDEMO.RegulaReader");
-                if (t == null) t = Type.GetTypeFromCLSID(new Guid("F4E2014F-3E2A-4FCF-BA56-EB86B73F30FB"));
-                hasRegula = (t != null);
-            }
-            catch { }
-            Console.WriteLine(hasRegula ? "  [✓] Regula SDK (COM): Kurulu ve Hazır" : "  [!] Regula SDK bulunamadı.");
+                // Regula kontrolü
+                bool hasRegula = false;
+                try
+                {
+                    Type t = Type.GetTypeFromProgID("READERDEMO.RegulaReader");
+                    if (t == null) t = Type.GetTypeFromCLSID(new Guid("F4E2014F-3E2A-4FCF-BA56-EB86B73F30FB"));
+                    hasRegula = (t != null);
+                }
+                catch { }
+                Log(hasRegula ? "  [✓] Regula SDK (COM): Kurulu ve Hazır" : "  [!] Regula SDK bulunamadı.");
 
-            Console.WriteLine("--------------------------------------------------------------------");
+                Log("--------------------------------------------------------------------");
 
-            StartHttpServer();
+                StartHttpServer();
 
-            Console.WriteLine("  [🟢 AKTİF] Köprü http://127.0.0.1:" + Port + "/ adresinde dinleniyor.");
-            Console.WriteLine("  Merkezi sunucudaki web sayfası (76 vb.) masanızdaki okuyucuya doğrudan erişebilir.");
-            Console.WriteLine("  (Bu pencereyi simge durumuna küçültebilirsiniz. Çıkmak için 'Q' veya Ctrl+C basınız.)");
-            Console.WriteLine("====================================================================");
+                Log("  [🟢 AKTİF] Köprü http://127.0.0.1:" + Port + "/ adresinde dinleniyor.");
+                Log("  Merkezi sunucudaki web sayfası (76 vb.) masanızdaki okuyucuya doğrudan erişebilir.");
+                Log("====================================================================");
+
+                // Cihazları arka planda önceden ısıt/hazırla (warm-up)
+                ThreadPool.QueueUserWorkItem((s) =>
+                {
+                    try { if (_resolved3mBinDir != null) Ensure3mInitialised(); } catch { }
+                    try { EnsureRegulaConnected(); } catch { }
+                });
 
             while (_isRunning)
             {
-                try
-                {
-                    if (Console.IsInputRedirected)
-                    {
-                        Thread.Sleep(2000);
-                        continue;
-                    }
-                    var key = Console.ReadKey(true);
-                    if (key.Key == ConsoleKey.Q)
-                    {
-                        _isRunning = false;
-                        break;
-                    }
-                }
-                catch
-                {
-                    // Arka planda konsolsuz (silent background daemon) çalışırken
-                    Thread.Sleep(2000);
-                }
+                Thread.Sleep(2000);
             }
 
             StopHttpServer();
@@ -130,7 +188,7 @@ namespace Sahtecilik.ReaderBridge
             }
             catch (Exception ex)
             {
-                Console.WriteLine("  [X] HTTP Dinleyici başlatılamadı: " + ex.Message);
+                Log("  [X] HTTP Dinleyici başlatılamadı: " + ex.Message);
             }
         }
 
@@ -154,6 +212,11 @@ namespace Sahtecilik.ReaderBridge
                     };
                 }
                 StartHttpServer();
+                ThreadPool.QueueUserWorkItem((s) =>
+                {
+                    try { if (_resolved3mBinDir != null) Ensure3mInitialised(); } catch { }
+                    try { EnsureRegulaConnected(); } catch { }
+                });
             }
             catch { }
         }
@@ -168,8 +231,30 @@ namespace Sahtecilik.ReaderBridge
         {
             try
             {
-                _listener?.Stop();
-                _listener?.Close();
+                if (_listener != null)
+                {
+                    _listener.Stop();
+                    _listener.Close();
+                }
+            }
+            catch { }
+
+            try
+            {
+                if (MMM.Readers.FullPage.Reader.IsInitialised())
+                {
+                    MMM.Readers.FullPage.Reader.Shutdown();
+                }
+            }
+            catch { }
+
+            try
+            {
+                if (_regulaReader != null)
+                {
+                    _regulaReader.Disconnect();
+                    _regulaReader = null;
+                }
             }
             catch { }
         }
@@ -211,10 +296,25 @@ namespace Sahtecilik.ReaderBridge
 
             string rawPath = (req.Url.AbsolutePath ?? "/").ToLowerInvariant();
             string responseJson = "";
+            bool stopAfterResponse = false;
 
             try
             {
-                if (rawPath.Contains("status"))
+                if (rawPath.TrimEnd('/') == "/stop")
+                {
+                    // Only the local protocol handler may stop the bridge. Browser pages carry Origin.
+                    if (!req.HttpMethod.Equals("POST", StringComparison.OrdinalIgnoreCase) ||
+                        !string.IsNullOrEmpty(req.Headers["Origin"]))
+                    {
+                        resp.StatusCode = (int)HttpStatusCode.Forbidden;
+                        resp.Close();
+                        return;
+                    }
+
+                    responseJson = "{\"success\":true,\"stopping\":true}";
+                    stopAfterResponse = true;
+                }
+                else if (rawPath.Contains("status"))
                 {
                     responseJson = "{\"success\":true,\"isRunning\":true,\"message\":\"EGM Optik Okuyucu Köprüsü Aktif\",\"port\":" + Port + "}";
                 }
@@ -244,43 +344,160 @@ namespace Sahtecilik.ReaderBridge
             {
                 try { resp.Close(); } catch { }
             }
+
+            if (stopAfterResponse)
+            {
+                ThreadPool.QueueUserWorkItem((state) =>
+                {
+                    Thread.Sleep(300);
+                    Log("  -> Kullanıcı isteğiyle optik okuyucu köprüsü durduruluyor.");
+                    _isRunning = false;
+                    StopHttpServer();
+                });
+            }
+        }
+
+        private static bool IsBridgeStopCommand(string arg)
+        {
+            return !string.IsNullOrEmpty(arg) &&
+                (arg.Equals("--stop", StringComparison.OrdinalIgnoreCase) ||
+                 arg.StartsWith("egm-reader://stop", StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static void RequestBridgeStop()
+        {
+            try
+            {
+                var request = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + Port + "/stop");
+                request.Method = "POST";
+                request.ContentLength = 0;
+                request.Timeout = 3000;
+                using (var response = (HttpWebResponse)request.GetResponse()) { }
+            }
+            catch { }
         }
 
         private static readonly object _scanLock = new object();
+
+        private static bool CheckIf3mUsbPlugged()
+        {
+            try
+            {
+                using (var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\usbscan\Enum"))
+                {
+                    if (key != null)
+                    {
+                        int count = 0;
+                        object cntObj = key.GetValue("Count");
+                        if (cntObj is int) count = (int)cntObj;
+                        else if (cntObj != null) int.TryParse(cntObj.ToString(), out count);
+                        return count > 0;
+                    }
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        private static bool CheckIfRegulaUsbPlugged()
+        {
+            try
+            {
+                using (var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\RglCamera\Enum"))
+                {
+                    if (key != null)
+                    {
+                        int count = 0;
+                        object cntObj = key.GetValue("Count");
+                        if (cntObj is int) count = (int)cntObj;
+                        else if (cntObj != null) int.TryParse(cntObj.ToString(), out count);
+                        return count > 0;
+                    }
+                }
+            }
+            catch { }
+            return false;
+        }
 
         private static string PerformScan(string requestedDevice)
         {
             lock (_scanLock)
             {
-                Console.WriteLine("\n[" + DateTime.Now.ToString("HH:mm:ss") + "] Tarama isteği alındı (Talep: " + requestedDevice + ")...");
+                Log("\n[" + DateTime.Now.ToString("HH:mm:ss") + "] Hızlı MRZ tarama isteği alındı (Talep: " + requestedDevice + ")...");
 
-                // 1. Önce 3M / Gemalto / Thales donanımını dene
-                if (requestedDevice == "3m" || requestedDevice == "auto")
+                // 1. Doğrudan cihaz seçimi (3M / Thales)
+                if (requestedDevice == "3m" || requestedDevice == "thales")
                 {
+                    if (!CheckIf3mUsbPlugged())
+                    {
+                        Log("  -> 3M okuyucu USB bağlantısı bulunamadı.");
+                        return "{\"success\":false,\"message\":\"3M / Thales okuyucu USB bağlantısı algılanamadı. Lütfen cihazın bilgisayara takılı ve açık olduğundan emin olunuz.\"}";
+                    }
+
                     if (_resolved3mBinDir != null)
                     {
-                        string res3m = TryScan3M();
+                        string res3m = TryScan3M(1500);
                         if (!string.IsNullOrEmpty(res3m) && res3m.Contains("\"success\":true"))
                         {
-                            Console.WriteLine("  -> 3M Cihazından başarıyla okundu!");
+                            Log("  -> 3M / Thales Cihazından başarıyla okundu!");
                             return res3m;
                         }
                     }
+                    return "{\"success\":false,\"message\":\"3M / Thales okuyucudan pasaport veya kimlik okunamadı. Lütfen belgenin okuyucu camına tam yerleştirildiğinden emin olunuz.\"}";
                 }
-
-                // 2. Ardından Regula Document Reader dene
-                if (requestedDevice == "regula" || requestedDevice == "auto")
+                // 1b. Doğrudan cihaz seçimi (Regula)
+                else if (requestedDevice == "regula")
                 {
-                    string resRegula = TryScanRegula();
+                    if (!CheckIfRegulaUsbPlugged())
+                    {
+                        Log("  -> Regula okuyucu USB bağlantısı bulunamadı.");
+                        return "{\"success\":false,\"message\":\"Regula okuyucu USB bağlantısı algılanamadı. Lütfen cihazın bilgisayara takılı ve açık olduğundan emin olunuz.\"}";
+                    }
+
+                    string resRegula = TryScanRegula(1500);
                     if (!string.IsNullOrEmpty(resRegula) && resRegula.Contains("\"success\":true"))
                     {
-                        Console.WriteLine("  -> Regula Cihazından başarıyla okundu!");
+                        Log("  -> Regula Cihazından başarıyla okundu!");
                         return resRegula;
+                    }
+                    return "{\"success\":false,\"message\":\"Regula okuyucudan pasaport veya kimlik okunamadı. Lütfen belgenin okuyucu camına tam yerleştirildiğinden emin olunuz.\"}";
+                }
+
+                // 2. requestedDevice == "auto" (Akıllı Otomatik Algılama Modu):
+                // Masadaki hangi okuyucuda belge varsa anında algılayıp okur!
+                bool is3mPlugged = CheckIf3mUsbPlugged();
+                bool isRegulaPlugged = CheckIfRegulaUsbPlugged();
+
+                if (!is3mPlugged && !isRegulaPlugged)
+                {
+                    Log("  -> USB üzerinde takılı 3M veya Regula optik okuyucu algılanamadı.");
+                    return "{\"success\":false,\"message\":\"Bilgisayara bağlı aktif bir optik okuyucu (3M veya Regula) bulunamadı. Lütfen cihazın USB bağlantısını ve güç kablosunu kontrol ediniz.\"}";
+                }
+
+                // 3M cihazı takılıysa 3M'i dene (1200ms belge bekleme payı)
+                if (is3mPlugged && _resolved3mBinDir != null)
+                {
+                    string res3m = TryScan3M(1200);
+                    if (!string.IsNullOrEmpty(res3m) && res3m.Contains("\"success\":true"))
+                    {
+                        Log("  -> [Otomatik] 3M / Thales Cihazından başarıyla okundu!");
+                        return res3m;
                     }
                 }
 
-                Console.WriteLine("  -> Cihazdan görüntü alınamadı.");
-                return "{\"success\":false,\"message\":\"Masanızdaki 3M veya Regula optik okuyucudan veri alınamadı. Lütfen belgenin okuyucu camına düzgün yerleştirildiğinden ve cihazın açık olduğundan emin olunuz.\"}";
+                // Regula takılıysa Regula'yı dene (1200ms belge bekleme payı)
+                if (isRegulaPlugged)
+                {
+                    string resReg = TryScanRegula(1200);
+                    if (!string.IsNullOrEmpty(resReg) && resReg.Contains("\"success\":true"))
+                    {
+                        Log("  -> [Otomatik] Regula Cihazından başarıyla okundu!");
+                        return resReg;
+                    }
+                }
+
+                Log("  -> Cihazdan görüntü/veri alınamadı.");
+                return "{\"success\":false,\"message\":\"Masanızdaki optik okuyucudan (3M veya Regula) pasaport veya kimlik okunamadı. Lütfen belgenin okuyucu camına tam yerleştirildiğinden ve cihazın açık olduğundan emin olunuz.\"}";
             }
         }
 
@@ -288,6 +505,7 @@ namespace Sahtecilik.ReaderBridge
         {
             try
             {
+                bool killed = false;
                 foreach (var p in Process.GetProcesses())
                 {
                     try
@@ -296,244 +514,86 @@ namespace Sahtecilik.ReaderBridge
                         if (name.Contains("outputwedge") || (name.Contains("wedge") && !name.Contains("bridge")))
                         {
                             p.Kill();
+                            killed = true;
                         }
                     }
                     catch { }
                 }
+                if (killed) Thread.Sleep(200);
             }
             catch { }
         }
 
-        private static string TryScan3M()
+        private static bool Ensure3mInitialised()
         {
             try
             {
-                // 3M OutputWedge donanım portunu meşgul ediyorsa veya hata popup'ı verdiyse kapat
-                KillConflictingWedges();
-                Thread.Sleep(350);
-
-                try
+                if (MMM.Readers.FullPage.Reader.IsInitialised())
                 {
-                    MMM.Readers.FullPage.Reader.EnableLogging(false, 0, 0, "ReaderBridge.log");
-                    var initRes = MMM.Readers.FullPage.Reader.Initialise(null, null, null, null, false, false);
-                    if (initRes != MMM.Readers.ErrorCode.NO_ERROR_OCCURRED)
-                    {
-                        return null;
-                    }
+                    return true;
+                }
 
-                    // USB donanım el sıkışması ve hazır olma kontrolü (maks 3 saniye)
-                    bool isInit = false;
-                    for (int i = 0; i < 15; i++)
-                    {
-                        if (MMM.Readers.FullPage.Reader.IsInitialised())
-                        {
-                            isInit = true;
-                            break;
-                        }
-                        Thread.Sleep(200);
-                    }
+                KillConflictingWedges();
+                MMM.Readers.FullPage.Reader.EnableLogging(false, 0, 0, "ReaderBridge.log");
+                var initRes = MMM.Readers.FullPage.Reader.Initialise(null, null, null, null, false, false);
+                Log("  -> 3M Initialise sonucu: " + initRes);
+                if (initRes != MMM.Readers.ErrorCode.NO_ERROR_OCCURRED)
+                {
+                    return false;
+                }
 
-                    if (!isInit) return null;
-
-                    // Cihaz veri gönderme ve görsel yakalama ayarlarını kesinleştir (VIS, UV, IR, Fotoğraf)
-                    try
-                    {
-                        MMM.Readers.FullPage.ReaderSettings settings;
-                        if (MMM.Readers.FullPage.Reader.GetSettings(out settings) == MMM.Readers.ErrorCode.NO_ERROR_OCCURRED)
-                        {
-                            var dataSend = settings.puDataToSend;
-                            dataSend.send |= (0x000001 | 0x000002 | 0x000004 | 0x000008 | 0x000010 | 0x000020 | 0x002000);
-                            dataSend.enabled = 1;
-                            settings.puDataToSend = dataSend;
-
-                            var imgSet = settings.puImageSettings;
-                            imgSet.faceFind = true;
-                            imgSet.faceFindPassport = true;
-                            settings.puImageSettings = imgSet;
-
-                            MMM.Readers.FullPage.Reader.UpdateSettings(settings);
-                        }
-                    }
-                    catch { }
-
-                    // Belgenin okuyucu camına yerleştirilmesini bekle (maksimum 4 saniye payı)
-                    for (int waitDoc = 0; waitDoc < 16; waitDoc++)
-                    {
-                        if (MMM.Readers.FullPage.Reader.IsDocumentOnWindow()) break;
-                        Thread.Sleep(250);
-                    }
-
-                    var readRes = MMM.Readers.FullPage.Reader.ReadDocument();
-                    if (readRes != MMM.Readers.ErrorCode.NO_ERROR_OCCURRED)
-                    {
-                        Thread.Sleep(400);
-                        readRes = MMM.Readers.FullPage.Reader.ReadDocument();
-                    }
-
-                    if (readRes != MMM.Readers.ErrorCode.NO_ERROR_OCCURRED)
-                    {
-                        MMM.Readers.FullPage.Reader.Shutdown();
-                        return "{\"success\":false,\"message\":\"3M cihazı belgeyi algılayamadı. Lütfen pasaportu veya kimliği okuyucu camına tam yerleştiriniz.\"}";
-                    }
-
-                    string visBase64 = Get3mImageBase64(MMM.Readers.FullPage.DataType.CD_IMAGEVIS);
-                    string uvBase64 = Get3mImageBase64(MMM.Readers.FullPage.DataType.CD_IMAGEUV);
-                    string irBase64 = Get3mImageBase64(MMM.Readers.FullPage.DataType.CD_IMAGEIR);
-                    string photoBase64 = Get3mImageBase64(MMM.Readers.FullPage.DataType.CD_IMAGEPHOTO);
-                    string coaxVisBase64 = Get3mImageBase64(MMM.Readers.FullPage.DataType.CD_IMAGECOAXVIS);
-
-                    string docType = "", line1 = "", line2 = "", line3 = "";
-                    string rawMrz = "";
-                    MMM.Readers.CodelineData? clData = null;
-                    object codelineObj = null;
-                    if (MMM.Readers.FullPage.Reader.GetData(MMM.Readers.FullPage.DataType.CD_CODELINE_DATA, ref codelineObj) == MMM.Readers.ErrorCode.NO_ERROR_OCCURRED && codelineObj != null)
+                for (int i = 0; i < 20; i++)
+                {
+                    if (MMM.Readers.FullPage.Reader.IsInitialised())
                     {
                         try
                         {
-                            var parsedCl = (MMM.Readers.CodelineData)codelineObj;
-                            clData = parsedCl;
-                            docType = parsedCl.DocType ?? "";
-                            line1 = parsedCl.Line1 ?? "";
-                            line2 = parsedCl.Line2 ?? "";
-                            line3 = parsedCl.Line3 ?? "";
-                            rawMrz = parsedCl.Data ?? "";
-                        }
-                        catch { }
-                    }
-
-                    // Fallback to CD_CODELINE if line1 is empty
-                    if (string.IsNullOrEmpty(line1) && string.IsNullOrEmpty(rawMrz))
-                    {
-                        try
-                        {
-                            object rawCl = null;
-                            if (MMM.Readers.FullPage.Reader.GetData(MMM.Readers.FullPage.DataType.CD_CODELINE, ref rawCl) == MMM.Readers.ErrorCode.NO_ERROR_OCCURRED && rawCl != null)
+                            MMM.Readers.FullPage.ReaderSettings settings;
+                            if (MMM.Readers.FullPage.Reader.GetSettings(out settings) == MMM.Readers.ErrorCode.NO_ERROR_OCCURRED)
                             {
-                                string str = rawCl.ToString() ?? "";
-                                rawMrz = str;
-                                var spl = str.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-                                if (spl.Length > 0) line1 = spl[0].Trim();
-                                if (spl.Length > 1) line2 = spl[1].Trim();
-                                if (spl.Length > 2) line3 = spl[2].Trim();
+                                var dataSend = settings.puDataToSend;
+                                dataSend.send |= (0x000001 | 0x000004 | 0x000010 | 0x000020);
+                                dataSend.send &= ~(0x000002 | 0x002000);
+                                dataSend.enabled = 1;
+                                settings.puDataToSend = dataSend;
+
+                                var imgSet = settings.puImageSettings;
+                                imgSet.faceFind = false;
+                                imgSet.faceFindPassport = false;
+                                settings.puImageSettings = imgSet;
+
+                                MMM.Readers.FullPage.Reader.UpdateSettings(settings);
                             }
                         }
                         catch { }
+
+                        return true;
                     }
-
-                    MMM.Readers.FullPage.Reader.Shutdown();
-
-                    // ICAO 9303 / MRZ alanlarını ayrıştır
-                    var mrzInfo = ParseMrzData(line1, line2, line3, rawMrz, clData);
-
-                    // Filigran ve Mikrobaskı katmanlarını türet
-                    string watermarkBase64 = ExtractWatermark(visBase64, irBase64, coaxVisBase64);
-                    string microBase64 = ExtractMicroprint(visBase64);
-
-                    var sb = new StringBuilder();
-                    sb.Append("{");
-                    sb.Append("\"success\":true,");
-                    sb.Append("\"deviceName\":\"3M Cogent / Gemalto (Masaüstü)\",");
-                    sb.AppendFormat("\"docType\":{0},", EscapeJson(mrzInfo.DocType));
-                    sb.AppendFormat("\"line1\":{0},", EscapeJson(line1));
-                    sb.AppendFormat("\"line2\":{0},", EscapeJson(line2));
-                    sb.AppendFormat("\"line3\":{0},", EscapeJson(line3));
-                    sb.AppendFormat("\"rawMrz\":{0},", EscapeJson(mrzInfo.RawMrz));
-                    sb.AppendFormat("\"documentNumber\":{0},", EscapeJson(mrzInfo.DocNumber));
-                    sb.AppendFormat("\"country\":{0},", EscapeJson(mrzInfo.Country));
-                    sb.AppendFormat("\"documentType\":{0},", EscapeJson(mrzInfo.DocType));
-                    sb.AppendFormat("\"fullName\":{0},", EscapeJson(mrzInfo.FullName));
-                    sb.AppendFormat("\"surname\":{0},", EscapeJson(mrzInfo.Surname));
-                    sb.AppendFormat("\"givenNames\":{0},", EscapeJson(mrzInfo.GivenNames));
-                    sb.AppendFormat("\"birthDate\":{0},", EscapeJson(mrzInfo.BirthDate));
-                    sb.AppendFormat("\"expiryDate\":{0},", EscapeJson(mrzInfo.ExpiryDate));
-                    sb.AppendFormat("\"personalNumber\":{0},", EscapeJson(mrzInfo.PersonalNumber));
-                    sb.AppendFormat("\"sex\":{0},", EscapeJson(mrzInfo.Sex));
-                    sb.AppendFormat("\"allChecksPassed\":{0},", mrzInfo.AllChecksPassed ? "true" : "false");
-                    sb.AppendFormat("\"visBase64\":{0},", EscapeJson(visBase64));
-                    sb.AppendFormat("\"uvBase64\":{0},", EscapeJson(uvBase64));
-                    sb.AppendFormat("\"irBase64\":{0},", EscapeJson(irBase64));
-                    sb.AppendFormat("\"watermarkBase64\":{0},", EscapeJson(watermarkBase64));
-                    sb.AppendFormat("\"microBase64\":{0},", EscapeJson(microBase64));
-                    sb.AppendFormat("\"photoBase64\":{0},", EscapeJson(photoBase64));
-                    sb.AppendFormat("\"coaxVisBase64\":{0}", EscapeJson(coaxVisBase64));
-                    sb.Append("}");
-
-                    return sb.ToString();
-                }
-                finally
-                {
-                    // OutputWedge'i ASLA yeniden başlatmıyoruz.
-                    // OutputWedgeSysTray kamerayı ele geçirmeye çalıştığında 536870916 ("Camera driver returned an error code")
-                    // hatasını verip ekrana popup açar ve sonraki taramaları kilitler.
-                }
-            }
-            catch
-            {
-                try { MMM.Readers.FullPage.Reader.Shutdown(); } catch { }
-                return null;
-            }
-        }
-
-        private static string Get3mImageBase64(MMM.Readers.FullPage.DataType dt)
-        {
-            try
-            {
-                object data = null;
-                var res = MMM.Readers.FullPage.Reader.GetData(dt, ref data);
-                if (res != MMM.Readers.ErrorCode.NO_ERROR_OCCURRED || data == null)
-                {
-                    return "";
-                }
-
-                if (data is Bitmap bmp)
-                {
-                    using (var ms = new MemoryStream())
-                    {
-                        var encoder = GetEncoder(ImageFormat.Jpeg);
-                        if (encoder != null)
-                        {
-                            var encParams = new EncoderParameters(1);
-                            encParams.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 88L);
-                            bmp.Save(ms, encoder, encParams);
-                        }
-                        else
-                        {
-                            bmp.Save(ms, ImageFormat.Jpeg);
-                        }
-                        return Convert.ToBase64String(ms.ToArray());
-                    }
-                }
-                else if (data is byte[] bArr && bArr.Length > 0)
-                {
-                    try
-                    {
-                        using (var inMs = new MemoryStream(bArr))
-                        using (var b = new Bitmap(inMs))
-                        using (var outMs = new MemoryStream())
-                        {
-                            b.Save(outMs, ImageFormat.Jpeg);
-                            return Convert.ToBase64String(outMs.ToArray());
-                        }
-                    }
-                    catch
-                    {
-                        return Convert.ToBase64String(bArr);
-                    }
+                    Thread.Sleep(100);
                 }
             }
             catch { }
-            return "";
+            return false;
         }
 
-        private static string TryScanRegula()
+        private static dynamic EnsureRegulaConnected()
         {
-            dynamic rr = null;
             try
             {
-                // Zombileri temizle
+                if (_regulaReader != null)
+                {
+                    bool isConn = false;
+                    try { isConn = (bool)_regulaReader.Connected; } catch { }
+                    if (isConn) return _regulaReader;
+                }
+
+                // Önceden askıda kalmış READERDEMO süreci varsa temizle (0x80080005 sunucu kilitlenmesini önler)
                 try
                 {
-                    foreach (var z in Process.GetProcessesByName("READERDEMO")) { try { z.Kill(); z.WaitForExit(600); } catch { } }
+                    foreach (var p in Process.GetProcessesByName("READERDEMO"))
+                    {
+                        try { p.Kill(); } catch { }
+                    }
                 }
                 catch { }
 
@@ -541,7 +601,7 @@ namespace Sahtecilik.ReaderBridge
                 if (comType == null) comType = Type.GetTypeFromCLSID(new Guid("F4E2014F-3E2A-4FCF-BA56-EB86B73F30FB"));
                 if (comType == null) return null;
 
-                rr = Activator.CreateInstance(comType);
+                dynamic rr = Activator.CreateInstance(comType);
                 if (rr == null) return null;
 
                 try
@@ -554,161 +614,378 @@ namespace Sahtecilik.ReaderBridge
                     rr.MinimizeOnRun = true;
                     rr.ShowTrayIcon = false;
                     rr.DoSound = false;
+
                     rr.DoReceiveImages = true;
-                    rr.DoReceiveAllScannedImages = true;
+                    rr.DoReceiveAllScannedImages = false;
                     rr.DoMRZOCR = true;
-                    rr.DoVisualOCR = true;
-                    rr.DoGraphics = true;
-                    rr.DoAuthenticity = true;
+                    rr.DoVisualOCR = false;
+                    rr.DoGraphics = false;
+                    rr.DoAuthenticity = false;
+                    rr.DoLocateDocument = true;
+                    rr.DoDocumentType = true;
                     rr.Connect();
                 }
                 catch { }
 
-                bool connected = false;
-                try { connected = (bool)rr.Connected; } catch { }
-                if (!connected) return null;
-
-                rr.GetImages();
-
-                int waited = 0;
-                while (waited < 12000)
+                for (int i = 0; i < 20; i++)
                 {
-                    bool isBusy = false;
-                    try { isBusy = (bool)rr.IsBusy; } catch { }
-                    if (!isBusy) break;
-                    Thread.Sleep(200);
-                    waited += 200;
+                    bool isConn = false;
+                    try { isConn = (bool)rr.Connected; } catch { }
+                    if (isConn)
+                    {
+                        _regulaReader = rr;
+                        return _regulaReader;
+                    }
+                    Thread.Sleep(100);
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private static string TryScan3M(int maxDocWaitMs = 1500)
+        {
+            try
+            {
+                if (!Ensure3mInitialised()) return null;
+
+                // Sensor checks can report false on some AT-series readers even when a document is present.
+                // Wait briefly for the sensor, but do not let a false result prevent ReadDocument().
+                int loops = Math.Max(1, maxDocWaitMs / 100);
+                bool docOnWindow = false;
+                for (int waitDoc = 0; waitDoc < loops; waitDoc++)
+                {
+                    if (MMM.Readers.FullPage.Reader.IsDocumentOnWindow())
+                    {
+                        docOnWindow = true;
+                        break;
+                    }
+                    Thread.Sleep(100);
+                }
+                Log("  -> 3M Belge camda var mı: " + docOnWindow);
+                if (!docOnWindow)
+                    Log("  -> Belge sensörü algılamadı; SDK ReadDocument() yine de denenecek.");
+
+                var readRes = MMM.Readers.FullPage.Reader.ReadDocument();
+                Log("  -> 3M ReadDocument sonucu: " + readRes);
+                if (readRes != MMM.Readers.ErrorCode.NO_ERROR_OCCURRED)
+                {
+                    Thread.Sleep(150);
+                    readRes = MMM.Readers.FullPage.Reader.ReadDocument();
+                    Log("  -> 3M ReadDocument tekrar: " + readRes);
                 }
 
-                string visBase64 = "", uvBase64 = "", irBase64 = "", photoBase64 = "", coaxVisBase64 = "";
-                string line1 = "", line2 = "", line3 = "";
+                string visBase64 = Get3mFastImageBase64(MMM.Readers.FullPage.DataType.CD_IMAGEVIS);
 
-                try
+                string docType = "", line1 = "", line2 = "", line3 = "";
+                string rawMrz = "";
+                MMM.Readers.CodelineData? clData = null;
+                object codelineObj = null;
+
+                for (int retry = 0; retry < 8; retry++)
                 {
-                    int imgCount = 0;
-                    try { imgCount = (int)rr.ImagesCount; } catch { }
-                    for (int i = 0; i < imgCount; i++)
+                    if (MMM.Readers.FullPage.Reader.GetData(MMM.Readers.FullPage.DataType.CD_CODELINE_DATA, ref codelineObj) == MMM.Readers.ErrorCode.NO_ERROR_OCCURRED && codelineObj != null)
                     {
                         try
                         {
-                            int light = (int)rr.ImageLight(i);
-                            int page = 0;
-                            try { page = (int)rr.ImagePage(i); } catch { }
-                            if (page != 0) continue;
-
-                            string b64 = "";
-                            try
-                            {
-                                object rawData = rr.Image(i);
-                                if (rawData is byte[] bArr) b64 = Convert.ToBase64String(bArr);
-                            }
-                            catch { }
-
-                            if (!string.IsNullOrEmpty(b64))
-                            {
-                                if ((light == 6 || (light & 0x06) != 0 || (light & 0x802000) != 0) && string.IsNullOrEmpty(visBase64)) visBase64 = b64;
-                                else if ((light == 128 || (light & 0x80) != 0) && string.IsNullOrEmpty(uvBase64)) uvBase64 = b64;
-                                else if ((light == 24 || (light & 0x18) != 0 || (light & 0x1001040) != 0) && string.IsNullOrEmpty(irBase64)) irBase64 = b64;
-                                else if ((light == 8 || (light & 0x0C00) != 0) && string.IsNullOrEmpty(coaxVisBase64)) coaxVisBase64 = b64;
-                                else if (string.IsNullOrEmpty(visBase64)) visBase64 = b64;
-                            }
+                            var parsedCl = (MMM.Readers.CodelineData)codelineObj;
+                            clData = parsedCl;
+                            docType = parsedCl.DocType ?? "";
+                            line1 = parsedCl.Line1 ?? "";
+                            line2 = parsedCl.Line2 ?? "";
+                            line3 = parsedCl.Line3 ?? "";
+                            rawMrz = parsedCl.Data ?? "";
+                            if (!string.IsNullOrEmpty(line1) || !string.IsNullOrEmpty(rawMrz)) break;
                         }
                         catch { }
                     }
+                    Thread.Sleep(50);
                 }
-                catch { }
 
-                // Fallback 1: GetReaderFileImage
-                if (string.IsNullOrEmpty(visBase64))
+                if (string.IsNullOrEmpty(line1) && string.IsNullOrEmpty(rawMrz))
                 {
                     try
                     {
-                        for (int i = 0; i < 20; i++)
+                        object rawCl = null;
+                        if (MMM.Readers.FullPage.Reader.GetData(MMM.Readers.FullPage.DataType.CD_CODELINE, ref rawCl) == MMM.Readers.ErrorCode.NO_ERROR_OCCURRED && rawCl != null)
                         {
-                            try
-                            {
-                                byte[] imgBytes = (byte[])rr.GetReaderFileImage(i);
-                                int light = (int)rr.CheckReaderImageLight(i);
-                                if (imgBytes != null && imgBytes.Length > 0)
-                                {
-                                    string b64 = Convert.ToBase64String(imgBytes);
-                                    if (((light & 0x06) != 0 || (light & 0x802000) != 0) && string.IsNullOrEmpty(visBase64)) visBase64 = b64;
-                                    else if ((light & 0x80) != 0 && string.IsNullOrEmpty(uvBase64)) uvBase64 = b64;
-                                    else if (((light & 0x18) != 0 || (light & 0x1001040) != 0) && string.IsNullOrEmpty(irBase64)) irBase64 = b64;
-                                    else if ((light & 0x0C00) != 0 && string.IsNullOrEmpty(coaxVisBase64)) coaxVisBase64 = b64;
-                                    else if (string.IsNullOrEmpty(visBase64)) visBase64 = b64;
-                                }
-                            }
-                            catch { }
+                            string str = rawCl.ToString() ?? "";
+                            rawMrz = str;
+                            var spl = str.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                            if (spl.Length > 0) line1 = spl[0].Trim();
+                            if (spl.Length > 1) line2 = spl[1].Trim();
+                            if (spl.Length > 2) line3 = spl[2].Trim();
                         }
                     }
                     catch { }
                 }
 
-                // Fallback 2: Regula Scans Disk Klasörleri
-                if (string.IsNullOrEmpty(visBase64))
+                if (string.IsNullOrEmpty(line1) && string.IsNullOrEmpty(rawMrz))
+                {
+                    return null;
+                }
+
+                // ICAO 9303 / MRZ alanlarını ayrıştır
+                var mrzInfo = ParseMrzData(line1, line2, line3, rawMrz, clData);
+
+                var sb = new StringBuilder();
+                sb.Append("{");
+                sb.Append("\"success\":true,");
+                sb.Append("\"deviceName\":\"3M Cogent / Gemalto (Masaüstü)\",");
+                sb.AppendFormat("\"docType\":{0},", EscapeJson(mrzInfo.DocType));
+                sb.AppendFormat("\"line1\":{0},", EscapeJson(line1));
+                sb.AppendFormat("\"line2\":{0},", EscapeJson(line2));
+                sb.AppendFormat("\"line3\":{0},", EscapeJson(line3));
+                sb.AppendFormat("\"rawMrz\":{0},", EscapeJson(mrzInfo.RawMrz));
+                sb.AppendFormat("\"documentNumber\":{0},", EscapeJson(mrzInfo.DocNumber));
+                sb.AppendFormat("\"country\":{0},", EscapeJson(mrzInfo.Country));
+                sb.AppendFormat("\"documentType\":{0},", EscapeJson(mrzInfo.DocType));
+                sb.AppendFormat("\"fullName\":{0},", EscapeJson(mrzInfo.FullName));
+                sb.AppendFormat("\"surname\":{0},", EscapeJson(mrzInfo.Surname));
+                sb.AppendFormat("\"givenNames\":{0},", EscapeJson(mrzInfo.GivenNames));
+                sb.AppendFormat("\"birthDate\":{0},", EscapeJson(mrzInfo.BirthDate));
+                sb.AppendFormat("\"expiryDate\":{0},", EscapeJson(mrzInfo.ExpiryDate));
+                sb.AppendFormat("\"personalNumber\":{0},", EscapeJson(mrzInfo.PersonalNumber));
+                sb.AppendFormat("\"sex\":{0},", EscapeJson(mrzInfo.Sex));
+                sb.AppendFormat("\"allChecksPassed\":{0},", mrzInfo.AllChecksPassed ? "true" : "false");
+                sb.AppendFormat("\"visBase64\":{0},", EscapeJson(visBase64));
+                sb.Append("\"uvBase64\":\"\",");
+                sb.Append("\"irBase64\":\"\",");
+                sb.Append("\"watermarkBase64\":\"\",");
+                sb.Append("\"microBase64\":\"\",");
+                sb.Append("\"photoBase64\":\"\",");
+                sb.Append("\"coaxVisBase64\":\"\"");
+                sb.Append("}");
+
+                return sb.ToString();
+            }
+            catch (Exception ex3m)
+            {
+                Log("  -> 3M Tarama istisnası: " + ex3m.Message);
+                try { MMM.Readers.FullPage.Reader.Shutdown(); } catch { }
+                return null;
+            }
+        }
+
+        private static string Get3mFastImageBase64(MMM.Readers.FullPage.DataType dt)
+        {
+            try
+            {
+                object data = null;
+                var res = MMM.Readers.FullPage.Reader.GetData(dt, ref data);
+                if (res != MMM.Readers.ErrorCode.NO_ERROR_OCCURRED || data == null)
+                {
+                    return "";
+                }
+
+                Bitmap bmp = data as Bitmap;
+                if (bmp != null)
+                {
+                    int targetWidth = bmp.Width;
+                    int targetHeight = bmp.Height;
+                    if (targetWidth > 960)
+                    {
+                        targetHeight = (int)((float)targetHeight * (960f / targetWidth));
+                        targetWidth = 960;
+                    }
+
+                    using (var resized = new Bitmap(targetWidth, targetHeight, PixelFormat.Format24bppRgb))
+                    {
+                        using (var g = Graphics.FromImage(resized))
+                        {
+                            g.InterpolationMode = InterpolationMode.Bilinear;
+                            g.DrawImage(bmp, 0, 0, targetWidth, targetHeight);
+                        }
+
+                        using (var ms = new MemoryStream())
+                        {
+                            var encoder = GetEncoder(ImageFormat.Jpeg);
+                            if (encoder != null)
+                            {
+                                var encParams = new EncoderParameters(1);
+                                encParams.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 75L);
+                                resized.Save(ms, encoder, encParams);
+                            }
+                            else
+                            {
+                                resized.Save(ms, ImageFormat.Jpeg);
+                            }
+                            return Convert.ToBase64String(ms.ToArray());
+                        }
+                    }
+                }
+                else
+                {
+                    byte[] bArr = data as byte[];
+                    if (bArr != null && bArr.Length > 0)
+                    {
+                        return Convert.ToBase64String(bArr);
+                    }
+                }
+            }
+            catch { }
+            return "";
+        }
+
+        private static string TryScanRegula(int maxDocWaitMs = 1500)
+        {
+            try
+            {
+                dynamic rr = EnsureRegulaConnected();
+                if (rr == null) return null;
+
+                // Belge kontrolü
+                bool docReady = false;
+                try { docReady = (bool)rr.IsDocumentReady; } catch { }
+                if (!docReady && maxDocWaitMs > 0)
+                {
+                    int waitLoops = Math.Max(1, maxDocWaitMs / 100);
+                    for (int w = 0; w < waitLoops; w++)
+                    {
+                        Thread.Sleep(100);
+                        try { docReady = (bool)rr.IsDocumentReady; } catch { }
+                        if (docReady) break;
+                    }
+                }
+                Log("  -> Regula IsDocumentReady: " + docReady);
+                if (!docReady)
+                {
+                    return null;
+                }
+
+                try
+                {
+                    rr.GetImages();
+                }
+                catch
+                {
+                    try { rr.Process(); } catch { }
+                }
+
+                // Taramayı bekle ve eşzamanlı MRZ kontrolü yap (maksimum 4.5 saniye)
+                Thread.Sleep(120);
+                string line1 = "", line2 = "", line3 = "";
+                int waited = 120;
+                while (waited < 4500)
                 {
                     try
                     {
-                        string[] scanDirs = new string[]
+                        string quickMrz = (string)rr.GetMRZLines();
+                        if (!string.IsNullOrEmpty(quickMrz))
                         {
-                            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Regula\Document Reader SDK\Scans"),
-                            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"Regula\Document Reader SDK\Scans"),
-                            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"Regula\Scans"),
-                            @"C:\Regula\Scans",
-                            @"C:\RegulaScans"
-                        };
-                        foreach (var sDir in scanDirs)
-                        {
-                            if (Directory.Exists(sDir))
+                            var lines = quickMrz.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                            if (lines.Length >= 2)
                             {
-                                var files = new DirectoryInfo(sDir).GetFiles("*.*", SearchOption.AllDirectories)
-                                    .Where(f => (DateTime.UtcNow - f.LastWriteTimeUtc).TotalMinutes < 3)
-                                    .OrderByDescending(f => f.LastWriteTimeUtc)
-                                    .ToList();
-                                foreach (var f in files)
+                                line1 = lines[0].Trim();
+                                line2 = lines[1].Trim();
+                                if (lines.Length >= 3) line3 = lines[2].Trim();
+                                break;
+                            }
+                        }
+                    }
+                    catch { }
+
+                    bool isBusy = false;
+                    try { isBusy = (bool)rr.IsBusy; } catch { }
+                    if (!isBusy)
+                    {
+                        Thread.Sleep(60);
+                        try { isBusy = (bool)rr.IsBusy; } catch { }
+                        if (!isBusy) break;
+                    }
+                    Thread.Sleep(60);
+                    waited += 120;
+                }
+
+                // Önizleme görseli (Sadece VIS - Beyaz Işık)
+                string visBase64 = "";
+                try
+                {
+                    object raw = rr.GetReaderFileImageByLightIndex(6); // 6 = White / VIS
+                    byte[] bArr = raw as byte[];
+                    if (bArr != null && bArr.Length > 0)
+                    {
+                        visBase64 = Convert.ToBase64String(bArr);
+                    }
+                    else
+                    {
+                        int imgCount = 0;
+                        try { imgCount = (int)rr.IsReaderResultTypeAvailable(2); } catch { }
+                        for (int i = 0; i < imgCount; i++)
+                        {
+                            int light = 0;
+                            try { light = (int)rr.CheckReaderImageLight(i); } catch { }
+                            if (light == 6 || (light & 0x06) != 0)
+                            {
+                                object r2 = rr.GetReaderFileImage(i);
+                                byte[] b2 = r2 as byte[];
+                                if (b2 != null && b2.Length > 0)
                                 {
-                                    string name = f.Name.ToLowerInvariant();
-                                    if ((name.Contains("vis") || name.Contains("white") || name.Contains("color")) && string.IsNullOrEmpty(visBase64))
-                                        visBase64 = Convert.ToBase64String(File.ReadAllBytes(f.FullName));
-                                    else if (name.Contains("uv") && string.IsNullOrEmpty(uvBase64))
-                                        uvBase64 = Convert.ToBase64String(File.ReadAllBytes(f.FullName));
-                                    else if (name.Contains("ir") && string.IsNullOrEmpty(irBase64))
-                                        irBase64 = Convert.ToBase64String(File.ReadAllBytes(f.FullName));
+                                    visBase64 = Convert.ToBase64String(b2);
+                                    break;
                                 }
-                                if (!string.IsNullOrEmpty(visBase64)) break;
+                            }
+                        }
+                    }
+                }
+                catch { }
+
+                // Fallback MRZ okumaları (GetMRZLines & XML)
+                if (string.IsNullOrEmpty(line1))
+                {
+                    try
+                    {
+                        string mrzText = (string)rr.GetMRZLines();
+                        if (!string.IsNullOrEmpty(mrzText))
+                        {
+                            var lines = mrzText.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                            if (lines.Length >= 2)
+                            {
+                                line1 = lines[0].Trim();
+                                line2 = lines[1].Trim();
+                                if (lines.Length >= 3) line3 = lines[2].Trim();
                             }
                         }
                     }
                     catch { }
                 }
 
-                // Fotoğraf
-                try
+                if (string.IsNullOrEmpty(line1))
                 {
-                    object pData = rr.Photo;
-                    if (pData is byte[] pb && pb.Length > 0) photoBase64 = Convert.ToBase64String(pb);
+                    try
+                    {
+                        int totalMrz = 0;
+                        try { totalMrz = (int)rr.IsReaderResultTypeAvailable(3); } catch { }
+                        if (totalMrz > 0)
+                        {
+                            string xml3 = (string)rr.CheckReaderResultXML(3, 0, 0);
+                            if (!string.IsNullOrEmpty(xml3))
+                            {
+                                var doc3 = new System.Xml.XmlDocument();
+                                doc3.LoadXml(xml3);
+                                var strNodes = doc3.GetElementsByTagName("String");
+                                var list3 = new System.Collections.Generic.List<string>();
+                                foreach (System.Xml.XmlNode sn in strNodes)
+                                {
+                                    string t = (sn.InnerText ?? "").Trim();
+                                    if (t.Length >= 28) list3.Add(t);
+                                }
+                                if (list3.Count >= 2)
+                                {
+                                    line1 = list3[0];
+                                    line2 = list3[1];
+                                    if (list3.Count >= 3) line3 = list3[2];
+                                }
+                            }
+                        }
+                    }
+                    catch { }
                 }
-                catch { }
 
-                // MRZ
-                try
-                {
-                    line1 = (string)rr.MRZLine1 ?? "";
-                    line2 = (string)rr.MRZLine2 ?? "";
-                    line3 = (string)rr.MRZLine3 ?? "";
-                }
-                catch { }
-
-                try { rr.Disconnect(); } catch { }
-
-                if (string.IsNullOrEmpty(visBase64) && string.IsNullOrEmpty(line1)) return null;
+                if (string.IsNullOrEmpty(line1)) return null;
 
                 // ICAO 9303 / MRZ alanlarını ayrıştır
                 var mrzInfo = ParseMrzData(line1, line2, line3, null, null);
-
-                string watermarkBase64 = ExtractWatermark(visBase64, irBase64, coaxVisBase64);
-                string microBase64 = ExtractMicroprint(visBase64);
 
                 var sb = new StringBuilder();
                 sb.Append("{");
@@ -731,19 +1008,20 @@ namespace Sahtecilik.ReaderBridge
                 sb.AppendFormat("\"sex\":{0},", EscapeJson(mrzInfo.Sex));
                 sb.AppendFormat("\"allChecksPassed\":{0},", mrzInfo.AllChecksPassed ? "true" : "false");
                 sb.AppendFormat("\"visBase64\":{0},", EscapeJson(visBase64));
-                sb.AppendFormat("\"uvBase64\":{0},", EscapeJson(uvBase64));
-                sb.AppendFormat("\"irBase64\":{0},", EscapeJson(irBase64));
-                sb.AppendFormat("\"watermarkBase64\":{0},", EscapeJson(watermarkBase64));
-                sb.AppendFormat("\"microBase64\":{0},", EscapeJson(microBase64));
-                sb.AppendFormat("\"photoBase64\":{0},", EscapeJson(photoBase64));
-                sb.AppendFormat("\"coaxVisBase64\":{0}", EscapeJson(coaxVisBase64));
+                sb.Append("\"uvBase64\":\"\",");
+                sb.Append("\"irBase64\":\"\",");
+                sb.Append("\"watermarkBase64\":\"\",");
+                sb.Append("\"microBase64\":\"\",");
+                sb.Append("\"photoBase64\":\"\",");
+                sb.Append("\"coaxVisBase64\":\"\"");
                 sb.Append("}");
 
                 return sb.ToString();
             }
-            catch
+            catch (Exception exReg)
             {
-                try { if (rr != null) rr.Disconnect(); } catch { }
+                Log("  -> Regula Tarama istisnası: " + exReg.Message);
+                _regulaReader = null;
                 return null;
             }
         }
@@ -834,7 +1112,7 @@ namespace Sahtecilik.ReaderBridge
                 string targetDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EgmReaderBridge");
                 string targetExe = Path.Combine(targetDir, "EgmReaderBridge.exe");
                 string startupDir = Environment.GetFolderPath(Environment.SpecialFolder.Startup);
-                string vbsPath = Path.Combine(targetDir, "Kopru_Arka_Planda_Baslat.vbs");
+                string startupLnk = Path.Combine(startupDir, "EgmReaderBridge.lnk");
                 string startupVbs = Path.Combine(startupDir, "EgmReaderBridge.vbs");
 
                 if (!Directory.Exists(targetDir)) Directory.CreateDirectory(targetDir);
@@ -844,9 +1122,31 @@ namespace Sahtecilik.ReaderBridge
                     try { File.Copy(currentExe, targetExe, true); } catch { }
                 }
 
-                string vbsContent = "Set WshShell = CreateObject(\"WScript.Shell\")\r\nWshShell.Run \"\"\"" + targetExe + "\"\"\", 0, False\r\n";
-                File.WriteAllText(vbsPath, vbsContent, Encoding.Default);
-                File.WriteAllText(startupVbs, vbsContent, Encoding.Default);
+                // Eski VBS dosyası varsa temizle (Windows VBScript uyarısı vermesin)
+                try { if (File.Exists(startupVbs)) File.Delete(startupVbs); } catch { }
+
+                // Windows Başlangıç klasörüne doğrudan .lnk kısayolu oluştur (Admin istemez, %100 yerel ve sessiz)
+                try
+                {
+                    Type shellType = Type.GetTypeFromProgID("WScript.Shell");
+                    if (shellType != null)
+                    {
+                        dynamic shell = Activator.CreateInstance(shellType);
+                        dynamic shortcut = shell.CreateShortcut(startupLnk);
+                        shortcut.TargetPath = targetExe;
+                        shortcut.WorkingDirectory = targetDir;
+                        shortcut.WindowStyle = 7; // Minimized
+                        shortcut.Description = "EGM Optik Okuyucu Arka Plan Servis Köprüsü";
+                        shortcut.Save();
+                    }
+                }
+                catch { }
+
+                // HKCU Run anahtarına da ekle (Çift katmanlı otomatik başlangıç garantisi - Admin istemez)
+                using (var runKey = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
+                {
+                    if (runKey != null) runKey.SetValue("EgmReaderBridge", "\"" + targetExe + "\"");
+                }
             }
             catch { }
         }
@@ -867,7 +1167,7 @@ namespace Sahtecilik.ReaderBridge
                         key.SetValue("URL Protocol", "");
                         using (var cmdKey = key.CreateSubKey(@"shell\open\command"))
                         {
-                            cmdKey?.SetValue("", "\"" + exePath + "\"");
+                            if (cmdKey != null) cmdKey.SetValue("", "\"" + exePath + "\" \"%1\"");
                         }
                     }
                 }
@@ -1002,7 +1302,8 @@ namespace Sahtecilik.ReaderBridge
         {
             if (string.IsNullOrEmpty(code)) return "";
             code = code.Replace("<", "").Trim().ToUpperInvariant();
-            if (IsoCountryMap.TryGetValue(code, out string name)) return name;
+            string name;
+            if (IsoCountryMap.TryGetValue(code, out name)) return name;
             return code;
         }
 
@@ -1030,24 +1331,26 @@ namespace Sahtecilik.ReaderBridge
         private static string FormatMrzBirthDate(string yymmdd)
         {
             if (string.IsNullOrEmpty(yymmdd) || yymmdd.Length < 6) return yymmdd ?? "";
-            if (int.TryParse(yymmdd.Substring(0, 2), out int yy))
+            int yy;
+            if (int.TryParse(yymmdd.Substring(0, 2), out yy))
             {
                 int curYear = DateTime.Now.Year % 100;
                 int fullYear = (yy > curYear ? 1900 : 2000) + yy;
-                return $"{yymmdd.Substring(4, 2)}.{yymmdd.Substring(2, 2)}.{fullYear}";
+                return string.Format("{0}.{1}.{2}", yymmdd.Substring(4, 2), yymmdd.Substring(2, 2), fullYear);
             }
-            return $"{yymmdd.Substring(4, 2)}.{yymmdd.Substring(2, 2)}.{yymmdd.Substring(0, 2)}";
+            return string.Format("{0}.{1}.{2}", yymmdd.Substring(4, 2), yymmdd.Substring(2, 2), yymmdd.Substring(0, 2));
         }
 
         private static string FormatMrzExpiryDate(string yymmdd)
         {
             if (string.IsNullOrEmpty(yymmdd) || yymmdd.Length < 6) return yymmdd ?? "";
-            if (int.TryParse(yymmdd.Substring(0, 2), out int yy))
+            int yy;
+            if (int.TryParse(yymmdd.Substring(0, 2), out yy))
             {
                 int fullYear = 2000 + yy;
-                return $"{yymmdd.Substring(4, 2)}.{yymmdd.Substring(2, 2)}.{fullYear}";
+                return string.Format("{0}.{1}.{2}", yymmdd.Substring(4, 2), yymmdd.Substring(2, 2), fullYear);
             }
-            return $"{yymmdd.Substring(4, 2)}.{yymmdd.Substring(2, 2)}.{yymmdd.Substring(0, 2)}";
+            return string.Format("{0}.{1}.{2}", yymmdd.Substring(4, 2), yymmdd.Substring(2, 2), yymmdd.Substring(0, 2));
         }
 
         private static BridgeMrzInfo ParseMrzData(string line1, string line2, string line3, string rawMrzText = null, MMM.Readers.CodelineData? cl = null)
@@ -1141,6 +1444,12 @@ namespace Sahtecilik.ReaderBridge
 
                             if (string.IsNullOrEmpty(info.Country) && line2.Length >= 18)
                                 info.Country = MapCountry(line2.Substring(15, 3));
+
+                            if (string.IsNullOrEmpty(info.PersonalNumber) && line1.Length >= 26)
+                            {
+                                string p1 = line1.Substring(15, Math.Min(15, line1.Length - 15)).Replace("<", "").Trim();
+                                if (p1.Length >= 9) info.PersonalNumber = p1;
+                            }
 
                             if (string.IsNullOrEmpty(info.PersonalNumber) && line2.Length >= 28)
                                 info.PersonalNumber = line2.Substring(18, Math.Min(11, line2.Length - 18)).Replace("<", "").Trim();
