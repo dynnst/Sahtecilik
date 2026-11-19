@@ -74,9 +74,11 @@ namespace Sahtecilik.Controllers
             ReferenceDocumentAccessHelper.CanUserEditDocument(doc, User, CurrentUserFullName, CurrentUserSicil);
 
         // GET: ReferenceDocument
-        public ActionResult Index()
+        public ActionResult Index(string country = null, string q = null)
         {
             var documents = _service.GetAll().Where(CanViewDocument).ToList();
+            ViewBag.SelectedCountry = country?.Trim();
+            ViewBag.SearchQuery = q?.Trim();
             ViewBag.UserRole = Session["UserRole"];
             ViewBag.IsAdmin = IsAdmin;
             ViewBag.IsTeacher = IsTeacher;

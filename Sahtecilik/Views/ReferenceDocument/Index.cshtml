@@ -9,6 +9,9 @@
     var docList = Model != null ? Model.ToList() : new List<Sahtecilik.Models.ReferenceDocument>();
     var docCount = docList.Count;
 
+    var selectedCountry = (ViewBag.SelectedCountry as string) ?? string.Empty;
+    var searchQuery = (ViewBag.SearchQuery as string) ?? string.Empty;
+
     // Ülke listesi ve belge sayıları (Filtreleme & İstatistik için)
     var countries = docList
         .Where(d => !string.IsNullOrWhiteSpace(d.Country))
@@ -311,10 +314,14 @@
             <!-- Ülke Seçimi -->
             <div class="col-6 col-md-3 col-lg-3">
                 <select id="select-country-filter" class="form-select border-1 rounded-3">
-                    <option value="">🌍 Tüm Ülkeler (@totalCountries Ülke)</option>
+                    <option value="" @(string.IsNullOrWhiteSpace(selectedCountry) ? "selected" : "")>🌍 Tüm Ülkeler (@totalCountries Ülke)</option>
                     @foreach (var c in countries)
                     {
-                        <option value="@c.Name.ToLowerInvariant()">@c.Name (@c.Count)</option>
+                        var isSelected = !string.IsNullOrWhiteSpace(selectedCountry) &&
+                            (string.Equals(c.Name, selectedCountry, StringComparison.OrdinalIgnoreCase) ||
+                             c.Name.IndexOf(selectedCountry, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                             selectedCountry.IndexOf(c.Name, StringComparison.OrdinalIgnoreCase) >= 0);
+                        <option value="@c.Name" @(isSelected ? "selected" : "")>@c.Name (@c.Count)</option>
                     }
                 </select>
             </div>
@@ -396,7 +403,7 @@
                 <div class="col ref-item-col"
                      data-id="@doc.Id"
                      data-doc-name="@docTypeLower"
-                     data-country="@countryLower"
+                     data-country="@(doc.Country ?? "")"
                      data-desc="@descLower"
                      data-has-uv="@(hasUv ? "true" : "false")"
                      data-has-ir="@(hasIr ? "true" : "false")"
@@ -546,7 +553,7 @@
                 <div class="ref-list-item ref-item-col"
                      data-id="@doc.Id"
                      data-doc-name="@((doc.DocumentType ?? "").ToLowerInvariant())"
-                     data-country="@((doc.Country ?? "").ToLowerInvariant())"
+                     data-country="@(doc.Country ?? "")"
                      data-desc="@((doc.Description ?? "").ToLowerInvariant())"
                      data-has-uv="@(hasUv ? "true" : "false")"
                      data-has-ir="@(hasIr ? "true" : "false")"
@@ -696,6 +703,16 @@
             var pageSize = 12;
             var currentView = 'grid'; // 'grid' veya 'list'
 
+            // Türkçe karakter duyarsızlaştırma fonksiyonu (İ/i, I/ı vb.)
+            function trNormalize(str) {
+                if (!str) return '';
+                return str.toString()
+                    .trim()
+                    .replace(/İ/g, 'i')
+                    .replace(/I/g, 'ı')
+                    .toLowerCase();
+            }
+
             // Sayfa yüklendiğinde elemanları önbelleğe al
             function initItems() {
                 var gridCols = gridContainer ? gridContainer.querySelectorAll('.ref-item-col') : [];
@@ -706,9 +723,10 @@
                     var listRow = listItems[i] || null;
                     allItems.push({
                         id: col.getAttribute('data-id'),
-                        name: col.getAttribute('data-doc-name') || '',
-                        country: col.getAttribute('data-country') || '',
-                        desc: col.getAttribute('data-desc') || '',
+                        name: trNormalize(col.getAttribute('data-doc-name') || ''),
+                        country: trNormalize(col.getAttribute('data-country') || ''),
+                        rawCountry: (col.getAttribute('data-country') || '').trim(),
+                        desc: trNormalize(col.getAttribute('data-desc') || ''),
                         hasUv: col.getAttribute('data-has-uv') === 'true',
                         hasIr: col.getAttribute('data-has-ir') === 'true',
                         hasWm: col.getAttribute('data-has-wm') === 'true',
@@ -722,8 +740,8 @@
 
             // Filtreleri Uygula
             function applyFilters() {
-                var query = (searchInput ? searchInput.value : '').toLowerCase().trim();
-                var country = (selectCountry ? selectCountry.value : '').toLowerCase().trim();
+                var query = trNormalize(searchInput ? searchInput.value : '');
+                var country = trNormalize(selectCountry ? selectCountry.value : '');
                 var layer = (selectLayer ? selectLayer.value : 'all').toLowerCase().trim();
 
                 // Arama temizleme butonu görünürlüğü
@@ -742,8 +760,8 @@
                         if (!inName && !inCountry && !inDesc && !inId) return false;
                     }
 
-                    // Ülke filtresi
-                    if (country && item.country !== country) {
+                    // Ülke filtresi (tam eşleşme veya kapsama)
+                    if (country && item.country !== country && item.country.indexOf(country) === -1 && country.indexOf(item.country) === -1) {
                         return false;
                     }
 
@@ -952,7 +970,37 @@
 
             // Başlat
             initItems();
-            renderPage();
+
+            // URL parametreleri ile otomatik filtreleme (GZPCEZA veya dışarıdan gelen sorgu)
+            try {
+                var urlParams = new URLSearchParams(window.location.search);
+                var rawCountry = (urlParams.get('country') || '@Html.Raw(HttpUtility.JavaScriptStringEncode(selectedCountry))').trim();
+                var paramCountry = trNormalize(rawCountry);
+                var rawQuery = (urlParams.get('q') || urlParams.get('search') || '@Html.Raw(HttpUtility.JavaScriptStringEncode(searchQuery))').trim();
+
+                if (paramCountry && selectCountry) {
+                    for (var optIdx = 0; optIdx < selectCountry.options.length; optIdx++) {
+                        var optVal = trNormalize(selectCountry.options[optIdx].value);
+                        var optText = trNormalize(selectCountry.options[optIdx].text);
+                        if (optVal && (optVal === paramCountry || paramCountry.indexOf(optVal) !== -1 || optVal.indexOf(paramCountry) !== -1 || optText.indexOf(paramCountry) !== -1)) {
+                            selectCountry.selectedIndex = optIdx;
+                            break;
+                        }
+                    }
+                }
+
+                if (rawQuery && searchInput) {
+                    searchInput.value = rawQuery;
+                }
+
+                if (paramCountry || rawQuery || (selectCountry && selectCountry.value)) {
+                    applyFilters();
+                } else {
+                    renderPage();
+                }
+            } catch (e) {
+                renderPage();
+            }
         })();
     </script>
 }

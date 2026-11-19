@@ -6,6 +6,7 @@ using System.Web.Security;
 using Sahtecilik.Data;
 using Sahtecilik.ViewModels;
 using Sahtecilik.Helpers;
+using Sahtecilik.Models;
 
 namespace Sahtecilik.Controllers
 {
@@ -27,6 +28,10 @@ namespace Sahtecilik.Controllers
             {
                 try
                 {
+                    if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
+                    {
+                        return Redirect(returnUrl);
+                    }
                     return RedirectToAction("Dashboard", "Home");
                 }
                 catch
@@ -35,8 +40,99 @@ namespace Sahtecilik.Controllers
                 }
             }
 
+            // =========================================================================
+            // CEZAM SSO (Single Sign-On): Ortak "Token" çerezi veya URL "ssoToken" ile sessizce oturum aç
+            // =========================================================================
+            try
+            {
+                string rawToken = Request.QueryString["ssoToken"];
+                if (string.IsNullOrWhiteSpace(rawToken))
+                {
+                    var tokenCookie = Request.Cookies["Token"];
+                    if (tokenCookie != null && !string.IsNullOrWhiteSpace(tokenCookie.Value))
+                    {
+                        rawToken = tokenCookie.Value;
+                    }
+                }
+
+                if (!string.IsNullOrWhiteSpace(rawToken))
+                {
+                    rawToken = rawToken.Trim();
+                    var tokenAlt = rawToken.Contains("+") ? rawToken.Replace("+", " ") : rawToken.Replace(" ", "+");
+
+                    var tokenRecord = _cezaContext.E_Tokens
+                        .FirstOrDefault(t => (t.fldToken == rawToken || t.fldToken == tokenAlt) &&
+                                             t.fldDateTime >= DateTime.Now.AddHours(-12));
+
+                    if (tokenRecord != null && tokenRecord.fldUserId.HasValue)
+                    {
+                        var user = _cezaContext.E_Users.FirstOrDefault(u => u.fldId == tokenRecord.fldUserId.Value &&
+                            (u.IsActive == null || u.IsActive == true) &&
+                            u.fldActive != "0");
+
+                        if (user != null)
+                        {
+                            IssueAuthenticationCookieAndSession(user, rememberMe: false);
+
+                            if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
+                            {
+                                return Redirect(returnUrl);
+                            }
+                            return RedirectToAction("Index", "ReferenceDocument");
+                        }
+                    }
+                }
+            }
+            catch (Exception ssoEx)
+            {
+                System.Diagnostics.Debug.WriteLine("SSO Auto-Login Hatası: " + ssoEx.Message);
+            }
+
             ViewBag.ReturnUrl = returnUrl;
             return View();
+        }
+
+        private void IssueAuthenticationCookieAndSession(E_User user, bool rememberMe)
+        {
+            var issuedAt = DateTime.Now;
+            var expiresAt = rememberMe
+                ? issuedAt.AddDays(7)
+                : issuedAt.AddHours(12);
+
+            var authTicket = new FormsAuthenticationTicket(
+                version: 1,
+                name: user.fldSicil,
+                issueDate: issuedAt,
+                expiration: expiresAt,
+                isPersistent: rememberMe,
+                userData: user.Role ?? "User"
+            );
+
+            string encryptedTicket = FormsAuthentication.Encrypt(authTicket);
+            var authCookie = new HttpCookie(FormsAuthentication.FormsCookieName, encryptedTicket)
+            {
+                HttpOnly = true,
+                Secure = FormsAuthentication.RequireSSL
+            };
+
+            if (rememberMe)
+            {
+                authCookie.Expires = authTicket.Expiration;
+            }
+
+            Response.Cookies.Add(authCookie);
+
+            Session["UserFullName"] = $"{user.fldName} {user.fldLastName}".Trim();
+            Session["UserRole"] = user.Role;
+            Session["UserGate"] = user.fldBorder;
+            Session["UserSicil"] = user.fldSicil;
+
+            try
+            {
+                user.LastLogin = DateTime.Now;
+                _cezaContext.SaveChanges();
+            }
+            catch { }
         }
 
         [HttpPost]
@@ -50,7 +146,9 @@ namespace Sahtecilik.Controllers
             try
             {
                 // Sorgu doğrudan CEZA veritabanındaki E_User tablosuna gidiyor
-                var user = _cezaContext.E_Users.FirstOrDefault(u => u.fldSicil == model.Sicil && u.IsActive);
+                var user = _cezaContext.E_Users.FirstOrDefault(u => u.fldSicil == model.Sicil &&
+                    (u.IsActive == null || u.IsActive == true) &&
+                    u.fldActive != "0");
 
                 if (user != null)
                 {
@@ -59,50 +157,7 @@ namespace Sahtecilik.Controllers
 
                     if (isPasswordValid)
                     {
-                        var issuedAt = DateTime.Now;
-                        var expiresAt = model.RememberMe
-                            ? issuedAt.AddDays(7)
-                            : issuedAt.AddHours(12);
-
-                        // Rol bilgisini içeren FormsAuthenticationTicket oluştur
-                        var authTicket = new FormsAuthenticationTicket(
-                            version: 1,
-                            name: user.fldSicil,
-                            issueDate: issuedAt,
-                            expiration: expiresAt,
-                            isPersistent: model.RememberMe,
-                            userData: user.Role
-                        );
-
-                        // Ticket'ı şifrele ve cookie oluştur
-                        string encryptedTicket = FormsAuthentication.Encrypt(authTicket);
-                        var authCookie = new HttpCookie(FormsAuthentication.FormsCookieName, encryptedTicket)
-                        {
-                            HttpOnly = true,
-                            Secure = FormsAuthentication.RequireSSL
-                        };
-
-                        if (model.RememberMe)
-                        {
-                            authCookie.Expires = authTicket.Expiration;
-                        }
-
-                        // Cookie'yi response'a ekle
-                        Response.Cookies.Add(authCookie);
-
-                        // Arayüzlerde (Layout vb.) hoş geldin mesajı göstermek için Session dolduruyoruz
-                        Session["UserFullName"] = $"{user.fldName} {user.fldLastName}";
-                        Session["UserRole"] = user.Role;
-                        Session["UserGate"] = user.fldBorder;
-                        Session["UserSicil"] = user.fldSicil;
-
-                        // CEZA veritabanındaki son giriş tarihini güncelle ve kaydet
-                        try
-                        {
-                            user.LastLogin = DateTime.Now;
-                            _cezaContext.SaveChanges();
-                        }
-                        catch { }
+                        IssueAuthenticationCookieAndSession(user, model.RememberMe);
 
                         if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
                         {

@@ -14,7 +14,8 @@ namespace Sahtecilik.Models
         public string fldLastName { get; set; }
         public string fldPassword { get; set; }
         public string Role { get; set; }
-        public bool IsActive { get; set; }
+        public bool? IsActive { get; set; }
+        public string fldActive { get; set; }
         public DateTime? LastLogin { get; set; }
         public string fldBorder { get; set; }
     }

@@ -195,6 +195,7 @@
     <Compile Include="Migrations\Configuration.cs" />
     <Compile Include="Models\AnalysisModels.cs" />
     <Compile Include="Models\E_User.cs" />
+    <Compile Include="Models\E_Token.cs" />
     <Compile Include="Models\DocumentGeometryValidation.cs" />
     <Compile Include="Models\ForensicAnalysisModels.cs" />
     <Compile Include="Models\DocumentRegion.cs" />

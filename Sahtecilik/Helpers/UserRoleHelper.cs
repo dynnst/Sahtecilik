@@ -46,7 +46,8 @@ namespace Sahtecilik.Helpers
                 if (user == null)
                     return ("Bulunamadı", null, false, null);
 
-                return ($"{user.fldName} {user.fldLastName}", user.Role, user.IsActive, user.LastLogin);
+                bool isActive = (user.IsActive == null || user.IsActive == true) && user.fldActive != "0";
+                return ($"{user.fldName} {user.fldLastName}", user.Role, isActive, user.LastLogin);
             }
         }
 
@@ -61,7 +62,8 @@ namespace Sahtecilik.Helpers
                 if (user == null)
                     return ("Bulunamadı", null, false, null, null);
 
-                return ($"{user.fldName} {user.fldLastName}", user.Role, user.IsActive, user.LastLogin, user.fldBorder);
+                bool isActive = (user.IsActive == null || user.IsActive == true) && user.fldActive != "0";
+                return ($"{user.fldName} {user.fldLastName}", user.Role, isActive, user.LastLogin, user.fldBorder);
             }
         }
 
@@ -96,7 +98,7 @@ namespace Sahtecilik.Helpers
         {
             using (var context = new CezaDbContext())
             {
-                return context.E_Users.Any(u => u.fldSicil == sicil && u.IsActive);
+                return context.E_Users.Any(u => u.fldSicil == sicil && (u.IsActive == null || u.IsActive == true) && u.fldActive != "0");
             }
         }
 

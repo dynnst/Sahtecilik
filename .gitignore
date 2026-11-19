@@ -395,3 +395,6 @@ Sahtecilik/App_Data/*
 Scripts/temp_*/
 Scripts/build_*/
 Scripts/packages/
+Scripts/*.exe
+Scripts/*.dll
+
