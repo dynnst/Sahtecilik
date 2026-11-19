@@ -6,6 +6,7 @@ Bu klasör, Pasaport ve Adli Belge İnceleme Otomasyonu mobil uygulamasının do
 
 ### 📦 Dosya Bilgileri
 * **Dosya Adı:** `sahtecilik_mobile.apk`
+* **Sürüm:** `1.1.0 (Build 11)`
 * **Boyut:** ~57.4 MB
 * **Desteklenen Platform:** Android 7.0 (API 24) ve üzeri
 * **Çalışma Modu:** %100 Çevrimdışı (İnternetsiz / Yerel Cihaz Belleğine Kayıt)
@@ -20,7 +21,9 @@ Bu klasör, Pasaport ve Adli Belge İnceleme Otomasyonu mobil uygulamasının do
 
 ---
 
-### 🔍 Temel Özellikler
+### 🔍 Temel ve Güncel Özellikler (v1.1.0)
+* **CEZAM Ceza Hesaplayıcı Mobil Geçiş Köprüsü:** Ana ekrandan kardeş CEZAM vize ve ikamet ihlali hesaplayıcısına ve web portalına tek tıkla doğrudan geçiş desteği.
+* **Merkezi SSO Entegrasyonu (ssoToken):** Web portalından alınan SSO yetki belirteci ile sunucu API isteklerinde şifresiz, kesintisiz yetkilendirme.
 * **5 Katmanlı Spektral İnceleme:** VIS (Görünür), UV (365nm), IR (850nm), Filigran ve Mikro Yazı katmanları.
 * **Cihaz İnceleme Arşivi:** Yapılan tüm incelemeler, fotoğraflar ve skorlar doğrudan telefon hafızasında saklanır.
 * **ICAO Doc 9303 Doğrulama:** 7-3-1 formülü ile MRZ sağlama haneleri ve TCKN denetimi.

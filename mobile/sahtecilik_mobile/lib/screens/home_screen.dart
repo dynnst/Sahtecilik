@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import '../models/forensic_models.dart';
 import '../services/forensic_triage_service.dart';
@@ -535,6 +536,16 @@ class _HomeDashboardViewState extends State<_HomeDashboardView> {
                   _loadDashboardData();
                 },
               ),
+
+              // 8. Kart: CEZAM - Ceza Hesaplayıcı Mobil Köprüsü
+              _buildActionCard(
+                context: context,
+                title: '8. CEZAM - Vize & İkamet İhlali Ceza Hesaplayıcı',
+                subtitle: '180/90 gün kuralı, harç ve ceza matrisi, resmi tebliğ tutanağı için CEZAM uygulamasına geçiş.',
+                icon: Icons.calculate,
+                color: Colors.blue.shade700,
+                onTap: () => _showCezamBridgeModal(context),
+              ),
             ],
           ),
 
@@ -568,6 +579,93 @@ class _HomeDashboardViewState extends State<_HomeDashboardView> {
               ),
             ),
         ],
+      ),
+    );
+  }
+
+  void _showCezamBridgeModal(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.blue.withAlpha(30),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.calculate, color: Colors.blue, size: 24),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Text(
+                    'CEZAM Ceza Hesaplayıcı Portalı',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            const Text(
+              'Vize ve ikamet ihlalleri, 180/90 gün kuralı takvim penceresi, harç ve defter bedeli hesaplamaları için CEZAM uygulaması kullanılmaktadır.',
+              style: TextStyle(fontSize: 12, color: Colors.black87),
+            ),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.grey.withAlpha(20),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.grey.withAlpha(50)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('📱 Kardeş Mobil Uygulama:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
+                  const SizedBox(height: 2),
+                  const Text('com.example.cezam_calculator ("CEZAM")', style: TextStyle(fontSize: 12, fontFamily: 'monospace')),
+                  const SizedBox(height: 8),
+                  const Text('🌐 Web Portalı:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
+                  const SizedBox(height: 2),
+                  SelectableText(
+                    'http://10.7.202.76:8080/UserBox/Index',
+                    style: TextStyle(fontSize: 12, color: Colors.blue.shade700, fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      Clipboard.setData(const ClipboardData(text: 'http://10.7.202.76:8080/UserBox/Index'));
+                      Navigator.pop(ctx);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('CEZAM web portal linki panoya kopyalandı.')),
+                      );
+                    },
+                    icon: const Icon(Icons.copy, size: 16),
+                    label: const Text('Web Linkini Kopyala'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Kapat'),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../services/api_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -12,6 +13,7 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   final _serverUrlController = TextEditingController();
   final _workstationIpController = TextEditingController();
+  final _ssoTokenController = TextEditingController();
   final _nameController = TextEditingController();
   final _sicilController = TextEditingController();
 
@@ -34,6 +36,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _loadSettings() async {
     final url = await ApiService.getServerUrl();
     final wsIp = await ApiService.getWorkstationIp();
+    final ssoToken = await ApiService.getSsoToken();
     final offline = await ApiService.isOfflineMode();
     String name = 'Adli İnceleme Uzmanı';
     String sicil = '123456';
@@ -47,6 +50,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _offlineMode = offline;
         _serverUrlController.text = url;
         _workstationIpController.text = wsIp;
+        _ssoTokenController.text = ssoToken;
         _nameController.text = name;
         _sicilController.text = sicil;
       });
@@ -56,6 +60,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _saveSettings() async {
     await ApiService.setServerUrl(_serverUrlController.text.trim());
     await ApiService.setWorkstationIp(_workstationIpController.text.trim());
+    await ApiService.setSsoToken(_ssoTokenController.text.trim());
     await ApiService.setOfflineMode(_offlineMode);
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -290,6 +295,61 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const SizedBox(height: 8),
                   const Text(
                     'Bilgi: Sunucuya ulaşılamadığında mobil uygulama %100 yerel ve çevrimdışı (offline) adli motor moduna otomatik geçer.',
+                    style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: Colors.grey),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          // Merkezi SSO Oturum Entegrasyonu Kartı
+          Card(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            elevation: 1,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.vpn_key, color: Colors.amber.shade800),
+                      const SizedBox(width: 8),
+                      const Text('SSO Oturum Belirteci (Token)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'GZPCEZA ve Sahtecilik Web Portalı ile şifresiz ve otomatik senkronizasyon için geçerli SSO yetki belirtecinizi (Token) yapıştırın.',
+                    style: TextStyle(fontSize: 12, color: Colors.black54),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _ssoTokenController,
+                    decoration: InputDecoration(
+                      labelText: 'SSO Yetki Token (ssoToken)',
+                      hintText: 'Örn: c488cb62-8bfd-4689-a2a4-57353f295b95',
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      prefixIcon: const Icon(Icons.key),
+                      suffixIcon: IconButton(
+                        icon: const Icon(Icons.content_paste),
+                        tooltip: 'Panodan Yapıştır',
+                        onPressed: () async {
+                          final data = await Clipboard.getData('text/plain');
+                          if (data?.text != null && data!.text!.isNotEmpty) {
+                            setState(() {
+                              _ssoTokenController.text = data.text!.trim();
+                            });
+                          }
+                        },
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Belirteç girildiğinde merkezi sunucu istekleri otomatik doğrulanır ve web portalı ile kesintisiz veri aktarımı sağlanır.',
                     style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: Colors.grey),
                   ),
                 ],

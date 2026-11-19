@@ -87,6 +87,23 @@ class ApiService {
     } catch (_) {}
   }
 
+  /// SSO Oturum Yetki Belirteci (GZPCEZA / Sahtecilik Web Portalı Entegrasyonu)
+  static Future<String> getSsoToken() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getString('sso_token') ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  static Future<void> setSsoToken(String token) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('sso_token', token.trim());
+    } catch (_) {}
+  }
+
   /// Çevrimdışı mod durumu (%100 yerel adli motor & telefona kayıt, sunucular boşta)
   static Future<bool> isOfflineMode() async {
     try {
@@ -232,12 +249,16 @@ class ApiService {
   }) async {
     try {
       final baseUrl = await getServerUrl();
+      final ssoToken = await getSsoToken();
       final queryParams = <String, String>{};
       if (search != null && search.trim().isNotEmpty) {
         queryParams['search'] = search.trim();
       }
       if (country != null && country.trim().isNotEmpty) {
         queryParams['country'] = country.trim();
+      }
+      if (ssoToken.isNotEmpty) {
+        queryParams['ssoToken'] = ssoToken;
       }
 
       final uri = Uri.parse('$baseUrl/Inspection/GetReferenceCatalog')
@@ -265,7 +286,11 @@ class ApiService {
   static Future<ReferenceDocumentDetail?> fetchReferenceDetails(int id) async {
     try {
       final baseUrl = await getServerUrl();
-      final uri = Uri.parse('$baseUrl/Inspection/GetReferenceDetails?id=$id');
+      final ssoToken = await getSsoToken();
+      final url = ssoToken.isNotEmpty
+          ? '$baseUrl/Inspection/GetReferenceDetails?id=$id&ssoToken=$ssoToken'
+          : '$baseUrl/Inspection/GetReferenceDetails?id=$id';
+      final uri = Uri.parse(url);
       final res = await http.get(uri).timeout(const Duration(seconds: 8));
 
       if (res.statusCode == 200) {
@@ -345,10 +370,17 @@ class ApiService {
     if (!offlineOnly) {
       try {
         final baseUrl = await getServerUrl();
-        final uri = Uri.parse('$baseUrl/Inspection/RunUnifiedAnalysis');
+        final ssoToken = await getSsoToken();
+        final url = ssoToken.isNotEmpty
+            ? '$baseUrl/Inspection/RunUnifiedAnalysis?ssoToken=$ssoToken'
+            : '$baseUrl/Inspection/RunUnifiedAnalysis';
+        final uri = Uri.parse(url);
 
         final request = http.MultipartRequest('POST', uri);
 
+        if (ssoToken.isNotEmpty) {
+          request.fields['ssoToken'] = ssoToken;
+        }
         if (manualMrz != null && manualMrz.isNotEmpty) {
           request.fields['manualMrz'] = manualMrz;
         }

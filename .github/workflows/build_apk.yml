@@ -71,11 +71,12 @@ jobs:
           tag_name: latest
           name: "Pasaport İnceleme Mobil Uygulaması (En Son Kararlı Sürüm)"
           body: |
-            ### 📱 Pasaport ve Adli Belge İnceleme Mobil APK (v1.0.6)
-            * **Cloudflare / Bot Engeli Giderildi (PRADO & EdisonTD):** Avrupa Birliği PRADO (consilium.europa.eu), EdisonTD (#558) ve Regula veritabanları için Cloudflare uyarısı kaldırıldı; 5 spektral adli katman görseli (VIS, UV 365nm, IR 850nm, Filigran, Mikro) doğrudan ve kesintisiz aktarılıp katmanlara otomatik dağıtılır.
-            * **Panodan Yapıştırma:** Web adresi doğrudan tek tıkla panodan yapıştırılabilir.
+            ### 📱 Pasaport ve Adli Belge İnceleme Mobil APK (v1.1.0)
+            * **CEZAM Ceza Hesaplayıcı Mobil Köprüsü:** Ana ekrandan kardeş CEZAM mobil uygulamasına ve web portalına tek tıkla doğrudan geçiş desteği.
+            * **Merkezi SSO Entegrasyonu (ssoToken):** Web portalından alınan SSO yetki belirteci ile sunucu API isteklerinde şifresiz, kesintisiz yetkilendirme.
+            * **Cloudflare / Bot Engeli Giderildi (PRADO & EdisonTD):** Avrupa Birliği PRADO (consilium.europa.eu), EdisonTD (#558) ve Regula veritabanları için 5 spektral adli katman görseli doğrudan aktarılır.
             * **Görsel Bölgesel Analiz & Bounding Box:** Şüpheli ve referans belgeler üzerinde 6 kritik adli bölge renkli vizör kutuları ve skor rozetleriyle doğrudan resimler üzerinde gösterilir.
-            * **Adli Mukayese Masası (Çift Panel & Perde Modu):** İki görsel yan yana veya interaktif perde (curtain wipe) kaydırıcısı ile senkronize yakınlaştırılarak (pinch-to-zoom) incelenebilir.
+            * **Adli Mukayese Masası (Çift Panel & Perde Modu):** İki görsel yan yana veya interaktif perde (curtain wipe) kaydırıcısı ile senkronize yakınlaştırılarak incelenebilir.
             * **%100 Çevrimdışı Çalışma:** Sunucu ve internet gereksinimi yok; tüm analiz ve referanslar telefonun kendi diskinde çalışır.
           files: mobile/sahtecilik_mobile/build/app/outputs/flutter-apk/app-release.apk
         env:
