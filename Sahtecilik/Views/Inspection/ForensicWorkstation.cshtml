@@ -115,15 +115,15 @@
         <div class="ws-vr"></div>
 
         <div class="form-check form-check-inline mb-0">
-            <input class="form-check-input" type="checkbox" id="chk-heatmap" checked>
-            <label class="form-check-label small" for="chk-heatmap">Isı haritası</label>
+            <input class="form-check-input" type="checkbox" id="chk-heatmap" disabled>
+            <label class="form-check-label small text-muted" for="chk-heatmap" title="Bu ekranda gerçek ısı haritası verisi henüz üretilmiyor.">Isı haritası (veri yok)</label>
         </div>
         <div class="form-check form-check-inline mb-0">
             <input class="form-check-input" type="checkbox" id="chk-ann" checked>
             <label class="form-check-label small" for="chk-ann">Dipnot</label>
         </div>
         <!-- KALDIRILDI: chk-ocr -->
-        <input type="range" id="sl-heat-opacity" min="0" max="100" value="50" class="ws-range-xs" title="Heatmap opaklık">
+        <input type="range" id="sl-heat-opacity" min="0" max="100" value="50" class="ws-range-xs" title="Isı haritası verisi olmadığı için kullanılamıyor" disabled>
 
         <div class="ws-vr"></div>
 
@@ -150,7 +150,7 @@
                 <ul class="dropdown-menu dropdown-menu-end ws-dropdown">
                     @if (inspId.HasValue)
                     {
-                        <li><a class="dropdown-item" href="@Url.Action("OfficialReport", "Inspection", new { id = inspId.Value })" target="_blank"><i class="bi bi-printer me-2 text-primary"></i>Resmi Adli Rapor (Yazdır / PDF)</a></li>
+                        <li><a class="dropdown-item" href="@Url.Action("OfficialReport", "Inspection", new { id = inspId.Value })" target="_blank"><i class="bi bi-printer me-2 text-primary"></i>İnceleme & Bilgilendirme Notu (Yazdır / PDF)</a></li>
                         <li><hr class="dropdown-divider"></li>
                     }
                     <li><a class="dropdown-item" href="#" id="btn-export-json"><i class="bi bi-filetype-json me-2 text-info"></i>JSON</a></li>
@@ -402,6 +402,7 @@
 </div>
 
 @section scripts {
+    @Html.AntiForgeryToken()
     <script>
    window.__forensicConfig = {
     inspectionId: @(inspId.HasValue ? inspId.Value.ToString() : "null"),
@@ -429,5 +430,5 @@
     }
 };
     </script>
-    <script src="~/Scripts/forensic/forensic-workstation.js?v=20260606-roi-large-json"></script>
+    <script src="~/Scripts/forensic/forensic-workstation.js?v=20261214-roi-audit"></script>
 }

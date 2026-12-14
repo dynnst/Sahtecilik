@@ -28,6 +28,16 @@
 
 @Html.ValidationSummary(true, "", new { @class = "alert alert-danger shadow-sm" })
 
+<!-- URL'den içe aktarım bildirimi (ImportFromUrl sayfasından gelindiğinde gösterilir) -->
+<div id="from-import-notice" class="alert alert-success border-0 rounded-3 d-flex gap-2 align-items-center d-none mb-3">
+    <i class="bi bi-check-circle-fill fs-5 text-success"></i>
+    <div>
+        <strong>Görsel(ler) aktarıldı!</strong>
+        URL'den çekilen görseller ilgili katman alanlarına dolduruldu.
+        Eksik alanları tamamlayıp belgeyi kaydedin.
+    </div>
+</div>
+
 <!-- ========================================================================= -->
 <!-- 3M, REGULA VE DESKO DONANIMSAL OPTİK OKUYUCU KONTROL ÇUBUĞU               -->
 <!-- ========================================================================= -->

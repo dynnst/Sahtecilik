@@ -204,7 +204,40 @@ namespace Sahtecilik.Controllers
         {
             FormsAuthentication.SignOut();
             Session.Clear();
+
+            // Sorumluluk reddi kabul çerezini de temizle
+            if (Request.Cookies["Sahtecilik_DisclaimerAccepted"] != null)
+            {
+                var cookie = new HttpCookie("Sahtecilik_DisclaimerAccepted")
+                {
+                    Expires = DateTime.Now.AddDays(-1)
+                };
+                Response.Cookies.Add(cookie);
+            }
+
             return RedirectToAction("Index", "Home");
+        }
+
+        [HttpPost]
+        public JsonResult AcceptDisclaimer()
+        {
+            try
+            {
+                Session["LegalDisclaimerAccepted"] = true;
+
+                var cookie = new HttpCookie("Sahtecilik_DisclaimerAccepted", "true")
+                {
+                    Expires = DateTime.Now.AddDays(1),
+                    HttpOnly = true
+                };
+                Response.Cookies.Add(cookie);
+
+                return Json(new { success = true });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = ex.Message });
+            }
         }
 
         protected override void OnException(ExceptionContext filterContext)

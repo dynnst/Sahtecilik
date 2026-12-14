@@ -60,10 +60,15 @@
             return { x: tl.x, y: tl.y, w: br.x - tl.x, h: br.y - tl.y };
         },
         s2normFor: function (img, wrap, sx, sy, sw, sh, iw, ih) {
+            if (!iw || !ih) return { nx: 0, ny: 0, nw: 0, nh: 0 };
             var tl = VP.s2iFor(img, wrap, sx, sy), br = VP.s2iFor(img, wrap, sx + sw, sy + sh);
+            var nx1 = Math.max(0, Math.min(1, tl.x / iw));
+            var ny1 = Math.max(0, Math.min(1, tl.y / ih));
+            var nx2 = Math.max(0, Math.min(1, br.x / iw));
+            var ny2 = Math.max(0, Math.min(1, br.y / ih));
             return {
-                nx: Math.max(0, tl.x / iw), ny: Math.max(0, tl.y / ih),
-                nw: Math.min(1, (br.x - tl.x) / iw), nh: Math.min(1, (br.y - tl.y) / ih)
+                nx: nx1, ny: ny1,
+                nw: Math.max(0, nx2 - nx1), nh: Math.max(0, ny2 - ny1)
             };
         },
         i2s: function (x, y) { return VP.i2sFor(imgA, wrapA, x, y); },
@@ -261,22 +266,35 @@
     }
 
     function drawInProg(canvas) {
-        // HATA DÜZELTİLDİ: activeCanvas kontrolü KALDIRILDI
+        redraw();
         var ctx = canvas.getContext('2d');
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
 
         if (S.drawDrag.on && S.tool === 'rectangle' && S.drawDrag.ex !== undefined) {
             var sx = S.drawDrag.sx, sy = S.drawDrag.sy;
             var ex = S.drawDrag.ex, ey = S.drawDrag.ey;
+            var x = Math.min(sx, ex), y = Math.min(sy, ey);
+            var w = Math.abs(ex - sx), h = Math.abs(ey - sy);
             ctx.strokeStyle = '#f59e0b';
             ctx.fillStyle = 'rgba(245,158,11,0.15)';
             ctx.lineWidth = 2;
             ctx.setLineDash([5, 3]);
-            var x = Math.min(sx, ex), y = Math.min(sy, ey);
-            var w = Math.abs(ex - sx), h = Math.abs(ey - sy);
             ctx.fillRect(x, y, w, h);
             ctx.strokeRect(x, y, w, h);
             ctx.setLineDash([]);
+
+            if (S.syncLocked) {
+                var srcImg = (canvas === annA) ? imgA : imgB;
+                var srcWrap = (canvas === annA) ? wrapA : wrapB;
+                var dstCanvas = (canvas === annA) ? annB : annA;
+                var dstImg = (canvas === annA) ? imgB : imgA;
+                var dstWrap = (canvas === annA) ? wrapB : wrapA;
+                if (srcImg.naturalWidth && srcImg.naturalHeight && dstImg.naturalWidth && dstImg.naturalHeight) {
+                    var norm = VP.s2normFor(srcImg, srcWrap, x, y, w, h, srcImg.naturalWidth, srcImg.naturalHeight);
+                    if (norm.nw > 0 && norm.nh > 0) {
+                        drawSyncRect(dstCanvas, dstImg, dstWrap, norm.nx, norm.ny, norm.nw, norm.nh);
+                    }
+                }
+            }
         }
 
         if (!S.drawing) return;
@@ -401,6 +419,8 @@
 
     function post(url, data) {
         var fd = new FormData(); Object.keys(data).forEach(function (k) { fd.append(k, data[k]); });
+        var csrf = document.querySelector('input[name="__RequestVerificationToken"]');
+        if (csrf) fd.append('__RequestVerificationToken', csrf.value);
         return fetch(url, { method: 'POST', body: fd }).then(function (r) {
             if (!r.ok) throw new Error('HTTP ' + r.status);
             return r.json();
@@ -419,7 +439,15 @@
     }
 
     function showMsg(m) { var el = $('st-msg'); if (el) el.textContent = m; setTimeout(function () { if (el) el.textContent = ''; }, 4000); }
-    function showErr(m) { var e = $('error-a'); if (e) { e.textContent = m; e.classList.remove('d-none'); setTimeout(function () { e.classList.add('d-none'); }, 6000); } }
+    function showErr(m) {
+        var e = $('error-a');
+        if (e) { e.textContent = m; e.classList.remove('d-none'); setTimeout(function () { e.classList.add('d-none'); }, 6000); }
+        // Analiz paneline de yaz — kullanıcı her zaman error-a'yı göremeyebilir
+        var ap = $('analysis-panel');
+        if (ap) ap.innerHTML = '<div class="alert alert-danger py-2 mb-0 small"><i class="bi bi-exclamation-triangle-fill me-1"></i>' + esc(m) + '</div>';
+        var rb = $('risk-badge');
+        if (rb) { rb.textContent = 'Hata'; rb.className = 'badge bg-danger'; }
+    }
     function fmtCrop(c) {
         if (!c) return '';
         return 'x:' + (c.x || 0) + ' y:' + (c.y || 0) + ' ' + (c.w || 0) + '×' + (c.h || 0);
@@ -751,9 +779,17 @@
             var y = Math.min(S.drawDrag.sy, canvasPoint.y);
             var w = Math.abs(canvasPoint.x - S.drawDrag.sx);
             var h2 = Math.abs(canvasPoint.y - S.drawDrag.sy);
-            if (w < 8 || h2 < 8) return;
             S.activeCanvas = null;
-            S.pendingRect = VP.s2normFor(img, wrap, x, y, w, h2, iw, ih);
+            if (w < 8 || h2 < 8 || !iw || !ih) { redraw(); return; }
+            var normRect = VP.s2normFor(img, wrap, x, y, w, h2, iw, ih);
+            if (normRect.nw <= 0.002 || normRect.nh <= 0.002) {
+                S.pendingRect = null;
+                $('btn-ann-add').disabled = true;
+                $('btn-roi-analyze').disabled = true;
+                redraw();
+                return;
+            }
+            S.pendingRect = normRect;
             $('btn-ann-add').disabled = false;
             $('btn-roi-analyze').disabled = false;
             redraw();
@@ -792,6 +828,8 @@
     /* Annotation CRUD */
     function submitAnn(geom) {
         var fd = new FormData();
+        var csrf = document.querySelector('input[name="__RequestVerificationToken"]');
+        if (csrf) fd.append('__RequestVerificationToken', csrf.value);
         fd.append('sessionId', S.sessionId); fd.append('layerId', S.activeLayer);
         fd.append('type', geom.type || S.tool); fd.append('label', $('ann-label').value || 'Annotation');
         fd.append('description', $('ann-desc').value); fd.append('risk', $('ann-risk').value);
@@ -876,14 +914,16 @@
         if (!INSP_ID) { alert('İnceleme ID yok.'); return; }
         if (!U.reanalyzeRegion) { alert('ReanalyzeRegion URL tanımlı değil.'); return; }
         showMsg('Tam sayfa analizi çalışıyor…');
-        var iw = imgA.naturalWidth || 2000, ih = imgA.naturalHeight || 2000;
-        var bodyData = 'inspectionId=' + INSP_ID + '&regionId=0&subX=0&subY=0&subW=' + iw + '&subH=' + ih + '&channel=' + encodeURIComponent(S.activeLayer);
+        var iw = imgB.naturalWidth || imgA.naturalWidth || 2000, ih = imgB.naturalHeight || imgA.naturalHeight || 2000;
+        var csrf = document.querySelector('input[name="__RequestVerificationToken"]');
+        var bodyData = 'inspectionId=' + INSP_ID + '&regionId=0&subX=0&subY=0&subW=' + iw + '&subH=' + ih + '&channel=' + encodeURIComponent(S.activeLayer)
+            + '&__RequestVerificationToken=' + encodeURIComponent(csrf ? csrf.value : '');
         fetch(U.reanalyzeRegion, {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: bodyData
         }).then(readJsonOrError)
-            .then(function (d) { if (!d.success) throw new Error(d.error); renderSimpleAnalysis(d); showMsg('Analiz tamamlandı.'); })
+            .then(function (d) { if (!d.success) throw new Error(d.error); renderSimpleAnalysis(d); refreshTimeline(); showMsg('Analiz tamamlandı.'); })
             .catch(function (e) { showErr(e.message); });
     });
 
@@ -891,24 +931,27 @@
         if (!INSP_ID) { alert('İnceleme ID yok.'); return; }
         if (!S.pendingRect) { alert('Önce canvas üzerinde bir alan çizin.'); return; }
         if (!U.reanalyzeRegion) { alert('ReanalyzeRegion URL tanımlı değil.'); return; }
-        
+
         var iw = imgB.naturalWidth || imgA.naturalWidth, ih = imgB.naturalHeight || imgA.naturalHeight;
         if (!iw || !ih) { alert('Görsel yüklenmemiş.'); return; }
-        
+
         var subX = Math.round(S.pendingRect.nx * iw), subY = Math.round(S.pendingRect.ny * ih);
         var subW = Math.round(S.pendingRect.nw * iw), subH = Math.round(S.pendingRect.nh * ih);
-        
+        if (subW < 2 || subH < 2) { alert('Lütfen belge görseli üzerinde daha büyük bir alan seçin.'); return; }
+
         showMsg('Alan analizi çalışıyor… (Ref: auto-align, Sub: ' + subX + ',' + subY + ' ' + subW + 'x' + subH + ')');
         $('roi-result-card').classList.remove('d-none');
-        $('roi-panel').innerHTML = '<div class="text-center py-2"><div class="spinner-border spinner-border-sm text-info"></div><p class="text-muted small mt-2">Seçilen Alan Analizi</p><p class="text-info small"><strong>Referans:</strong> Otomatik hizalama<br/><strong>İncelenen:</strong> ' + subX + ', ' + subY + '</p></div>';
-        
-        var bodyData = 'inspectionId=' + INSP_ID + '&regionId=0&subX=' + subX + '&subY=' + subY + '&subW=' + subW + '&subH=' + subH + '&channel=' + encodeURIComponent(S.activeLayer);
+        $('roi-panel').innerHTML = '<div class="text-center py-2"><div class="spinner-border spinner-border-sm text-info"></div><p class="text-muted small mt-2">Seçilen Alan Analizi</p><p class="text-info small"><strong>Referans:</strong> Otomatik hizalama<br/><strong>İncelenen:</strong> ' + subX + ', ' + subY + ' (' + subW + '×' + subH + ')</p></div>';
+
+        var csrf = document.querySelector('input[name="__RequestVerificationToken"]');
+        var bodyData = 'inspectionId=' + INSP_ID + '&regionId=0&subX=' + subX + '&subY=' + subY + '&subW=' + subW + '&subH=' + subH + '&channel=' + encodeURIComponent(S.activeLayer)
+            + '&__RequestVerificationToken=' + encodeURIComponent(csrf ? csrf.value : '');
         fetch(U.reanalyzeRegion, {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: bodyData
         }).then(readJsonOrError)
-            .then(function (d) { if (!d.success) throw new Error(d.error); renderRoiResult(d); showMsg('Alan analizi tamamlandı.'); })
+            .then(function (d) { if (!d.success) throw new Error(d.error); renderRoiResult(d); refreshTimeline(); showMsg('Alan analizi tamamlandı.'); })
             .catch(function (e) { $('roi-panel').innerHTML = '<div class="text-danger small">' + esc(e.message) + '</div>'; showErr(e.message); });
     });
 
@@ -948,11 +991,15 @@
     function renderRoiResult(d) {
         var sim = d.similarityPercent || 0; 
         var bc = d.badgeClass || (sim >= 80 ? 'success' : sim >= 55 ? 'warning' : 'danger');
+        var layerNames = { vis: 'VIS', uv: 'UV', ir: 'IR', watermark: 'Filigran', micro: 'Mikrobaskı' };
+        var layerName = layerNames[d.channel] || 'VIS';
+        var layerNote = (d.channel === 'watermark' || d.channel === 'micro') ? ' · görsel karşılaştırma' : '';
         $('roi-badge').textContent = sim.toFixed(1) + '%'; 
         $('roi-badge').className = 'badge bg-' + bc;
         
         // ? FIX: Alan analizi sonuçlarını daha iyi göster
         var h = '<div style="border-top: 2px solid #' + (bc === 'success' ? '22c55e' : bc === 'warning' ? 'f59e0b' : 'ef4444') + '; padding-top: 12px;">'
+            + '<div class="small text-muted mb-2">Seçili katman: <strong>' + esc(layerName + layerNote) + '</strong></div>'
             + '<div class="d-flex justify-content-between align-items-center mb-3">'
             + '<span class="fw-semibold">Benzerlik Oranı</span>'
             + '<span class="badge bg-' + bc + ' fs-5">' + sim.toFixed(1) + '%</span>'
@@ -995,6 +1042,19 @@
             h += '</div>';
         }
         
+        // ? Teknik detaylar listesi
+        if (d.techniques && d.techniques.length > 0) {
+            h += '<div class="mt-2"><strong class="text-info small">Teknik Skorlar:</strong><div class="mt-1">';
+            d.techniques.forEach(function (t) {
+                var tbc = t.badge || 'secondary';
+                h += '<div class="d-flex justify-content-between align-items-center small mb-1">'
+                    + '<span class="text-muted text-truncate me-2">' + esc(t.title || t.id) + '</span>'
+                    + '<span class="badge bg-' + esc(tbc) + '">' + (Number(t.score) || 0).toFixed(1) + '%</span>'
+                    + '</div>';
+            });
+            h += '</div></div>';
+        }
+
         // ? Bulgular listesi
         if (d.findings && d.findings.length > 0) {
             h += '<div class="mt-2"><strong class="text-warning small">Bulgular:</strong><ul class="mt-1 ps-3 mb-0">';
@@ -1149,7 +1209,8 @@
                 if (!items.length) { $('timeline-list').innerHTML = '<p class="text-muted small p-2 mb-0">Henüz kayıt yok.</p>'; return; }
                 $('timeline-list').innerHTML = items.map(function (ev) {
                     var t = ev.timestamp ? new Date(ev.timestamp).toLocaleTimeString('tr-TR') : '';
-                    return '<div class="tl-item"><span class="tl-dot"></span><span class="text-muted me-1">' + t + '</span><span>' + esc(ev.eventType) + ' — ' + esc(ev.details || '') + '</span></div>';
+                    var u = ev.userSicil ? '<span class="badge bg-secondary me-1">' + esc(ev.userSicil) + '</span>' : '';
+                    return '<div class="tl-item"><span class="tl-dot"></span><span class="text-muted me-1">' + t + '</span>' + u + '<span>' + esc(ev.eventType) + ' — ' + esc(ev.details || '') + '</span></div>';
                 }).join('');
             }).catch(function () { });
     }
@@ -1166,10 +1227,9 @@
                 S.sessionId = d.sessionId;
                 $('st-session').textContent = 'Oturum: ' + (d.sessionId ? d.sessionId.substring(0, 8) + '…' : '–');
                 if ($('tb-refdoc-name')) $('tb-refdoc-name').textContent = d.refDocName + ' (' + d.inspectedAt + ')';
-                if (!S.heatmapData) {
-                    S.heatmapData = [];
-                    for (var i = 0; i < 150; i++) S.heatmapData.push({ x: Math.random(), y: Math.random(), v: Math.random() });
-                }
+                // Isı haritası yalnızca gerçek analiz noktaları varsa çizilir.
+                // Rastgele nokta üretmek inceleme bulgusu izlenimi verebilir.
+                if (!Array.isArray(S.heatmapData)) S.heatmapData = [];
                 loadLayerImages(S.activeLayer);
             })
             .catch(function (e) { showErr(e.message); });
@@ -1211,7 +1271,7 @@
                 else { var eb = $('error-b'); if (eb) { eb.textContent = layerId.toUpperCase() + ' katmanı şüpheli belgede yok.'; eb.classList.remove('d-none'); } }
                 if (pendingLoads === 0) redraw();
                 showMsg(layerId.toUpperCase() + ' katmanı yüklendi.');
-                if (S.sessionId) refreshAnns();
+                if (S.sessionId) { refreshAnns(); refreshTimeline(); }
             })
             .catch(function (e) {
                 if (e.name === 'AbortError') return;

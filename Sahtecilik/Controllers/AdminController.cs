@@ -1,7 +1,10 @@
 ﻿using System;
+using System.Linq;
 using System.Web.Mvc;
+using Sahtecilik.Data;
 using Sahtecilik.Helpers;
 using Sahtecilik.Infrastructure;
+using Sahtecilik.Models;
 
 namespace Sahtecilik.Controllers
 {
@@ -11,6 +14,35 @@ namespace Sahtecilik.Controllers
     [Authorize(Roles = AppRoles.Admin)]
     public class AdminController : Controller
     {
+        public ActionResult DocumentNavigation()
+        {
+            using (var db = new AppDbContext())
+            {
+                var logs = db.DocumentNavigationLogs.OrderByDescending(x => x.OccurredAtUtc).Take(500).ToList();
+                return View(logs);
+            }
+        }
+
+        public ActionResult AuditLogs(int? inspectionId = null, string sicil = null)
+        {
+            using (var db = new AppDbContext())
+            {
+                var query = db.ForensicAuditLogs.AsQueryable();
+                if (inspectionId.HasValue && inspectionId.Value > 0)
+                    query = query.Where(x => x.InspectionId == inspectionId.Value);
+                if (!string.IsNullOrWhiteSpace(sicil))
+                {
+                    var s = sicil.Trim();
+                    query = query.Where(x => x.UserSicil == s);
+                }
+
+                ViewBag.FilterInspectionId = inspectionId;
+                ViewBag.FilterSicil = sicil;
+                var logs = query.OrderByDescending(x => x.OccurredAtUtc).Take(500).ToList();
+                return View(logs);
+            }
+        }
+
         // GET: Admin/Dashboard
         public ActionResult Dashboard()
         {

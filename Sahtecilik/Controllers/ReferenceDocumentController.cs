@@ -73,6 +73,91 @@ namespace Sahtecilik.Controllers
         private bool CanEditDocument(ReferenceDocument doc) =>
             ReferenceDocumentAccessHelper.CanUserEditDocument(doc, User, CurrentUserFullName, CurrentUserSicil);
 
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public JsonResult TrackNavigation(int? fromDocumentId, int toDocumentId, string pagePath = null)
+        {
+            var toDocument = _service.GetById(toDocumentId);
+            if (toDocument == null || !CanViewDocument(toDocument))
+                return Json(new { success = false });
+
+            ReferenceDocument fromDocument = null;
+            if (fromDocumentId.HasValue && fromDocumentId.Value > 0)
+            {
+                fromDocument = _service.GetById(fromDocumentId.Value);
+                if (fromDocument == null || !CanViewDocument(fromDocument))
+                    fromDocument = null;
+            }
+
+            _dbContext.DocumentNavigationLogs.Add(new DocumentNavigationLog
+            {
+                UserSicil = CurrentUserSicil,
+                UserName = CurrentUserFullName,
+                FromDocumentId = fromDocument == null ? (int?)null : fromDocument.Id,
+                FromDocumentTitle = fromDocument == null ? null : fromDocument.DocumentType + " - " + fromDocument.Country,
+                ToDocumentId = toDocument.Id,
+                ToDocumentTitle = toDocument.DocumentType + " - " + toDocument.Country,
+                EventType = fromDocument == null ? "Belge Görüntüleme" : "Belge Geçişi",
+                OccurredAtUtc = DateTime.UtcNow,
+                PagePath = string.IsNullOrWhiteSpace(pagePath) ? "" : pagePath.Substring(0, Math.Min(300, pagePath.Length))
+            });
+            _dbContext.SaveChanges();
+
+            return Json(new { success = true });
+        }
+
+        private void SaveDocumentNavigation(ReferenceDocument fromDocument, ReferenceDocument toDocument, string pagePath)
+        {
+            _dbContext.DocumentNavigationLogs.Add(new DocumentNavigationLog
+            {
+                UserSicil = CurrentUserSicil,
+                UserName = CurrentUserFullName,
+                FromDocumentId = fromDocument == null ? (int?)null : fromDocument.Id,
+                FromDocumentTitle = fromDocument == null ? null : fromDocument.DocumentType + " - " + fromDocument.Country,
+                ToDocumentId = toDocument.Id,
+                ToDocumentTitle = toDocument.DocumentType + " - " + toDocument.Country,
+                EventType = fromDocument == null ? "Belge Görüntüleme" : "Belge Geçişi",
+                OccurredAtUtc = DateTime.UtcNow,
+                PagePath = string.IsNullOrWhiteSpace(pagePath) ? "" : pagePath.Substring(0, Math.Min(300, pagePath.Length))
+            });
+            _dbContext.SaveChanges();
+        }
+
+        private void LogSahtecilikAktivite(string islemTipi, string ulke, int? belgeId, string belgeBaslik, string detay)
+        {
+            try
+            {
+                string sicil = CurrentUserSicil ?? "";
+                string fullName = CurrentUserFullName ?? "";
+                string gate = CurrentUserGate ?? "";
+                string ip = Request.ServerVariables["HTTP_X_FORWARDED_FOR"] ?? Request.UserHostAddress ?? "127.0.0.1";
+                string url = Request.RawUrl ?? "";
+
+                using (var cezaDb = new CezaDbContext())
+                {
+                    var sql = @"
+IF EXISTS (SELECT * FROM sys.tables WHERE name = 'E_SahtecilikLog')
+BEGIN
+    INSERT INTO E_SahtecilikLog (UserSicil, UserName, UserBorder, KaynakSayfa, IslemTipi, SecilenUlke, IncelenenBelgeId, IncelenenBelgeBaslik, IslemTarihi, IpAddress, HedefUrl, Detay)
+    VALUES (@p0, @p1, @p2, 'Sahtecilik Portalı', @p3, @p4, @p5, @p6, GETDATE(), @p7, @p8, @p9)
+END";
+                    cezaDb.Database.ExecuteSqlCommand(sql,
+                        sicil,
+                        fullName,
+                        gate,
+                        islemTipi ?? "Belge İnceleme",
+                        (object)ulke ?? DBNull.Value,
+                        (object)belgeId ?? DBNull.Value,
+                        (object)belgeBaslik ?? DBNull.Value,
+                        ip,
+                        url,
+                        detay ?? ""
+                    );
+                }
+            }
+            catch { }
+        }
+
         // GET: ReferenceDocument
         public ActionResult Index(string country = null, string q = null)
         {
@@ -87,6 +172,15 @@ namespace Sahtecilik.Controllers
             ViewBag.CurrentUserName = CurrentUserName;
             ViewBag.CurrentUserSicil = CurrentUserSicil;
             ViewBag.CurrentUserGate = CurrentUserGate;
+
+            if (!string.IsNullOrWhiteSpace(country) || !string.IsNullOrWhiteSpace(q))
+            {
+                string searchDetail = "";
+                if (!string.IsNullOrWhiteSpace(country)) searchDetail += $"Ülke: {country.Trim()} ";
+                if (!string.IsNullOrWhiteSpace(q)) searchDetail += $"Arama: {q.Trim()}";
+                LogSahtecilikAktivite("Arama & Filtreleme", country?.Trim(), null, null, searchDetail.Trim());
+            }
+
             return View(documents);
         }
 
@@ -401,6 +495,23 @@ namespace Sahtecilik.Controllers
             }
 
             RepairOfflineImportImages(doc);
+
+            // Belge listesinden Detay, Önceki/Sonraki veya doğrudan detay bağlantısıyla gelindiğinde kaydet.
+            var previousNavigation = _dbContext.DocumentNavigationLogs
+                .Where(x => x.UserSicil == CurrentUserSicil)
+                .OrderByDescending(x => x.OccurredAtUtc)
+                .FirstOrDefault();
+            ReferenceDocument previousDocument = null;
+            if (previousNavigation != null && previousNavigation.ToDocumentId != doc.Id)
+            {
+                var candidate = _service.GetById(previousNavigation.ToDocumentId);
+                if (candidate != null && CanViewDocument(candidate)) previousDocument = candidate;
+            }
+            SaveDocumentNavigation(previousDocument, doc, Request.Url != null ? Request.Url.AbsolutePath : "");
+
+            // Güvenlik & Denetim Logu
+            string docTitle = $"{doc.Country} - {doc.DocumentType}" + (!string.IsNullOrWhiteSpace(doc.Description) ? $" ({doc.Description})" : "");
+            LogSahtecilikAktivite("Belge İnceleme", doc.Country, doc.Id, docTitle, $"{doc.Country} {doc.DocumentType} referans belgesi incelendi.");
 
             var allDocs = _service.GetAll().Where(CanViewDocument).OrderBy(d => d.Id).ToList();
             var prevDoc = allDocs.LastOrDefault(d => d.Id < doc.Id);
@@ -2444,6 +2555,190 @@ namespace Sahtecilik.Controllers
             catch (Exception ex)
             {
                 return Json(new { success = false, message = "Paket çözümlenirken hata oluştu: " + ex.Message });
+            }
+        }
+
+        #endregion
+
+        #region URL Tabanlı Paket Oluşturma (External Sources - EdisonTD vb.)
+
+        [HttpGet]
+        [Authorize(Roles = "Admin,Teacher")]
+        public ActionResult ImportFromUrl(string url = null)
+        {
+            ViewBag.PreloadUrl = url ?? string.Empty;
+            ViewBag.CountryList = GetCountryList();
+            ViewBag.DocumentTypeList = GetDocumentTypeList();
+            return View();
+        }
+
+        /// <summary>
+        /// URL'den görsel önizlemesi — ReferenceScraperService pipeline'ını (HandleEdisonTdUrl dahil) kullanır.
+        /// </summary>
+        [HttpPost]
+        [Authorize(Roles = "Admin,Teacher")]
+        public JsonResult PreviewFromUrl(string sourceUrl)
+        {
+            if (string.IsNullOrWhiteSpace(sourceUrl))
+            {
+                return new JsonResult
+                {
+                    Data = new { success = false, message = "URL gereklidir." },
+                    JsonRequestBehavior = JsonRequestBehavior.AllowGet,
+                    MaxJsonLength = int.MaxValue
+                };
+            }
+
+            var uploadDir = UploadStorage.GetUploadDirectory("References");
+            var result = ReferenceScraperService.ScrapeMediaUrl(sourceUrl, uploadDir);
+            return new JsonResult
+            {
+                Data = result,
+                JsonRequestBehavior = JsonRequestBehavior.AllowGet,
+                MaxJsonLength = int.MaxValue
+            };
+        }
+
+        /// <summary>
+        /// URL'den çekilen ve kullanıcının katman atadığı base64 görsellerden offline paket oluşturur.
+        /// Payload JSON içinde: source, sourceDocumentDetailsId, countryTr, documentTypeTr, note,
+        /// ve images dizisi [{layer, imageBase64}] beklenir.
+        /// </summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "Admin,Teacher")]
+        public ActionResult CreatePackageFromUrl(string payloadJson)
+        {
+            if (string.IsNullOrWhiteSpace(payloadJson))
+            {
+                TempData["ErrorMessage"] = "Paket verisi eksik.";
+                return RedirectToAction("ImportFromUrl");
+            }
+
+            JObject payload;
+            try { payload = JObject.Parse(payloadJson); }
+            catch
+            {
+                TempData["ErrorMessage"] = "Paket verisi geçersiz JSON.";
+                return RedirectToAction("ImportFromUrl");
+            }
+
+            var source      = ((string)payload["source"]   ?? "EdisonTD").Trim();
+            var sourceId    = ((string)payload["sourceDocumentDetailsId"] ?? GetNextOfflinePackageSourceId(source)).Trim();
+            var countryTr   = ((string)payload["countryTr"] ?? "").Trim();
+            var docTypeTr   = ((string)payload["documentTypeTr"] ?? "").Trim();
+            var note        = ((string)payload["note"] ?? "").Trim();
+            var images      = payload["images"] as JArray ?? new JArray();
+
+            if (string.IsNullOrWhiteSpace(countryTr) || string.IsNullOrWhiteSpace(docTypeTr))
+            {
+                TempData["ErrorMessage"] = "Ülke ve belge tipi zorunludur.";
+                return RedirectToAction("ImportFromUrl");
+            }
+
+            if (!images.Any())
+            {
+                TempData["ErrorMessage"] = "En az bir görsel seçilmelidir.";
+                return RedirectToAction("ImportFromUrl");
+            }
+
+            try
+            {
+                var packageId  = BuildPackageId(source, sourceId, countryTr, docTypeTr);
+                var root       = UploadStorage.GetAppDataDirectory("OfflineReferenceImages");
+                var packageDir = Path.Combine(root, source, packageId);
+                Directory.CreateDirectory(packageDir);
+
+                // Layer → dosya adı eşlemesi
+                var layerFileMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { "vis_front",                   null },
+                    { "vis_back_mrz_barcode",         null },
+                    { "uv_front",                    null },
+                    { "ir",                          null },
+                    { "watermark",                   null },
+                    { "microprint",                  null },
+                    { "detail_data_area",             null },
+                    { "detail_portrait_security_pattern", null },
+                };
+
+                int extraIdx = 1;
+                foreach (var imgToken in images.OfType<JObject>())
+                {
+                    var layer  = ((string)imgToken["layer"]  ?? "").Trim();
+                    var b64Raw = ((string)imgToken["imageBase64"] ?? "").Trim();
+
+                    if (string.IsNullOrWhiteSpace(b64Raw)) continue;
+
+                    // "data:image/jpeg;base64,..." → sadece base64 kısmını al
+                    string b64Data = b64Raw;
+                    int commaIdx = b64Raw.IndexOf(',');
+                    if (commaIdx >= 0) b64Data = b64Raw.Substring(commaIdx + 1);
+
+                    byte[] imgBytes;
+                    try { imgBytes = Convert.FromBase64String(b64Data); }
+                    catch { continue; }
+
+                    // Dosya adını belirle
+                    string baseName = layerFileMap.ContainsKey(layer) ? layer : $"extra_{extraIdx++}";
+                    string fileName = baseName + ".jpg";
+                    string filePath = Path.Combine(packageDir, fileName);
+
+                    // JPEG'e dönüştür ve kaydet
+                    byte[] jpegBytes = ProtectedReferenceImageService.ConvertToJpegBytes(imgBytes, 92L) ?? imgBytes;
+                    System.IO.File.WriteAllBytes(filePath, jpegBytes);
+
+                    if (layerFileMap.ContainsKey(layer) && layerFileMap[layer] == null)
+                        layerFileMap[layer] = fileName;
+                }
+
+                string visibleFront = layerFileMap["vis_front"];
+                if (string.IsNullOrWhiteSpace(visibleFront))
+                {
+                    // İlk kayıt edilen görseli vis_front olarak kullan
+                    visibleFront = Directory.GetFiles(packageDir, "*.jpg")
+                        .Select(Path.GetFileName)
+                        .FirstOrDefault();
+                }
+
+                if (string.IsNullOrWhiteSpace(visibleFront))
+                {
+                    TempData["ErrorMessage"] = "Paket klasörüne hiç görsel kaydedilemedi.";
+                    return RedirectToAction("ImportFromUrl");
+                }
+
+                var vmCreate = new OfflineReferencePackageCreateViewModel
+                {
+                    Source = source,
+                    SourceDocumentDetailsId = sourceId,
+                    CountryTr = countryTr,
+                    DocumentTypeTr = docTypeTr,
+                    Note = string.IsNullOrWhiteSpace(note)
+                        ? $"URL'den aktarılan offline referans paketi. Kaynak: {source} #{sourceId}"
+                        : note
+                };
+
+                WriteOfflineManifest(
+                    packageDir, packageId, vmCreate,
+                    visibleFront,
+                    layerFileMap["vis_back_mrz_barcode"],
+                    layerFileMap["uv_front"],
+                    layerFileMap["ir"],
+                    layerFileMap["watermark"],
+                    layerFileMap["microprint"],
+                    layerFileMap["detail_data_area"],
+                    layerFileMap["detail_portrait_security_pattern"]);
+
+                LogSahtecilikAktivite("URL Paket Oluşturma", countryTr, null, docTypeTr,
+                    $"URL'den offline paket oluşturuldu: {packageId}");
+
+                TempData["SuccessMessage"] = $"Offline paket oluşturuldu: {packageId}. Artık referans belgeye aktarabilirsiniz.";
+                return RedirectToAction("OfflinePackages");
+            }
+            catch (Exception ex)
+            {
+                TempData["ErrorMessage"] = "Paket oluşturulamadı: " + ex.Message;
+                return RedirectToAction("ImportFromUrl");
             }
         }
 

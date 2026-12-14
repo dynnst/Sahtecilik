@@ -78,8 +78,17 @@
     <!-- Son İncelemeler Tablosu (Arama + Sıralama) -->
     <div class="card shadow-sm border-0 rounded-4 overflow-hidden">
         <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
-            <span><i class="bi bi-clock-history me-2"></i> Son İncelemeler</span>
-            @Html.ActionLink("Tümünü Gör", "History", "Inspection", null, new { @class = "btn-sm-custom" })
+            <span>
+                <i class="bi bi-clock-history me-2"></i>
+                @(User.IsInRole("Admin") ? "Son İncelemeler (Tüm Kayıtlar)" : "Son İncelemelerim (Şahsi İşlemleriniz)")
+            </span>
+            <div class="d-flex align-items-center gap-2">
+                @if (User.IsInRole("Admin"))
+                {
+                    @Html.ActionLink("Kullanıcı İşlem İzleri", "AuditLogs", "Admin", null, new { @class = "btn-sm-custom" })
+                }
+                @Html.ActionLink("Tümünü Gör", "History", "Inspection", null, new { @class = "btn-sm-custom" })
+            </div>
         </div>
         <div class="card-body p-3">
             @if (recentCases == null || !recentCases.Any())
@@ -173,8 +182,13 @@
                                     </td>
                                     <td><span class="badge-custom-sm @badgeClass">@decisionText</span></td>
                                     <td>@item.OperatorName</td>
-                                    <td>
-                                        @Html.ActionLink("Görüntüle", "Details", "Inspection", new { id = item.Id }, new { @class = "btn-view" })
+                                    <td class="text-nowrap">
+                                        @Html.ActionLink("Görüntüle", "Details", "Inspection", new { id = item.Id }, new { @class = "btn-view me-1" })
+                                        <a href="@Url.Action("ForensicWorkstation", "Inspection", new { id = item.Id })" class="btn-view me-1" title="Adli Çalışma İstasyonu">Workstation</a>
+                                        @if (User.IsInRole("Admin"))
+                                        {
+                                            <a href="@Url.Action("AuditLogs", "Admin", new { inspectionId = item.Id })" class="btn-view" title="Kullanıcı İşlem İzleri">İzler</a>
+                                        }
                                     </td>
                                 </tr>
                             }

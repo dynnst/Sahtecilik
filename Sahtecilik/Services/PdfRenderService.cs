@@ -3,7 +3,10 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Linq;
+using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Reflection;
 using System.Threading.Tasks;
 using System.Web; // HttpRuntime Cache için
@@ -26,7 +29,7 @@ namespace Sahtecilik.Services
 
         static PdfRenderService()
         {
-            var handler = new HttpClientHandler { AllowAutoRedirect = true };
+            var handler = new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false };
             _httpClient = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(60) };
             _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36");
@@ -126,31 +129,104 @@ namespace Sahtecilik.Services
                 return existing;
             }
 
-            using (var response = await _httpClient.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead))
+            var currentUri = uri;
+            for (var redirectCount = 0; redirectCount <= 5; redirectCount++)
             {
-                response.EnsureSuccessStatusCode();
+                await EnsurePublicDestinationAsync(currentUri);
+                using (var response = await _httpClient.GetAsync(currentUri, HttpCompletionOption.ResponseHeadersRead))
+                {
+                    if ((int)response.StatusCode >= 300 && (int)response.StatusCode < 400)
+                    {
+                        if (response.Headers.Location == null || redirectCount == 5)
+                            throw new Exception("PDF adresi çok fazla veya geçersiz yönlendirme içeriyor.");
+                        currentUri = response.Headers.Location.IsAbsoluteUri
+                            ? response.Headers.Location
+                            : new Uri(currentUri, response.Headers.Location);
+                        continue;
+                    }
 
-                // Maksimum dosya boyutu kontrolü (Riskli büyük dosyaları RAM'den koruma) - Örn: 50MB
-                var contentLength = response.Content.Headers.ContentLength;
-                if (contentLength.HasValue && contentLength.Value > 50 * 1024 * 1024)
-                    throw new Exception("PDF dosya boyutu çok büyük (Maks. 50MB izni var).");
+                    response.EnsureSuccessStatusCode();
 
-                // RAM üzerine indirme
-                byte[] pdfBytes = await response.Content.ReadAsByteArrayAsync();
+                    const int maxPdfBytes = 50 * 1024 * 1024;
+                    var contentLength = response.Content.Headers.ContentLength;
+                    if (contentLength.HasValue && contentLength.Value > maxPdfBytes)
+                        throw new Exception("PDF dosya boyutu çok büyük (Maks. 50MB izni var).");
 
-                var sessionInfo = InitializePdfSessionFromBytes(pdfBytes);
+                    using (var source = await response.Content.ReadAsStreamAsync())
+                    using (var buffer = new MemoryStream())
+                    {
+                        var chunk = new byte[81920];
+                        int read;
+                        while ((read = await source.ReadAsync(chunk, 0, chunk.Length)) > 0)
+                        {
+                            if (buffer.Length + read > maxPdfBytes)
+                                throw new Exception("PDF dosya boyutu çok büyük (Maks. 50MB izni var).");
+                            buffer.Write(chunk, 0, read);
+                        }
 
-                // URL -> oturum eşlemesini cache'e kaydet (aynı süre)
-                HttpRuntime.Cache.Insert(
-                    urlKey,
-                    sessionInfo,
-                    null,
-                    System.Web.Caching.Cache.NoAbsoluteExpiration,
-                    TimeSpan.FromMinutes(10)
-                );
+                        var sessionInfo = InitializePdfSessionFromBytes(buffer.ToArray());
 
-                return sessionInfo;
+                        HttpRuntime.Cache.Insert(
+                            urlKey,
+                            sessionInfo,
+                            null,
+                            System.Web.Caching.Cache.NoAbsoluteExpiration,
+                            TimeSpan.FromMinutes(10)
+                        );
+
+                        return sessionInfo;
+                    }
+                }
             }
+
+            throw new Exception("PDF adresi alınamadı.");
+        }
+
+        private static async Task EnsurePublicDestinationAsync(Uri uri)
+        {
+            if (uri == null || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+                || !string.IsNullOrEmpty(uri.UserInfo) || (uri.Port != 80 && uri.Port != 443))
+                throw new ArgumentException("PDF adresi yalnızca herkese açık HTTP/HTTPS sunucularından alınabilir.");
+
+            var host = uri.DnsSafeHost.TrimEnd('.');
+            if (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase)
+                || host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)
+                || host.EndsWith(".local", StringComparison.OrdinalIgnoreCase))
+                throw new UnauthorizedAccessException("Yerel ağ adreslerinden PDF alınamaz.");
+
+            IPAddress[] addresses;
+            IPAddress literalAddress;
+            if (IPAddress.TryParse(host, out literalAddress))
+                addresses = new[] { literalAddress };
+            else
+                addresses = await Dns.GetHostAddressesAsync(host);
+
+            if (addresses == null || addresses.Length == 0 || addresses.Any(IsNonPublicAddress))
+                throw new UnauthorizedAccessException("PDF adresi genel internet üzerindeki bir sunucuya çözümlenmiyor.");
+        }
+
+        private static bool IsNonPublicAddress(IPAddress address)
+        {
+            if (address.IsIPv4MappedToIPv6)
+                return IsNonPublicAddress(address.MapToIPv4());
+            if (IPAddress.IsLoopback(address) || address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any)
+                || address.Equals(IPAddress.IPv6None) || address.IsIPv6LinkLocal || address.IsIPv6SiteLocal
+                || address.IsIPv6Multicast)
+                return true;
+
+            var bytes = address.GetAddressBytes();
+            if (address.AddressFamily == AddressFamily.InterNetwork)
+            {
+                int a = bytes[0], b = bytes[1], c = bytes[2];
+                return a == 0 || a == 10 || a == 127 || (a == 100 && b >= 64 && b <= 127)
+                    || (a == 169 && b == 254) || (a == 172 && b >= 16 && b <= 31)
+                    || (a == 192 && (b == 168 || (b == 0 && c == 0) || (b == 0 && c == 2) || (b == 88 && c == 99)))
+                    || (a == 198 && (b == 18 || b == 19 || (b == 51 && c == 100)))
+                    || (a == 203 && b == 0 && c == 113) || a >= 224;
+            }
+
+            return address.AddressFamily == AddressFamily.InterNetworkV6
+                && (bytes[0] & 0xFE) == 0xFC; // IPv6 unique-local range fc00::/7
         }
 
         /// <summary>

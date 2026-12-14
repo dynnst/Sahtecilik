@@ -104,6 +104,23 @@ namespace Sahtecilik.Controllers
             }
         }
 
+        private string CurrentUserSicil => User?.Identity?.Name ?? string.Empty;
+        private string CurrentUserFullName => (Session?["UserFullName"] ?? CurrentUserSicil ?? "Sistem").ToString();
+
+        private bool CanAccessInspection(InspectionCase inspection)
+        {
+            if (inspection == null) return false;
+            if (User.IsInRole(AppRoles.Admin)) return true;
+
+            // Öncelikle ID (sicil) bazlı kontrol — en güvenilir yöntem
+            if (!string.IsNullOrWhiteSpace(inspection.OperatorSicil))
+                return string.Equals(inspection.OperatorSicil, CurrentUserSicil, StringComparison.OrdinalIgnoreCase);
+
+            // Geriye dönük uyumluluk: eski kayıtlarda OperatorSicil boş olabilir
+            return string.Equals(inspection.OperatorName, CurrentUserFullName, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(inspection.OperatorName, CurrentUserSicil, StringComparison.OrdinalIgnoreCase);
+        }
+
         [Authorize]
         public ActionResult Dashboard()
         {
@@ -111,22 +128,38 @@ namespace Sahtecilik.Controllers
 
             try
             {
-                // İstatistik veri sayıları çekiliyor
-                ViewBag.TotalReferences = db.ReferenceDocuments != null ? db.ReferenceDocuments.Count() : 0;
-                ViewBag.TotalInspections = db.InspectionCases != null ? db.InspectionCases.Count() : 0;
-                ViewBag.Approved     = db.InspectionCases != null ? db.InspectionCases.Count(i => i.Decision == InspectionDecision.Approved) : 0;
-                ViewBag.Suspicious   = db.InspectionCases != null ? db.InspectionCases.Count(i => i.Decision == InspectionDecision.Suspicious) : 0;
-                ViewBag.ManualReview = db.InspectionCases != null ? db.InspectionCases.Count(i => i.Decision == InspectionDecision.ManualReview) : 0;
-                ViewBag.Pending      = db.InspectionCases != null ? db.InspectionCases.Count(i => i.Decision == null) : 0;
+                var isAdmin = User.IsInRole(AppRoles.Admin);
+                var currentSicil = CurrentUserSicil;
+                var currentFullName = CurrentUserFullName;
 
-                // Son 5 inceleme ilişkili tablosuyla birlikte belleğe çekiliyor
-                ViewBag.RecentCases = db.InspectionCases != null
-                    ? db.InspectionCases
-                        .Include(i => i.ReferenceDocument)
-                        .OrderByDescending(i => i.InspectedAt)
-                        .Take(5)
-                        .ToList()
-                    : new List<InspectionCase>();
+                // İnceleme sorgusu: Admin tümünü, normal personel ise sadece kendi yaptıklarını görür
+                var casesQuery = db.InspectionCases.Include(i => i.ReferenceDocument);
+
+                IQueryable<InspectionCase> filteredCases;
+                if (isAdmin)
+                {
+                    filteredCases = casesQuery;
+                }
+                else
+                {
+                    filteredCases = casesQuery.Where(i =>
+                        (!string.IsNullOrEmpty(i.OperatorSicil) && i.OperatorSicil == currentSicil) ||
+                        (string.IsNullOrEmpty(i.OperatorSicil) && (i.OperatorName == currentFullName || i.OperatorName == currentSicil)));
+                }
+
+                // İstatistik veri sayıları (yetkiye göre)
+                ViewBag.TotalReferences = db.ReferenceDocuments != null ? db.ReferenceDocuments.Count() : 0;
+                ViewBag.TotalInspections = filteredCases.Count();
+                ViewBag.Approved     = filteredCases.Count(i => i.Decision == InspectionDecision.Approved);
+                ViewBag.Suspicious   = filteredCases.Count(i => i.Decision == InspectionDecision.Suspicious);
+                ViewBag.ManualReview = filteredCases.Count(i => i.Decision == InspectionDecision.ManualReview);
+                ViewBag.Pending      = filteredCases.Count(i => i.Decision == null);
+
+                // Son 10 inceleme (yetkiye göre)
+                ViewBag.RecentCases = filteredCases
+                    .OrderByDescending(i => i.InspectedAt)
+                    .Take(10)
+                    .ToList();
             }
             catch (Exception ex)
             {

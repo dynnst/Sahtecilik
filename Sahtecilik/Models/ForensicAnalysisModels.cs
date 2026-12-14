@@ -146,11 +146,11 @@ namespace Sahtecilik.Models
                     return "Gerekli görseller eksik — karşılaştırma yapılamadı";
                 if (Geometry != null && Geometry.AutoAligned && CombinedOverallScore >= 55)
                     return CombinedOverallScore >= 80
-                        ? "Orijinallik lehine (görseller referans boyutuna hizalandı)"
-                        : "Ek inceleme önerilir (görseller referans boyutuna hizalandı)";
-                return CombinedOverallScore >= 80 ? "Orijinallik lehine güçlü sinyal"
-                    : CombinedOverallScore >= 55 ? "Ek inceleme önerilir"
-                    : "Sahtecilik / tahrifat riski yüksek";
+                        ? "Referans ile uyumlu (görseller referans boyutuna hizalandı)"
+                        : "Detaylı kontrol önerilir (görseller referans boyutuna hizalandı)";
+                return CombinedOverallScore >= 80 ? "Referans ile uyumlu (ön değerlendirme)"
+                    : CombinedOverallScore >= 55 ? "Detaylı kontrol önerilir"
+                    : "Belirgin farklılık / detaylı inceleme önerilir";
             }
         }
 

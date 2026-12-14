@@ -30,9 +30,9 @@ namespace Sahtecilik.Models
                                    : SimilarityPercent >= 80 ? "success"
                                    : SimilarityPercent >= 50 ? "warning" : "danger";
 
-        public string StatusLabel => !ChannelAvailable ? "Görsel Eksik"
-                                   : SimilarityPercent >= 80 ? "Uygun"
-                                   : SimilarityPercent >= 50 ? "Þüpheli" : "Sahte Ýþareti";
+        public string StatusLabel => !ChannelAvailable ? "GÃ¶rsel Eksik"
+                                   : SimilarityPercent >= 80 ? "Referans ile Uyumlu"
+                                   : SimilarityPercent >= 50 ? "Kontrol Ã–nerilir" : "Fark / Sapma";
     }
 
     public class DocumentAnalysisReport
@@ -45,8 +45,8 @@ namespace Sahtecilik.Models
                 : 0;
 
         public string OverallVerdict =>
-            OverallScore >= 80 ? "Orijinal Belge" :
-            OverallScore >= 50 ? "Þüpheli Belge"  : "Sahte Belge";
+            OverallScore >= 80 ? "Referans ile YÃ¼ksek Uyum (Ã–n Bilgi)" :
+            OverallScore >= 50 ? "KontrollÃ¼ Ä°nceleme Ã–nerilir"  : "Belirgin Sapma / Ä°nceleme Gerekli";
 
         public string OverallBadge =>
             OverallScore >= 80 ? "success" :

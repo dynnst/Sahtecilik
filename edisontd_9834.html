@@ -1,0 +1,390 @@
+
+
+
+<!DOCTYPE html>
+<html lang="en"
+      >
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1, shrink-to-fit=no">
+    <title>EDISON BROWSER</title>
+    
+      <!-- Bootstrap CSS -->
+      <link rel="stylesheet"
+            href="/static/vendor/bootstrap/css/bootstrap.min.6551c94c1cf0.css">
+      <link rel="stylesheet"
+            href="/static/css/edison-main.4e22edefe1ec.css">
+      <!-- Fontawesome -->
+      <link rel="stylesheet"
+            href="/static/vendor/font-awesome/css/all.min.6b67d94e7aea.css">
+      <!-- Custom main css -->
+      <link href="/static/css/spinner-loading.709a48467066.css"
+            rel="stylesheet">
+      <link rel="stylesheet"
+            href="/static/core/css/login.20b15169088d.css">
+      <!-- Custom favicon -->
+      <link rel="shortcut icon"
+            type="image/png"
+            href="/static/logos/edison.0dfbee8a5b39.png">
+    
+    
+    
+    
+      <!-- Javascript Imports  -->
+      <script src="/static/vendor/jquery/jquery.min.e0003e4334d1.js"
+              nonce="cmLvWvge3Siij1dtS77DJA=="></script>
+      <!-- Bootstrap Popper & Plugins -->
+      <script src="/static/vendor/bootstrap/js/bootstrap.bundle.min.161f1a2c66df.js"
+              nonce="cmLvWvge3Siij1dtS77DJA=="></script>
+      <script type="module"
+              src="/static/js/main.ebc1d0d95b97.js"
+              nonce="cmLvWvge3Siij1dtS77DJA=="></script>
+    
+    
+
+  </head>
+  <body>
+    
+    <div class="loading">
+    </div>
+    
+  
+  <!-- Fixed navbar -->
+  
+
+
+
+<!-- Fixed navbar -->
+<div class="container-fluid ps-0 pe-0">
+  <nav class="navbar navbar-expand-md  bg-edison-blue-secondary ps-3 pe-3 "
+       >
+    <a class="navbar-brand navbar-brand-main"
+       data-testid="home-url"
+       href="/">
+      <img src="/static/logos/edison.0dfbee8a5b39.png"
+           class="me-1 "
+           alt="Edison logo"
+           width="30"
+           height="30" />
+      EdisonTD
+    </a>
+    <button class="navbar-toggler"
+            type="button"
+            data-bs-toggle="collapse"
+            data-bs-target="#navbarCollapse"
+            aria-controls="navbarCollapse"
+            aria-expanded="false"
+            aria-label="Toggle navigation">
+      <span class="fa fa-bars text-white"></span>
+    </button>
+    <div class="collapse navbar-collapse text-nowrap pt-2 pt-md-0 me-2"
+         id="navbarCollapse">
+      <ul class="navbar-nav align-items-md-center me-auto">
+        
+        
+        
+        <li class="nav-item active">
+          <a class="nav-link nav-link-main"
+             href="/about">
+            INFO
+          </a>
+        </li>
+      </ul>
+      <ul class="navbar-nav ms-auto">
+        <li class="nav-item">
+          
+
+
+  
+  <form method="post"
+        name="languageForm"
+        id="langFormId"
+        action="/i18n/setlang">
+    <input type="hidden" name="csrfmiddlewaretoken" value="vnQRHrBbqFEFQ9oxoi6tDMg8QPiDpJsjxdecxsqysOBgIbu89xilk8t7AlAnp1d0">
+    <input name="next"
+           type="hidden"
+           value="/about">
+    <div class="d-flex flex-row mt-1 me-3">
+      <div class="mt-1 me-1">
+        LANGUAGE:
+      </div>
+      <div class="me-3">
+        <select name="language"
+                id="langselect"
+                class="custom-select custom-select-sm font-weight-bold w-100">
+          
+            <option value="ar"
+                    >
+              ar - Arabic
+            </option>
+          
+            <option value="nl"
+                    >
+              nl - Dutch
+            </option>
+          
+            <option value="en"
+                     selected="selected" >
+              en - English
+            </option>
+          
+            <option value="fr"
+                    >
+              fr - French
+            </option>
+          
+            <option value="de"
+                    >
+              de - German
+            </option>
+          
+            <option value="es"
+                    >
+              es - Spanish
+            </option>
+          
+        </select>
+      </div>
+    </div>
+  </form>
+
+
+        </li>
+        <li class="nav-item">
+          
+
+
+        </li>
+        
+          <li class="nav-item active" id="login-link">
+            <a class="nav-link nav-link-main"
+               href="/account/login/?next=/about">
+              LOGIN
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </nav>
+</div>
+
+  
+  <div class="modal fade"
+       id="langModal"
+       tabindex="-1"
+       role="dialog"
+       aria-labelledby="exampleModalCenterTitle"
+       aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered"
+         role="document">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title"
+              id="exampleModalLongTitle">
+            Select a language
+          </h5>
+          <button type="button"
+                  class="close"
+                  data-dismiss="modal"
+                  aria-label="Close">
+            <span aria-hidden="true">x</span>
+          </button>
+        </div>
+        <div class="modal-body">
+        </div>
+      </div>
+    </div>
+  </div>
+  
+    <!-- Matomo tracking code -->
+    
+  <script type="text/javascript">
+    var _paq = window._paq = window._paq || [];
+    /* tracker methods like "setCustomDimension" should be called before "trackPageView" */
+    _paq.push(['trackPageView']);
+    _paq.push(['enableLinkTracking']);
+    (function() {
+      var u="https://www.politie.nl/analytics/";
+      _paq.push(['setTrackerUrl', u+'matomo.php']);
+      _paq.push(['setSiteId', '25']);
+      var d=document, g=d.createElement('script'), s=d.getElementsByTagName('script')[0];
+      g.async=true; g.src=u+'matomo.js'; s.parentNode.insertBefore(g,s);
+    })();
+  </script>
+
+
+  
+  <main role="main"
+        class="container-fluid flex-grow-1 "
+        >
+    <div class="justify-content-center translate-middle"
+         id="spinner">
+      <div class="spinner-border" role="status">
+        <span class="sr-only">Loading...</span>
+      </div>
+    </div>
+    <div class="d-md-flex">
+      
+      
+      <div class="content flex-grow-1">
+        
+
+        
+  <div class="d-none d-md-flex justify-content-center p-4 banner">
+    <img class="about-image"
+         alt="Edison logo"
+         src="/static/logos/edison.0dfbee8a5b39.png" />
+  </div>
+  <div class="jumbotron-fluid">
+    <h1 class="m-5 text-center d-none d-md-block">
+      edison
+    </h1>
+    <p class="lead text-center">
+      ==  W A R N I N G  ==
+    </p>
+    <p class="text-center">
+      The National Police, National Unit, National Information Organisation Service, can not be held accountable for any damage caused by the use of Edison software!
+            Copyright 2021, The National Police, National Unit, National Information Organisation Service, The
+            Netherlands.
+      <br>
+      Version 2.2.21 (Sept. 2, 2026, 8:59 a.m.)
+    </p>
+    <p class="text-center">
+      
+      This website uses analytical cookies to measure how often a website is visited. Based on these visitor statistics, the administrator can see which pages are well visited and which are not. Visitor statistics provide insight into what can be improved on the website to better assist visitors. This type of cookie does not contain data that can be traced back to individual people. Your privacy is not compromised. Analytical cookies are always placed.
+      
+    </p>
+    <form method="POST">
+      <input type="hidden" name="csrfmiddlewaretoken" value="vnQRHrBbqFEFQ9oxoi6tDMg8QPiDpJsjxdecxsqysOBgIbu89xilk8t7AlAnp1d0">
+      <p class="text-center">
+        <button class="button btn-secondary"
+                type="submit"
+                data-testid="submit-button">
+          OK
+        </button>
+      </p>
+    </form>
+    <hr class="my-4" />
+    
+    <p class="text-left">
+    </p>
+  </div>
+  
+<div class="row mt-3">
+  <div class="d-flex flex-column flex-md-row mb-3 w-100 justify-content-around align-items-center">
+    
+    
+      <div class="mb-3 mx-1">
+        <img src="/static/logos/partners/ipol.d75fc4dd3eb9.png"
+             alt="partner logo"
+             class="img-fluid" />
+      </div>
+    
+      <div class="mb-3 mx-1">
+        <img src="/static/logos/partners/kmar.c05ee7587ade.png"
+             alt="partner logo"
+             class="img-fluid" />
+      </div>
+    
+      <div class="mb-3 mx-1">
+        <img src="/static/logos/partners/aus.87e98515cd36.png"
+             alt="partner logo"
+             class="img-fluid" />
+      </div>
+    
+      <div class="mb-3 mx-1">
+        <img src="/static/logos/partners/can.803621af6e3b.png"
+             alt="partner logo"
+             class="img-fluid" />
+      </div>
+    
+      <div class="mb-3 mx-1">
+        <img src="/static/logos/partners/uae.4ca84cb76561.png"
+             alt="partner logo"
+             class="img-fluid" />
+      </div>
+    
+      <div class="mb-3 mx-1">
+        <img src="/static/logos/partners/npol.71dfe5625c00.png"
+             alt="partner logo"
+             class="img-fluid" />
+      </div>
+    
+  </div>
+</div>
+
+
+      </div>
+    </div>
+  </main>
+  <script src="/static/core/js/base.188cb68f3053.js"
+          nonce="cmLvWvge3Siij1dtS77DJA=="></script>
+
+    <div id="full-screen-modal"
+         class="full-screen-modal">
+    </div>
+    <div id="image-modal" class="image-modal">
+      <div>
+        <div class="text-center">
+          <span class="m-2">
+            <i role="button"
+               id="close-img"
+               class="fas fa-times"></i>
+          </span>
+        </div>
+        <div class="d-flex">
+          <div class="d-flex m-auto">
+            <span class="m-2">
+              
+                <i role="button"
+                   id="previous-img"
+                   class="fas fa-arrow-left img-left-btn"></i>
+              
+            </span>
+          </div>
+          <img id="img-zoomed"
+               alt="zoomed-in image of document section"
+               src=""
+               data-toggle="tooltip"
+               title="Klik om fullscreen in/uit te schakelen"
+               data-placement="bottom" />
+          <div class="d-flex m-auto">
+            <span class="m-2">
+              
+                <i role="button"
+                   id="next-img"
+                   class="fas fa-arrow-right img-right-btn"></i>
+              
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="scrollable-image-modal"
+         class="image-modal">
+      <div>
+        <div class="w-100 d-flex">
+          <div class="flex-column align-self-center previous-button px-2">
+            <i class="fas fa-chevron-left fa-w-16 fa-1x pointer"></i>
+          </div>
+          <div class="flex-column position-relative">
+            <div class="position-absolute flex-column w-100">
+              <i class="fas fa-window-close float-right p-3 modal-close pointer"></i>
+            </div>
+            <img src="" />
+          </div>
+          <div class="flex-column align-self-center next-button px-2">
+            <i class="my-2 fas fa-chevron-right pointer"></i>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+
+
+
+
+
+  </body>
+</html>

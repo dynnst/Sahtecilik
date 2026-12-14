@@ -39,7 +39,7 @@ namespace Sahtecilik.Services
 
             public List<AdvancedAnnotation> CloneAnnotations() => Annotations.Select(DeepClone).ToList();
 
-            private static AdvancedAnnotation DeepClone(AdvancedAnnotation src)
+            public static AdvancedAnnotation DeepClone(AdvancedAnnotation src)
             {
                 return new AdvancedAnnotation
                 {
@@ -183,7 +183,7 @@ namespace Sahtecilik.Services
             try
             {
                 if (bag.Annotations.Count >= MaxAnnotationsPerSession)
-                    throw new InvalidOperationException($"Oturum baþýna maksimum {MaxAnnotationsPerSession} annotation.");
+                    throw new InvalidOperationException($"Oturum baï¿½ï¿½na maksimum {MaxAnnotationsPerSession} annotation.");
 
                 ann.SessionId = sessionId;
                 ann.ZOrder = bag.Annotations.Count;
@@ -311,6 +311,26 @@ namespace Sahtecilik.Services
             finally { bag.Lock.ExitReadLock(); }
         }
 
+        public void ReplaceAnnotations(string sessionId, IEnumerable<AdvancedAnnotation> annotations)
+        {
+            var bag = GetOrCreate(sessionId);
+            bag.Lock.EnterWriteLock();
+            try
+            {
+                bag.Annotations.Clear();
+                foreach (var annotation in annotations ?? Enumerable.Empty<AdvancedAnnotation>())
+                {
+                    if (annotation == null) continue;
+                    var clone = SessionBag.DeepClone(annotation);
+                    clone.SessionId = sessionId;
+                    clone.ZOrder = bag.Annotations.Count;
+                    bag.Annotations.Add(clone);
+                }
+                bag.UndoStack.Clear();
+                bag.RedoStack.Clear();
+            }
+            finally { bag.Lock.ExitWriteLock(); }
+        }
         // Undo / Redo
         private const int MaxUndoDepth = 50;
 

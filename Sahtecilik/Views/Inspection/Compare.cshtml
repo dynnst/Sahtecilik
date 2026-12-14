@@ -8,7 +8,7 @@
     ViewBag.Title = "Belge Karşılaştırma ve Analiz";
     Func<string, string> imageUrl = p => string.IsNullOrWhiteSpace(p)
         ? string.Empty
-        : Url.Action("Image", "Inspection", new { path = p });
+        : Url.Action("Image", "Inspection", new { inspectionId = Model.Inspection.Id, path = p });
     Func<string, string> referenceImageUrl = layer => Model.ReferenceDocument == null
         ? string.Empty
         : Url.Action("Image", "ReferenceDocument", new { id = Model.ReferenceDocument.Id, layer = layer });
@@ -156,7 +156,7 @@
                 <i class="bi @topIcon"></i>
             </div>
             <div>
-                <div class="text-white-50 text-uppercase small fw-bold" style="letter-spacing: 0.8px; font-size: 11px;">Kriminal / Adli Değerlendirme Hükmü</div>
+                <div class="text-white-50 text-uppercase small fw-bold" style="letter-spacing: 0.8px; font-size: 11px;">Ön Değerlendirme & Karar Destek Özeti</div>
                 <h4 class="mb-0 fw-bold text-white">@topVerdict</h4>
             </div>
         </div>
@@ -168,7 +168,7 @@
                 </div>
             </div>
             <a href="@Url.Action("OfficialReport", "Inspection", new { id = Model.Inspection.Id })" target="_blank" class="btn btn-primary btn-sm">
-                <i class="bi bi-printer me-1"></i> Resmi Rapor (Yazdır / PDF)
+                <i class="bi bi-printer me-1"></i> İnceleme & Bilgilendirme Notu (Yazdır / PDF)
             </a>
             <a href="@Url.Action("ForensicWorkstation", "Inspection", new { id = Model.Inspection.Id })" class="btn btn-warning btn-sm">
                 <i class="bi bi-cpu me-1"></i> Workstation
@@ -1004,7 +1004,7 @@
     regions = regionList.Select(r => new {
         id = r.Id, x = r.X, y = r.Y, w = r.Width, h = r.Height, type = r.RegionType.ToString(), label = string.IsNullOrWhiteSpace(r.CustomRegionName) ? r.RegionType.ToString() : r.CustomRegionName
     })
-}))
+}, new Newtonsoft.Json.JsonSerializerSettings { StringEscapeHandling = Newtonsoft.Json.StringEscapeHandling.EscapeHtml }))
 </script>
 
 <!-- Forensic data for JavaScript -->
@@ -1027,7 +1027,7 @@
             title = t.Title, score = t.ScorePercent, badge = t.BadgeClass
         }).ToList()
         : new List<object>()
-}) : "null")
+}, new Newtonsoft.Json.JsonSerializerSettings { StringEscapeHandling = Newtonsoft.Json.StringEscapeHandling.EscapeHtml }) : "null")
 </script>
 
 <div class="modal fade" id="imagePreviewModal" tabindex="-1" aria-hidden="true">

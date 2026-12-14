@@ -1,0 +1,437 @@
+@{
+    ViewBag.Title = "URL'den Offline Paket Oluştur";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    string preloadUrl = (ViewBag.PreloadUrl ?? "").ToString();
+
+    var countryItems  = ViewBag.CountryList  as IEnumerable<System.Web.Mvc.SelectListItem> ?? Enumerable.Empty<System.Web.Mvc.SelectListItem>();
+    var docTypeItems  = ViewBag.DocumentTypeList as IEnumerable<System.Web.Mvc.SelectListItem> ?? Enumerable.Empty<System.Web.Mvc.SelectListItem>();
+}
+@Html.AntiForgeryToken()
+
+<div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+    <div>
+        <h3 class="mb-0 fw-bold"><i class="bi bi-link-45deg text-warning me-2"></i>URL'den Offline Paket Oluştur</h3>
+        <div class="text-muted small">URL'yi gir, görselleri önizle, katman ata ve doğrudan offline paket oluştur</div>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="@Url.Action("OfflinePackages")" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-box-seam me-1"></i> Offline Paketler
+        </a>
+        <a href="@Url.Action("Index")" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left me-1"></i> Listeye Dön
+        </a>
+    </div>
+</div>
+
+<hr class="mb-4" />
+
+<!-- ─── ADIM 1: URL ─────────────────────────────────────────────────────────── -->
+<div class="card border-0 shadow-sm rounded-4 mb-4">
+    <div class="card-header bg-white py-3 border-bottom d-flex align-items-center gap-2">
+        <span class="badge bg-primary rounded-circle" style="width:1.6rem;height:1.6rem;display:inline-flex;align-items:center;justify-content:center;">1</span>
+        <h5 class="mb-0 fw-bold">URL Gir ve Önizle</h5>
+    </div>
+    <div class="card-body p-4">
+        <div class="alert alert-info border-0 rounded-3 mb-3 small">
+            <i class="bi bi-info-circle me-1"></i>
+            <strong>EdisonTD</strong> için doğrudan görsel URL'si kullanın (örn. <code>https://www.edisontd.nl/media/documents/…/image.jpg</code>).
+            Belge sayfası (<code>/document-details/…</code>) giriş gerektirdiğinden sunucu tarafından indirilemez —
+            tarayıcınızda görseli açıp <strong>Resim Adresini Kopyala</strong> ile URL'yi alın.
+            Doğrudan <code>.jpg / .png</code> veya PDF URL'leri de desteklenir.
+        </div>
+        <div class="input-group">
+            <span class="input-group-text bg-light"><i class="bi bi-link-45deg text-muted"></i></span>
+            <input type="url"
+                   id="inp-source-url"
+                   class="form-control form-control-lg font-monospace"
+                   placeholder="https://www.edisontd.nl/media/documents/…/image.jpg"
+                   value="@preloadUrl" />
+            <button class="btn btn-warning fw-bold px-4" id="btn-preview" type="button">
+                <i class="bi bi-eye me-1"></i> Önizle
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Yükleniyor -->
+<div id="preview-spinner" class="text-center py-5 d-none">
+    <div class="spinner-border text-warning" role="status" style="width:3rem;height:3rem;"></div>
+    <div class="mt-3 text-muted fw-semibold">Görsel(ler) çekiliyor…</div>
+</div>
+
+<!-- Hata -->
+<div id="preview-error" class="alert alert-danger border-0 rounded-3 mb-4 d-none">
+    <i class="bi bi-exclamation-triangle-fill me-2"></i>
+    <span id="preview-error-msg"></span>
+</div>
+
+<!-- 403 uyarısı -->
+<div id="preview-403-box" class="alert alert-warning border-0 rounded-3 mb-4 d-none">
+    <div class="d-flex gap-2 align-items-start">
+        <i class="bi bi-shield-exclamation fs-5 mt-1 text-warning flex-shrink-0"></i>
+        <div>
+            <strong>Erişim Engellendi (403)</strong><br />
+            Site sunucu tarafından indirmeye izin vermiyor.
+            Tarayıcınızda görsele <strong>sağ tık → Resim Adresini Kopyala</strong> deyip URL'yi yukarıya yapıştırın.
+        </div>
+    </div>
+</div>
+
+<!-- ─── ADIM 2: GALERİ + KATMAN ATAMA ───────────────────────────────────────── -->
+<div id="step2-panel" class="d-none">
+
+    <div class="card border-0 shadow-sm rounded-4 mb-4">
+        <div class="card-header bg-white py-3 border-bottom d-flex align-items-center gap-2">
+            <span class="badge bg-primary rounded-circle" style="width:1.6rem;height:1.6rem;display:inline-flex;align-items:center;justify-content:center;">2</span>
+            <h5 class="mb-0 fw-bold">Görselleri İncele ve Katman Ata</h5>
+            <span class="ms-auto text-muted small" id="lbl-found-count"></span>
+        </div>
+        <div class="card-body p-4">
+            <div class="alert alert-secondary border-0 rounded-3 small mb-3">
+                <i class="bi bi-hand-index-thumb me-1 text-primary"></i>
+                Kullanmak istediğiniz görseli <strong>✓ işaretleyin</strong> ve hangi katmana karşılık geldiğini seçin.
+                Aynı katmana birden fazla görsel atarsanız son seçilen kullanılır.
+            </div>
+            <div class="row g-3" id="gallery-grid"></div>
+        </div>
+    </div>
+
+    <!-- ─── ADIM 3: BİLGİLER ────────────────────────────────────────────────── -->
+    <div class="card border-0 shadow-sm rounded-4 mb-4">
+        <div class="card-header bg-white py-3 border-bottom d-flex align-items-center gap-2">
+            <span class="badge bg-primary rounded-circle" style="width:1.6rem;height:1.6rem;display:inline-flex;align-items:center;justify-content:center;">3</span>
+            <h5 class="mb-0 fw-bold">Paket Bilgilerini Düzenle</h5>
+        </div>
+        <div class="card-body p-4">
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold">Kaynak</label>
+                    <input type="text" id="pkg-source" class="form-control" value="EdisonTD" placeholder="EdisonTD" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold">Kaynak Belge ID</label>
+                    <input type="text" id="pkg-source-id" class="form-control" placeholder="8168" />
+                    <div class="form-text">EdisonTD URL'sindeki numara (örn. <code>8168</code>)</div>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold">Ülke <span class="text-danger">*</span></label>
+                    <select id="pkg-country" class="form-select">
+                        <option value="">— Seçiniz —</option>
+                        @foreach (var item in countryItems)
+                        {
+                            <option value="@item.Value">@item.Text</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold">Belge Tipi <span class="text-danger">*</span></label>
+                    <select id="pkg-doctype" class="form-select">
+                        <option value="">— Seçiniz —</option>
+                        @foreach (var item in docTypeItems)
+                        {
+                            <option value="@item.Value">@item.Text</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-12">
+                    <label class="form-label fw-semibold">Not</label>
+                    <input type="text" id="pkg-note" class="form-control" placeholder="İsteğe bağlı açıklama..." />
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ─── ADIM 4: PAKET OLUŞTUR ───────────────────────────────────────────── -->
+    <div class="d-flex justify-content-end gap-2 mb-5">
+        <button type="button" class="btn btn-outline-secondary" id="btn-reset">
+            <i class="bi bi-arrow-counterclockwise me-1"></i> Sıfırla
+        </button>
+        <button type="button" class="btn btn-warning fw-bold px-5 py-2 shadow-sm" id="btn-create-package">
+            <i class="bi bi-box-arrow-in-down me-1"></i> Offline Paket Oluştur
+        </button>
+    </div>
+</div>
+
+<!-- Hidden form — CSRF ile POST -->
+<form id="frm-create-package" method="post" action="@Url.Action("CreatePackageFromUrl")" class="d-none">
+    @Html.AntiForgeryToken()
+    <input type="hidden" id="inp-payload" name="payloadJson" />
+</form>
+
+@section styles {
+<style>
+.layer-card { transition: box-shadow .15s, border-color .15s; }
+.layer-card.selected { border-color: #0d6efd !important; box-shadow: 0 0 0 3px rgba(13,110,253,.25); }
+.layer-card.ignored  { opacity: .45; }
+.layer-card img      { height:160px; object-fit:cover; background:#111; }
+</style>
+}
+
+@section scripts {
+<script>
+(function () {
+    'use strict';
+
+    var LAYER_OPTS = [
+        { v: '',                                   t: '— Katman Seçin —' },
+        { v: 'vis_front',                          t: 'VIS – Ön Yüz (Görünür Işık)' },
+        { v: 'vis_back_mrz_barcode',               t: 'VIS – Arka Yüz / MRZ / Barkod' },
+        { v: 'uv_front',                           t: 'UV – Morötesi Ön Yüz' },
+        { v: 'ir',                                 t: 'IR – Kızılötesi' },
+        { v: 'watermark',                          t: 'Filigran / Hologram' },
+        { v: 'microprint',                         t: 'Mikrobaskı / Laminat' },
+        { v: 'detail_data_area',                   t: 'Veri Alanı Yakın Detay' },
+        { v: 'detail_portrait_security_pattern',   t: 'Portre / Güvenlik Arka Planı Detay' },
+    ];
+
+    // suggestedLayer → layer key eşlemesi
+    var LAYER_MAP = {
+        vis: 'vis_front', visible: 'vis_front',
+        vis_back: 'vis_back_mrz_barcode', visibleback: 'vis_back_mrz_barcode',
+        uv: 'uv_front', ultraviolet: 'uv_front',
+        ir: 'ir', infrared: 'ir',
+        watermark: 'watermark', hologram: 'watermark',
+        micro: 'microprint', microprint: 'microprint',
+        photo: 'detail_portrait_security_pattern',
+        personalisation: 'vis_front', 'bio-data': 'vis_front', 'identity page': 'vis_front'
+    };
+
+    var previewData = null;
+
+    // ── Önizle ────────────────────────────────────────────────────────────────
+    document.getElementById('btn-preview').addEventListener('click', doPreview);
+    document.getElementById('inp-source-url').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); doPreview(); }
+    });
+
+    function doPreview() {
+        var url = document.getElementById('inp-source-url').value.trim();
+        if (!url) { showError('Lütfen bir URL girin.'); return; }
+
+        setLoading(true);
+        hideResultArea();
+
+        $.ajax({
+            url: '@Url.Action("PreviewFromUrl")',
+            type: 'POST',
+            data: {
+                sourceUrl: url,
+                __RequestVerificationToken: $('input[name="__RequestVerificationToken"]').first().val()
+            },
+            success: function (resp) {
+                setLoading(false);
+                handleResponse(resp, url);
+            },
+            error: function (xhr) {
+                setLoading(false);
+                showError('Sunucu hatası: ' + (xhr.statusText || 'Bilinmiyor'));
+            }
+        });
+    }
+
+    function handleResponse(resp, sourceUrl) {
+        if (!resp || !resp.success) {
+            if (resp && resp.isCloudflare) { show('preview-403-box'); }
+            else { showError((resp && resp.message) || 'Önizleme başarısız.'); }
+            return;
+        }
+
+        previewData = resp;
+        renderGallery(resp);
+        autoFillMeta(resp, sourceUrl);
+        show('step2-panel');
+    }
+
+    // ── Galeri ────────────────────────────────────────────────────────────────
+    function renderGallery(resp) {
+        var grid = document.getElementById('gallery-grid');
+        grid.innerHTML = '';
+        document.getElementById('lbl-found-count').textContent = (resp.count || 0) + ' görsel bulundu';
+
+        var pages = resp.pages || [];
+        if (!pages.length) {
+            grid.innerHTML = '<div class="col-12"><div class="alert alert-warning">Görsel bulunamadı.</div></div>';
+            return;
+        }
+
+        pages.forEach(function (page, idx) {
+            var suggested = LAYER_MAP[(page.suggestedLayer || '').toLowerCase()] || '';
+            var opts = LAYER_OPTS.map(function (o) {
+                return '<option value="' + o.v + '"' + (o.v === suggested ? ' selected' : '') + '>' + o.t + '</option>';
+            }).join('');
+
+            var imgSrc = page.imageBase64 || page.url || '';
+            var col = document.createElement('div');
+            col.className = 'col-sm-6 col-md-4 col-lg-3';
+            col.innerHTML =
+                '<div class="card border layer-card rounded-3 h-100 selected" id="lc-' + idx + '" data-idx="' + idx + '">' +
+                '  <div class="position-relative">' +
+                '    <img src="' + imgSrc + '" class="card-img-top rounded-top-3 w-100"' +
+                '         alt="' + (page.title || '') + '"' +
+                '         style="cursor:zoom-in;"' +
+                '         onclick="zoomImg(\'' + idx + '\')"' +
+                '         onerror="this.src=\'\'" />' +
+                '    <div class="position-absolute top-0 start-0 m-2">' +
+                '      <input class="form-check-input border-2 border-white shadow img-chk"' +
+                '             type="checkbox" checked data-idx="' + idx + '"' +
+                '             style="width:1.4rem;height:1.4rem;cursor:pointer;"' +
+                '             onchange="toggleCard(' + idx + ')" />' +
+                '    </div>' +
+                '    <div class="position-absolute top-0 end-0 m-2">' +
+                '      <span class="badge bg-dark bg-opacity-75">' + (idx + 1) + '</span>' +
+                '    </div>' +
+                '  </div>' +
+                '  <div class="card-body p-2">' +
+                '    <div class="small fw-semibold text-truncate mb-2" title="' + (page.originalTitle || page.title || '') + '">' +
+                '      ' + (page.title || 'Görsel ' + (idx + 1)) +
+                '    </div>' +
+                '    <select class="form-select form-select-sm layer-sel" id="sel-' + idx + '">' + opts + '</select>' +
+                '  </div>' +
+                '</div>';
+            grid.appendChild(col);
+        });
+    }
+
+    window.toggleCard = function (idx) {
+        var card = document.getElementById('lc-' + idx);
+        var chk  = document.querySelector('.img-chk[data-idx="' + idx + '"]');
+        if (!card || !chk) return;
+        card.classList.toggle('selected', chk.checked);
+        card.classList.toggle('ignored',  !chk.checked);
+    };
+
+    // Zoom modal (basit)
+    window.zoomImg = function (idx) {
+        var page = (previewData && previewData.pages) ? previewData.pages[idx] : null;
+        if (!page) return;
+        var src = page.imageBase64 || page.url || '';
+        if (!src) return;
+        var modal = document.getElementById('zoom-modal');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'zoom-modal';
+            modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9999;display:flex;align-items:center;justify-content:center;cursor:zoom-out;';
+            modal.innerHTML = '<img id="zoom-img" style="max-width:95vw;max-height:92vh;border-radius:6px;box-shadow:0 0 40px #000;" />';
+            modal.addEventListener('click', function () { modal.remove(); });
+            document.body.appendChild(modal);
+        }
+        document.getElementById('zoom-img').src = src;
+        document.body.appendChild(modal);
+    };
+
+    // ── Meta otodoldurma ───────────────────────────────────────────────────────
+    function autoFillMeta(resp, sourceUrl) {
+        // Kaynak ID: URL'den sayı çıkar
+        var idMatch = sourceUrl.match(/\/(\d{3,})/);
+        var sourceId = idMatch ? idMatch[idMatch.length - 1] : '';
+        if (sourceId) document.getElementById('pkg-source-id').value = sourceId;
+
+        // Ülke
+        if (resp.detectedCountry) {
+            var csel = document.getElementById('pkg-country');
+            for (var i = 0; i < csel.options.length; i++) {
+                if (csel.options[i].text.toLowerCase().indexOf(resp.detectedCountry.toLowerCase()) >= 0
+                    || csel.options[i].value.toLowerCase().indexOf(resp.detectedCountry.toLowerCase()) >= 0) {
+                    csel.selectedIndex = i; break;
+                }
+            }
+        }
+
+        // Belge tipi
+        if (resp.detectedDocType) {
+            var dsel = document.getElementById('pkg-doctype');
+            for (var j = 0; j < dsel.options.length; j++) {
+                if (dsel.options[j].value === resp.detectedDocType) {
+                    dsel.selectedIndex = j; break;
+                }
+            }
+        }
+    }
+
+    // ── Paket oluştur ─────────────────────────────────────────────────────────
+    document.getElementById('btn-create-package').addEventListener('click', createPackage);
+
+    function createPackage() {
+        if (!previewData) return;
+
+        var country  = document.getElementById('pkg-country').value.trim();
+        var docType  = document.getElementById('pkg-doctype').value.trim();
+        if (!country || !docType) {
+            alert('Lütfen ülke ve belge tipini seçin.');
+            return;
+        }
+
+        var pages = previewData.pages || [];
+        var images = [];
+
+        pages.forEach(function (page, idx) {
+            var chk = document.querySelector('.img-chk[data-idx="' + idx + '"]');
+            if (!chk || !chk.checked) return;
+            var layer = document.getElementById('sel-' + idx).value;
+            if (!layer) return; // Katman seçilmemiş görseli atla
+            var b64 = page.imageBase64 || '';
+            if (!b64) return;
+            images.push({ layer: layer, imageBase64: b64 });
+        });
+
+        if (!images.length) {
+            alert('En az bir görsel seçip katman atayın.');
+            return;
+        }
+
+        var payload = {
+            source:                    document.getElementById('pkg-source').value.trim() || 'EdisonTD',
+            sourceDocumentDetailsId:   document.getElementById('pkg-source-id').value.trim(),
+            countryTr:                 country,
+            documentTypeTr:            docType,
+            note:                      document.getElementById('pkg-note').value.trim(),
+            images:                    images
+        };
+
+        document.getElementById('inp-payload').value = JSON.stringify(payload);
+
+        var btn = document.getElementById('btn-create-package');
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Paket oluşturuluyor…';
+
+        document.getElementById('frm-create-package').submit();
+    }
+
+    // ── Sıfırla ───────────────────────────────────────────────────────────────
+    document.getElementById('btn-reset').addEventListener('click', function () {
+        hideResultArea();
+        previewData = null;
+        document.getElementById('inp-source-url').value = '';
+        document.getElementById('inp-source-url').focus();
+    });
+
+    // ── Yardımcılar ───────────────────────────────────────────────────────────
+    function setLoading(on) {
+        var spinner = document.getElementById('preview-spinner');
+        var btn = document.getElementById('btn-preview');
+        if (on) {
+            spinner.classList.remove('d-none');
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Yükleniyor…';
+        } else {
+            spinner.classList.add('d-none');
+            btn.disabled = false;
+            btn.innerHTML = '<i class="bi bi-eye me-1"></i> Önizle';
+        }
+    }
+
+    function hideResultArea() {
+        ['preview-error', 'preview-403-box', 'step2-panel'].forEach(function (id) {
+            document.getElementById(id).classList.add('d-none');
+        });
+    }
+
+    function show(id)      { document.getElementById(id).classList.remove('d-none'); }
+    function showError(m)  { document.getElementById('preview-error-msg').innerHTML = m; show('preview-error'); }
+
+    // Sayfa yüklenince URL varsa otomatik önizle
+    if ('@preloadUrl') { doPreview(); }
+
+})();
+</script>
+}

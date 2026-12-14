@@ -1,0 +1,175 @@
+@model IEnumerable<Sahtecilik.Models.DocumentNavigationLog>
+@{
+    ViewBag.Title = "Belge Geçiş Kayıtları";
+    var entries = Model == null ? new List<Sahtecilik.Models.DocumentNavigationLog>() : Model.ToList();
+    var transitionCount = entries.Count(x => x.EventType == "Belge Geçişi");
+    var viewCount = entries.Count - transitionCount;
+    var userCount = entries.Select(x => x.UserSicil).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+}
+
+@section styles {
+    <style>
+        .navigation-page { max-width: 1500px; margin: 0 auto; padding: 1.25rem 1rem 2.5rem; }
+        .navigation-hero { position: relative; overflow: hidden; border-radius: 1.25rem; padding: 1.6rem 1.8rem; color: #fff; background: linear-gradient(120deg, #111827 0%, #172554 58%, #1d4ed8 130%); box-shadow: 0 14px 34px rgba(15, 23, 42, .16); }
+        .navigation-hero:after { content: ""; position: absolute; width: 240px; height: 240px; border-radius: 50%; right: -55px; top: -115px; background: rgba(255,255,255,.07); }
+        .navigation-hero-content { position: relative; z-index: 1; }
+        .navigation-eyebrow { color: #bfdbfe; font-size: .72rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+        .navigation-stat { height: 100%; border: 1px solid #e8edf4; border-radius: 1rem; padding: 1rem 1.1rem; background: #fff; box-shadow: 0 5px 18px rgba(15,23,42,.045); }
+        .navigation-stat-label { color: #64748b; font-size: .78rem; font-weight: 600; }
+        .navigation-stat-value { color: #0f172a; font-size: 1.55rem; font-weight: 750; line-height: 1.25; }
+        .navigation-stat-icon { width: 2.5rem; height: 2.5rem; display: grid; place-items: center; border-radius: .8rem; font-size: 1.15rem; }
+        .navigation-panel { border: 1px solid #e8edf4; border-radius: 1.1rem; background: #fff; box-shadow: 0 8px 28px rgba(15,23,42,.055); overflow: hidden; }
+        .navigation-toolbar { padding: 1rem 1.2rem; border-bottom: 1px solid #edf1f6; }
+        .navigation-search { max-width: 410px; }
+        .navigation-table thead th { padding: .85rem 1rem; color: #64748b; background: #f8fafc; border-bottom: 1px solid #e8edf4; font-size: .69rem; font-weight: 700; letter-spacing: .075em; text-transform: uppercase; white-space: nowrap; }
+        .navigation-table tbody td { padding: .9rem 1rem; border-color: #f0f3f7; vertical-align: middle; }
+        .navigation-table tbody tr:hover { background: #f8fbff; }
+        .navigation-time { color: #334155; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .navigation-user { min-width: 150px; }
+        .navigation-user-name { color: #0f172a; font-weight: 650; }
+        .navigation-user-id { color: #64748b; font-size: .74rem; }
+        .navigation-event { display: inline-flex; align-items: center; gap: .38rem; border-radius: 99px; padding: .35rem .65rem; font-size: .72rem; font-weight: 700; white-space: nowrap; }
+        .navigation-event.transition { color: #1d4ed8; background: #eff6ff; }
+        .navigation-event.view { color: #047857; background: #ecfdf5; }
+        .navigation-doc { min-width: 190px; }
+        .navigation-doc-id { color: #64748b; font-size: .72rem; font-weight: 700; }
+        .navigation-doc-title { color: #1e293b; font-weight: 600; }
+        .navigation-path { color: #64748b; font-family: Consolas, monospace; font-size: .74rem; white-space: nowrap; }
+        .navigation-preview { width: 76px; height: 54px; padding: 3px; border: 1px solid #dbe3ed; border-radius: .55rem; background: #f8fafc; object-fit: contain; transition: transform .15s ease, box-shadow .15s ease; }
+        .navigation-preview:hover { transform: scale(1.08); box-shadow: 0 5px 14px rgba(15,23,42,.18); }
+        .navigation-screen-cell { min-width: 150px; }
+        .navigation-empty { padding: 3.5rem 1rem; text-align: center; color: #64748b; }
+        @@media (max-width: 767.98px) {
+            .navigation-page { padding: .75rem .25rem 1.5rem; }
+            .navigation-hero { padding: 1.25rem; }
+            .navigation-toolbar { align-items: stretch !important; }
+            .navigation-search { max-width: none; }
+        }
+    </style>
+}
+
+<div class="navigation-page">
+    <div class="navigation-hero mb-4">
+        <div class="navigation-hero-content d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <div>
+                <div class="navigation-eyebrow mb-2"><i class="bi bi-shield-check me-1"></i> Yönetici Denetim Alanı</div>
+                <h1 class="h3 fw-bold mb-2">Belge Geçiş Kayıtları</h1>
+                <p class="mb-0 text-white-50">Kullanıcıların açtığı ve arasında geçtiği referans belgeler</p>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge rounded-pill bg-white bg-opacity-10 border border-light border-opacity-25 px-3 py-2">Son 500 kayıt</span>
+                @Html.ActionLink("Admin paneli", "Dashboard", "Admin", null, new { @class = "btn btn-light btn-sm fw-semibold" })
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-12 col-sm-4">
+            <div class="navigation-stat d-flex align-items-center justify-content-between">
+                <div><div class="navigation-stat-label mb-1">Gösterilen kayıt</div><div class="navigation-stat-value">@entries.Count</div></div>
+                <div class="navigation-stat-icon text-primary bg-primary bg-opacity-10"><i class="bi bi-list-ul"></i></div>
+            </div>
+        </div>
+        <div class="col-12 col-sm-4">
+            <div class="navigation-stat d-flex align-items-center justify-content-between">
+                <div><div class="navigation-stat-label mb-1">Belge geçişi</div><div class="navigation-stat-value">@transitionCount</div></div>
+                <div class="navigation-stat-icon text-info bg-info bg-opacity-10"><i class="bi bi-arrow-left-right"></i></div>
+            </div>
+        </div>
+        <div class="col-12 col-sm-4">
+            <div class="navigation-stat d-flex align-items-center justify-content-between">
+                <div><div class="navigation-stat-label mb-1">Kullanıcı</div><div class="navigation-stat-value">@userCount</div></div>
+                <div class="navigation-stat-icon text-success bg-success bg-opacity-10"><i class="bi bi-people"></i></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="navigation-panel">
+        <div class="navigation-toolbar d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <div>
+                <h2 class="h6 fw-bold mb-1">Gezinme geçmişi</h2>
+                <div class="small text-muted">En yeni kayıtlar önce gösterilir</div>
+            </div>
+            <div class="input-group input-group-sm navigation-search">
+                <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                <input id="navigationSearch" type="search" class="form-control" placeholder="Kullanıcı, belge veya işlem ara..." aria-label="Kayıtlarda ara" />
+                <button id="clearNavigationSearch" class="btn btn-outline-secondary" type="button" title="Aramayı temizle"><i class="bi bi-x-lg"></i></button>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table navigation-table mb-0" id="navigationTable">
+                <thead>
+                    <tr><th>Zaman</th><th>Kullanıcı</th><th>İşlem</th><th>Önceki belge</th><th>Açılan belge</th><th>Belge görseli / ekran</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in entries)
+                    {
+                        var isTransition = item.EventType == "Belge Geçişi";
+                        var searchable = string.Join(" ", new[] { item.UserName, item.UserSicil, item.EventType, item.FromDocumentTitle, item.ToDocumentTitle, item.PagePath });
+                        <tr data-search="@searchable">
+                            <td class="navigation-time">@DateTime.SpecifyKind(item.OccurredAtUtc, DateTimeKind.Utc).ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</td>
+                            <td class="navigation-user"><div class="navigation-user-name">@(string.IsNullOrWhiteSpace(item.UserName) ? "Kullanıcı" : item.UserName)</div><div class="navigation-user-id">@item.UserSicil</div></td>
+                            <td>
+                                @if (isTransition)
+                                { <span class="navigation-event transition"><i class="bi bi-arrow-left-right"></i> Geçiş</span> }
+                                else
+                                { <span class="navigation-event view"><i class="bi bi-eye"></i> Görüntüleme</span> }
+                            </td>
+                            <td class="navigation-doc">
+                                @if (item.FromDocumentId.HasValue)
+                                { <div class="navigation-doc-id">#@item.FromDocumentId</div><div class="navigation-doc-title">@item.FromDocumentTitle</div> }
+                                else
+                                { <span class="text-muted">İlk belge</span> }
+                            </td>
+                            <td class="navigation-doc"><div class="navigation-doc-id">#@item.ToDocumentId</div><div class="navigation-doc-title">@item.ToDocumentTitle</div></td>
+                            <td class="navigation-screen-cell">
+                                <a href="@Url.Action("Details", "ReferenceDocument", new { id = item.ToDocumentId })" title="Belge detayını aç: @item.ToDocumentTitle">
+                                    <img class="navigation-preview" loading="lazy" src="@Url.Action("Image", "ReferenceDocument", new { id = item.ToDocumentId, layer = "vis" })" alt="@item.ToDocumentTitle belge önizlemesi" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';" />
+                                    <span class="navigation-preview-fallback align-items-center justify-content-center text-muted" style="display:none;width:76px;height:54px;border:1px solid #dbe3ed;border-radius:.55rem;background:#f8fafc"><i class="bi bi-image"></i></span>
+                                </a>
+                                <div class="navigation-path mt-1">@item.PagePath</div>
+                            </td>
+                        </tr>
+                    }
+                    <tr id="navigationNoResults" style="display:none"><td colspan="6" class="navigation-empty"><i class="bi bi-search fs-3 d-block mb-2"></i>Aramayla eşleşen kayıt bulunamadı.</td></tr>
+                    @if (!entries.Any())
+                    {
+                        <tr><td colspan="6" class="navigation-empty"><i class="bi bi-clock-history fs-2 d-block mb-2"></i>Henüz belge gezinme kaydı yok.</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="px-3 py-2 border-top bg-light small text-muted d-flex justify-content-between">
+            <span>Gizlilik gereği bu kayıtları yalnızca yöneticiler görebilir.</span>
+            <span id="navigationVisibleCount">@entries.Count kayıt</span>
+        </div>
+    </div>
+</div>
+
+@section scripts {
+    <script>
+        (function () {
+            var input = document.getElementById('navigationSearch');
+            var clear = document.getElementById('clearNavigationSearch');
+            var table = document.getElementById('navigationTable');
+            var noResults = document.getElementById('navigationNoResults');
+            var count = document.getElementById('navigationVisibleCount');
+            if (!input || !table) return;
+            function filterRows() {
+                var term = input.value.trim().toLocaleLowerCase('tr-TR');
+                var rows = table.querySelectorAll('tbody tr[data-search]');
+                var visible = 0;
+                Array.prototype.forEach.call(rows, function (row) {
+                    var match = (row.getAttribute('data-search') || '').toLocaleLowerCase('tr-TR').indexOf(term) >= 0;
+                    row.style.display = match ? '' : 'none';
+                    if (match) visible++;
+                });
+                if (noResults) noResults.style.display = rows.length && visible === 0 ? '' : 'none';
+                if (count) count.textContent = visible + ' kayıt';
+            }
+            input.addEventListener('input', filterRows);
+            clear.addEventListener('click', function () { input.value = ''; filterRows(); input.focus(); });
+        })();
+    </script>
+}

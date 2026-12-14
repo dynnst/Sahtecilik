@@ -109,7 +109,8 @@ namespace Sahtecilik.Services
             string refIr, string subIr,
             DocumentRegion refRegion,
             DocumentRegion subRegion,
-            int? alignmentSessionId = null)
+            int? alignmentSessionId = null,
+            ImageChannel selectedChannel = ImageChannel.Visible)
         {
             var result = new RegionalForensicResult();
 
@@ -120,11 +121,9 @@ namespace Sahtecilik.Services
             DocumentImageAlignmentService.GetImageSize(refVis, out refW, out refH);
 
             using (var aligned = DocumentImageAlignmentService.AlignAll(
-                alignmentSessionId, refVis, subVis, refUv, subUv, refIr, subIr))
+                alignmentSessionId, refVis, subVis, null, null, null, null))
             {
                 string aSubVis = aligned.SubVis ?? subVis;
-                string aSubUv = aligned.SubUv ?? subUv;
-                string aSubIr = aligned.SubIr ?? subIr;
 
                 var scaledSubRegion = DocumentImageAlignmentService.MapRegionToReferenceSpace(
                     subRegion, origSubW, origSubH, refW, refH);
@@ -142,10 +141,17 @@ namespace Sahtecilik.Services
                         scBmp = Crop(subVisBmp, scaledSubRegion);
                         if (rcBmp != null && scBmp != null)
                         {
-                            result.VisibleTechniques = ForensicAnalysisEngine.AnalyzeBitmapPair(
-                                rcBmp, scBmp, ImageChannel.Visible);
-                            result.SemanticTechniques = RegionSemanticsForensics.RunForRoiCrops(
-                                refRegion.RegionType, rcBmp, scBmp);
+                            var techniques = ForensicAnalysisEngine.AnalyzeBitmapPair(rcBmp, scBmp, selectedChannel);
+                            if (selectedChannel == ImageChannel.UV)
+                                result.UvTechniques = techniques;
+                            else if (selectedChannel == ImageChannel.IR)
+                                result.IrTechniques = techniques;
+                            else
+                            {
+                                result.VisibleTechniques = techniques;
+                                result.SemanticTechniques = RegionSemanticsForensics.RunForRoiCrops(
+                                    refRegion.RegionType, rcBmp, scBmp);
+                            }
                         }
                     }
                     finally
@@ -154,43 +160,6 @@ namespace Sahtecilik.Services
                         scBmp?.Dispose();
                     }
 
-                    if (PathsOk(refUv, aSubUv))
-                    {
-                        using (var refUvBmp = SafeLoad(refUv))
-                        using (var subUvBmp = SafeLoad(aSubUv))
-                        {
-                            if (refUvBmp != null && subUvBmp != null)
-                            {
-                                var rUv = MapRegion(refRegion, refVisBmp.Width, refVisBmp.Height, refUvBmp.Width, refUvBmp.Height);
-                                var sUv = MapRegion(scaledSubRegion, subVisBmp.Width, subVisBmp.Height, subUvBmp.Width, subUvBmp.Height);
-                                using (var rc = Crop(refUvBmp, rUv))
-                                using (var sc = Crop(subUvBmp, sUv))
-                                {
-                                    if (rc != null && sc != null)
-                                        result.UvTechniques = ForensicAnalysisEngine.AnalyzeBitmapPair(rc, sc, ImageChannel.UV);
-                                }
-                            }
-                        }
-                    }
-
-                    if (PathsOk(refIr, aSubIr))
-                    {
-                        using (var refIrBmp = SafeLoad(refIr))
-                        using (var subIrBmp = SafeLoad(aSubIr))
-                        {
-                            if (refIrBmp != null && subIrBmp != null)
-                            {
-                                var rIr = MapRegion(refRegion, refVisBmp.Width, refVisBmp.Height, refIrBmp.Width, refIrBmp.Height);
-                                var sIr = MapRegion(scaledSubRegion, subVisBmp.Width, subVisBmp.Height, subIrBmp.Width, subIrBmp.Height);
-                                using (var rc = Crop(refIrBmp, rIr))
-                                using (var sc = Crop(subIrBmp, sIr))
-                                {
-                                    if (rc != null && sc != null)
-                                        result.IrTechniques = ForensicAnalysisEngine.AnalyzeBitmapPair(rc, sc, ImageChannel.IR);
-                                }
-                            }
-                        }
-                    }
                 }
             }
 

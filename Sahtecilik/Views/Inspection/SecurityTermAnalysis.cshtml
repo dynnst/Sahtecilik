@@ -7,7 +7,7 @@
 
     Func<string, string> imageUrl = p => string.IsNullOrWhiteSpace(p)
         ? string.Empty
-        : Url.Action("Image", "Inspection", new { path = p });
+        : Url.Action("Image", "Inspection", new { inspectionId = Model.Inspection.Id, path = p });
 
     Func<string, string> referenceImageUrl = layer => Model.ReferenceDocument == null
         ? string.Empty

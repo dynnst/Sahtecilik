@@ -13,7 +13,7 @@
     string verdictText = forensic != null ? forensic.CombinedVerdict : (overallScore >= 80 ? "Orijinallik Lehine Güçlü Sinyal (Referans ile Uyumlu)" : overallScore >= 55 ? "Kontrollü İnceleme Önerilir" : "Farklılık / Şüphe Oranı Yüksek");
     string badgeCls = overallScore >= 80 ? "success" : overallScore >= 55 ? "warning" : "danger";
 
-    Func<string, string> imgUrl = p => string.IsNullOrWhiteSpace(p) ? "" : Url.Action("Image", "Inspection", new { path = p });
+    Func<string, string> imgUrl = p => string.IsNullOrWhiteSpace(p) ? "" : Url.Action("Image", "Inspection", new { inspectionId = insp.Id, path = p });
     Func<string, string> refImgUrl = layer => refDoc == null ? "" : Url.Action("Image", "ReferenceDocument", new { id = refDoc.Id, layer = layer });
 
     var allTechniques = (forensic?.ForensicByChannel?.SelectMany(b => b.Techniques) ?? Enumerable.Empty<ForensicTechniqueResult>())

@@ -22,6 +22,9 @@ namespace Sahtecilik.Data
         public DbSet<ReferenceDocumentImage> ReferenceDocumentImages { get; set; }
         public DbSet<DocumentRegion> DocumentRegions { get; set; }
         public DbSet<InspectionCase> InspectionCases { get; set; }
+        public DbSet<DocumentNavigationLog> DocumentNavigationLogs { get; set; }
+        public DbSet<ForensicAuditLog> ForensicAuditLogs { get; set; }
+        public DbSet<ForensicAnnotationSnapshot> ForensicAnnotationSnapshots { get; set; }
 
         protected override void OnModelCreating(DbModelBuilder modelBuilder)
         {

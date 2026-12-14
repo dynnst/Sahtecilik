@@ -21,6 +21,7 @@ namespace Sahtecilik.Controllers
     [Authorize]
     public class InspectionController : Controller
     {
+        private static readonly object ComparisonCacheLock = new object();
         private readonly IInspectionService _inspectionService;
         private readonly IReferenceDocumentService _referenceDocumentService;
         private readonly AppDbContext _dbContext;
@@ -94,6 +95,101 @@ namespace Sahtecilik.Controllers
                     StringComparison.OrdinalIgnoreCase)
                 || string.Equals(inspection.OperatorName, CurrentUserSicil,
                     StringComparison.OrdinalIgnoreCase);
+        }
+
+        private string WorkstationSessionId(int inspectionId) => inspectionId + "_" + (Session?.SessionID ?? "s");
+
+        private static string BuildComparisonCacheKey(int inspectionId, IEnumerable<DocumentRegion> regions, IEnumerable<string> paths)
+        {
+            var fileStamp = string.Join("|", paths.Select(path =>
+                string.IsNullOrWhiteSpace(path) || !System.IO.File.Exists(path)
+                    ? "missing"
+                    : path + ":" + System.IO.File.GetLastWriteTimeUtc(path).Ticks));
+            var regionStamp = string.Join("|", (regions ?? Enumerable.Empty<DocumentRegion>())
+                .OrderBy(region => region.Id)
+                .Select(region => region.Id + ":" + region.X + ":" + region.Y + ":" + region.Width + ":" + region.Height + ":" + region.RegionType + ":" + region.CustomRegionName));
+            var raw = inspectionId + "|" + fileStamp + "|" + regionStamp;
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+            {
+                var hash = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(raw));
+                return "inspection_compare_" + BitConverter.ToString(hash).Replace("-", "");
+            }
+        }
+
+        private bool CanAccessWorkstationSession(string sessionId, out InspectionCase inspection)
+        {
+            inspection = null;
+            if (string.IsNullOrWhiteSpace(sessionId)) return false;
+            var separator = sessionId.IndexOf('_');
+            int inspectionId;
+            if (separator <= 0 || !int.TryParse(sessionId.Substring(0, separator), out inspectionId)) return false;
+            if (!string.Equals(sessionId, WorkstationSessionId(inspectionId), StringComparison.Ordinal)) return false;
+            inspection = _inspectionService.GetById(inspectionId);
+            return inspection != null && CanAccessInspection(inspection);
+        }
+
+        private void LogForensicEvent(InspectionCase inspection, AuditEventType eventType, string details)
+        {
+            if (inspection == null) return;
+            try
+            {
+                var refDoc = _referenceDocumentService.GetById(inspection.ReferenceDocumentId);
+                _dbContext.ForensicAuditLogs.Add(new ForensicAuditLog
+                {
+                    InspectionId = inspection.Id,
+                    UserSicil = CurrentUserSicil,
+                    SessionId = WorkstationSessionId(inspection.Id),
+                    EventType = eventType.ToString(),
+                    DocumentRef = refDoc == null ? null : refDoc.DocumentType + " - " + refDoc.Country,
+                    Details = string.IsNullOrWhiteSpace(details) ? null : details.Substring(0, Math.Min(1000, details.Length)),
+                    OccurredAtUtc = DateTime.UtcNow
+                });
+                _dbContext.SaveChanges();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine("Adli denetim kaydı yazılamadı: " + ex.Message);
+            }
+        }
+
+        private void RestoreAdvancedAnnotations(string sessionId, InspectionCase inspection)
+        {
+            if (LayerSyncManager.Instance.GetAnnotations(sessionId).Any()) return;
+            var snapshot = _dbContext.ForensicAnnotationSnapshots
+                .Where(x => x.InspectionId == inspection.Id && x.UserSicil == CurrentUserSicil && x.SessionId == sessionId)
+                .OrderByDescending(x => x.UpdatedAtUtc)
+                .FirstOrDefault();
+            if (snapshot == null || string.IsNullOrWhiteSpace(snapshot.PayloadJson)) return;
+            try
+            {
+                var annotations = JsonConvert.DeserializeObject<List<AdvancedAnnotation>>(snapshot.PayloadJson)
+                    ?? new List<AdvancedAnnotation>();
+                LayerSyncManager.Instance.ReplaceAnnotations(sessionId, annotations);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine("İşaretlemeler geri yüklenemedi: " + ex.Message);
+            }
+        }
+
+        private void PersistAdvancedAnnotations(string sessionId, InspectionCase inspection)
+        {
+            var row = _dbContext.ForensicAnnotationSnapshots.FirstOrDefault(x =>
+                x.InspectionId == inspection.Id && x.UserSicil == CurrentUserSicil && x.SessionId == sessionId);
+            var json = JsonConvert.SerializeObject(LayerSyncManager.Instance.GetAnnotations(sessionId));
+            if (row == null)
+            {
+                row = new ForensicAnnotationSnapshot
+                {
+                    InspectionId = inspection.Id,
+                    UserSicil = CurrentUserSicil,
+                    SessionId = sessionId
+                };
+                _dbContext.ForensicAnnotationSnapshots.Add(row);
+            }
+            row.PayloadJson = json;
+            row.UpdatedAtUtc = DateTime.UtcNow;
+            _dbContext.SaveChanges();
         }
 
         // GET: Inspection or Inspection/Index (Tek Ekran Konsolide Triage & Teşhis Merkezi)
@@ -433,6 +529,9 @@ namespace Sahtecilik.Controllers
                     keyFindings.Add($"✓ {testedTerms.Count} temel güvenlik unsuru (Giyoş, OVI, Hologram vb.) tarandı. Ortalama uyum: %{securityTermsScore}.");
                 }
 
+                LogForensicEvent(inspection, AuditEventType.PageAnalyzed,
+                    $"Birleşik triage analizi tamamlandı (Spektral: %{spectralScore}).");
+
                 return Json(new
                 {
                     success = true,
@@ -597,15 +696,34 @@ namespace Sahtecilik.Controllers
             };
 
             _inspectionService.Create(inspection);
+            LogForensicEvent(inspection, AuditEventType.PdfLoaded,
+                $"Yeni inceleme oluşturuldu (Kaynak: {inspection.ImageSource}).");
             TempData["SuccessMessage"] = "Yeni inceleme oluşturuldu.";
             return RedirectToAction("Compare", new { id = inspection.Id });
         }
 
         // GET: Inspection/ForensicWorkstation/{id}
-        public ActionResult ForensicWorkstation(int? id)
+        public ActionResult ForensicWorkstation(int? id, int? referenceDocumentId)
         {
+            // Details sayfasından referenceDocumentId ile gelinirse
+            // o referans belgeye ait en son incelemeyi bul
             if (!id.HasValue || id.Value <= 0)
             {
+                if (referenceDocumentId.HasValue && referenceDocumentId.Value > 0)
+                {
+                    var byRef = _inspectionService.GetHistory()
+                        ?.Where(CanAccessInspection)
+                        .Where(i => i.ReferenceDocumentId == referenceDocumentId.Value)
+                        .OrderByDescending(i => i.InspectedAt)
+                        .FirstOrDefault();
+                    if (byRef != null)
+                        return RedirectToAction("ForensicWorkstation", new { id = byRef.Id });
+
+                    // Bu referans belge için henüz inceleme yok
+                    TempData["ErrorMessage"] = $"Bu referans belge için kayıtlı bir inceleme dosyası bulunamadı. Lütfen önce 'Bu Belgeyle İnceleme Başlat' butonuyla yeni bir inceleme oluşturunuz.";
+                    return RedirectToAction("Details", "ReferenceDocument", new { id = referenceDocumentId.Value });
+                }
+
                 var latest = _inspectionService.GetHistory()?.FirstOrDefault(CanAccessInspection);
                 if (latest != null)
                 {
@@ -716,6 +834,12 @@ namespace Sahtecilik.Controllers
                 TempData["ErrorMessage"] = $"İncelemeye ait referans belge (ID: {inspection.ReferenceDocumentId}) bulunamadı.";
                 return RedirectToAction("History");
             }
+            if (!CanViewRefDoc(refDoc))
+            {
+                Response.StatusCode = 403;
+                return View("~/Views/Shared/Unauthorized.cshtml");
+            }
+            LogForensicEvent(inspection, AuditEventType.ComparisonModeChanged, "Karşılaştırma & Karar ekranı açıldı.");
 
             string refVis = MapVirtualToPhysical(refDoc.VisibleImagePath);
             string refUv = MapVirtualToPhysical(refDoc.UvImagePath);
@@ -723,23 +847,43 @@ namespace Sahtecilik.Controllers
             string subVis = MapVirtualToPhysical(inspection.SubmittedImagePath);
             string subUv = MapVirtualToPhysical(inspection.SubmittedUvImagePath);
             string subIr = MapVirtualToPhysical(inspection.SubmittedIrImagePath);
+            string comparisonCacheKey = BuildComparisonCacheKey(inspection.Id, refDoc.Regions, new[]
+            {
+                refVis, refUv, refIr, subVis, subUv, subIr,
+                MapVirtualToPhysical(refDoc.WatermarkImagePath),
+                MapVirtualToPhysical(inspection.SubmittedWatermarkImagePath),
+                MapVirtualToPhysical(refDoc.MicroPrintImagePath),
+                MapVirtualToPhysical(inspection.SubmittedMicroPrintImagePath)
+            });
 
             // ImageComparisonService kaldırıldı, sadece ForensicAnalysisService kullanılıyor
-            ComprehensiveForensicReport forensicReport = null;
-            try
+            var forensicReport = HttpRuntime.Cache.Get(comparisonCacheKey) as ComprehensiveForensicReport;
+            if (forensicReport == null)
             {
-                var forensicSvc = new ForensicAnalysisService();
-                forensicReport = forensicSvc.BuildFullReport(
-                    refVis, refUv, refIr, subVis, subUv, subIr, refDoc.Regions,
-                    MapVirtualToPhysical(refDoc.WatermarkImagePath),
-                    MapVirtualToPhysical(inspection.SubmittedWatermarkImagePath),
-                    MapVirtualToPhysical(refDoc.MicroPrintImagePath),
-                    MapVirtualToPhysical(inspection.SubmittedMicroPrintImagePath),
-                    inspection.Id);
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Forensic analysis error: {ex.Message}");
+                lock (ComparisonCacheLock)
+                {
+                    forensicReport = HttpRuntime.Cache.Get(comparisonCacheKey) as ComprehensiveForensicReport;
+                    if (forensicReport == null)
+                    {
+                        try
+                        {
+                            var forensicSvc = new ForensicAnalysisService();
+                            forensicReport = forensicSvc.BuildFullReport(
+                                refVis, refUv, refIr, subVis, subUv, subIr, refDoc.Regions,
+                                MapVirtualToPhysical(refDoc.WatermarkImagePath),
+                                MapVirtualToPhysical(inspection.SubmittedWatermarkImagePath),
+                                MapVirtualToPhysical(refDoc.MicroPrintImagePath),
+                                MapVirtualToPhysical(inspection.SubmittedMicroPrintImagePath),
+                                inspection.Id);
+                            if (forensicReport != null)
+                                HttpRuntime.Cache.Insert(comparisonCacheKey, forensicReport, null, DateTime.UtcNow.AddMinutes(5), TimeSpan.Zero);
+                        }
+                        catch (Exception ex)
+                        {
+                            System.Diagnostics.Debug.WriteLine($"Forensic analysis error: {ex.Message}");
+                        }
+                    }
+                }
             }
 
             int refImgW = 0, refImgH = 0;
@@ -761,13 +905,20 @@ namespace Sahtecilik.Controllers
                 }
             }
 
+            var regionCacheKey = comparisonCacheKey + "_regions";
+            var regionResults = HttpRuntime.Cache.Get(regionCacheKey) as IList<RegionComparisonResult>;
+            if (regionResults == null)
+            {
+                regionResults = RegionAnalysisService.AnalyzeAllReferenceRegions(inspection.Id, refDoc, inspection, MapVirtualToPhysical);
+                HttpRuntime.Cache.Insert(regionCacheKey, regionResults, null, DateTime.UtcNow.AddMinutes(5), TimeSpan.Zero);
+            }
+
             var vm = new ComparisonViewModel
             {
                 Inspection = inspection,
                 ReferenceDocument = refDoc,
                 Regions = refDoc.Regions,
-                RegionResults = RegionAnalysisService.AnalyzeAllReferenceRegions(
-                    inspection.Id, refDoc, inspection, MapVirtualToPhysical),
+                RegionResults = regionResults,
                 AnalysisReport = null, // ImageComparisonService kalktı
                 ForensicReport = forensicReport,
                 MrzResult = mrzResult,
@@ -803,6 +954,12 @@ namespace Sahtecilik.Controllers
 
             var refDoc = _referenceDocumentService.GetByIdWithRegions(inspection.ReferenceDocumentId);
             if (refDoc == null) return HttpNotFound();
+            if (!CanViewRefDoc(refDoc))
+            {
+                Response.StatusCode = 403;
+                return View("~/Views/Shared/Unauthorized.cshtml");
+            }
+            LogForensicEvent(inspection, AuditEventType.ComparisonModeChanged, "Karşılaştırma & Karar ekranı açıldı.");
 
             string refVis = MapVirtualToPhysical(refDoc.VisibleImagePath);
             string refUv = MapVirtualToPhysical(refDoc.UvImagePath);
@@ -941,6 +1098,8 @@ namespace Sahtecilik.Controllers
             var operatorName = CurrentUserFullName;
             _inspectionService.SaveDecision(id, decision, operatorNote, operatorName,
                 operatorSicil: CurrentUserSicil);
+            LogForensicEvent(inspection, AuditEventType.ForensicsRun,
+                $"Karar kaydedildi: {decision}" + (string.IsNullOrWhiteSpace(operatorNote) ? "" : $" | Not: {operatorNote.Trim()}"));
             TempData["SuccessMessage"] = "Karar kaydedildi.";
             return RedirectToAction("Compare", new { id = id });
         }
@@ -1044,8 +1203,28 @@ namespace Sahtecilik.Controllers
         }
 
         [Authorize]
-        public ActionResult Image(string path)
+        public ActionResult Image(int inspectionId, string path)
         {
+            var inspection = _inspectionService.GetById(inspectionId);
+            if (inspection == null) return HttpNotFound();
+            if (!CanAccessInspection(inspection))
+            {
+                Response.StatusCode = 403;
+                return View("~/Views/Shared/Unauthorized.cshtml");
+            }
+
+            var permittedPaths = new[]
+            {
+                inspection.SubmittedImagePath,
+                inspection.SubmittedUvImagePath,
+                inspection.SubmittedIrImagePath,
+                inspection.SubmittedWatermarkImagePath,
+                inspection.SubmittedMicroPrintImagePath
+            };
+            if (string.IsNullOrWhiteSpace(path) || !permittedPaths.Any(p =>
+                string.Equals(p, path, StringComparison.OrdinalIgnoreCase)))
+                return new HttpStatusCodeResult(403, "Bu inceleme görseline erişim yetkiniz yok.");
+
             var physicalPath = MapVirtualToPhysicalSafe(path);
             if (string.IsNullOrWhiteSpace(physicalPath) || !System.IO.File.Exists(physicalPath))
                 return HttpNotFound();
@@ -1095,6 +1274,16 @@ namespace Sahtecilik.Controllers
                 var svc = new DocumentCheckDigitService();
                 var result = svc.ValidateWithCheckDigit(checkType, input, checkDigit);
 
+                if (inspectionId.HasValue && inspectionId.Value > 0)
+                {
+                    var insp = _inspectionService.GetById(inspectionId.Value);
+                    if (insp != null && CanAccessInspection(insp))
+                    {
+                        LogForensicEvent(insp, AuditEventType.PageAnalyzed,
+                            $"MRZ / Metin doğrulaması çalıştırıldı (Tip: {checkType ?? "Otomatik"}).");
+                    }
+                }
+
                 return Json(new
                 {
                     success = true,
@@ -1122,7 +1311,12 @@ namespace Sahtecilik.Controllers
                     return Json(new { success = false, error = "Yetkiniz yok." }, JsonRequestBehavior.AllowGet);
 
                 var refDoc = _referenceDocumentService.GetByIdWithRegions(inspection.ReferenceDocumentId);
-                var sessionId = inspectionId + "_" + (Session.SessionID ?? "s");
+                if (refDoc == null)
+                    return Json(new { success = false, error = "Referans belge bulunamadı." }, JsonRequestBehavior.AllowGet);
+                if (!CanViewRefDoc(refDoc))
+                    return Json(new { success = false, error = "Referans belgeyi görüntüleme yetkiniz yok." }, JsonRequestBehavior.AllowGet);
+                var sessionId = WorkstationSessionId(inspectionId);
+                LogForensicEvent(inspection, AuditEventType.PageRendered, "Adli çalışma istasyonu açıldı.");
 
                 // Burada referans ve şüpheli görsel yollarının doğru olduğundan emin olun
                 return Json(new
@@ -1141,11 +1335,11 @@ namespace Sahtecilik.Controllers
                     },
                     suspect = new
                     {
-                        vis = inspection.SubmittedImagePath,
-                        uv = inspection.SubmittedUvImagePath,
-                        ir = inspection.SubmittedIrImagePath,
-                        watermark = inspection.SubmittedWatermarkImagePath,
-                        micro = inspection.SubmittedMicroPrintImagePath
+                        vis = BuildSubmittedImageToken(inspection.Id, "vis"),
+                        uv = BuildSubmittedImageToken(inspection.Id, "uv"),
+                        ir = BuildSubmittedImageToken(inspection.Id, "ir"),
+                        watermark = BuildSubmittedImageToken(inspection.Id, "watermark"),
+                        micro = BuildSubmittedImageToken(inspection.Id, "micro")
                     }
                 }, JsonRequestBehavior.AllowGet);
             }
@@ -1169,19 +1363,19 @@ namespace Sahtecilik.Controllers
                     return LargeJson(new { success = true, base64 = protectedImage }, JsonRequestBehavior.AllowGet);
                 }
 
+                if (imagePath.StartsWith("sub:", StringComparison.OrdinalIgnoreCase))
+                {
+                    var submittedImage = BuildSubmittedImageBase64(imagePath);
+                    return LargeJson(new { success = true, base64 = submittedImage }, JsonRequestBehavior.AllowGet);
+                }
+
                 if (imagePath.StartsWith("/Uploads/References/", StringComparison.OrdinalIgnoreCase)
                     || imagePath.StartsWith("~/Uploads/References/", StringComparison.OrdinalIgnoreCase))
                 {
                     return Json(new { success = false, error = "Referans görseller yalnızca korumalı token ile görüntülenebilir." }, JsonRequestBehavior.AllowGet);
                 }
 
-                // GÜVENLİ yol çözümlemesi
-                var physicalPath = MapVirtualToPhysicalSafe(imagePath);
-                if (!System.IO.File.Exists(physicalPath))
-                    return Json(new { success = false, error = "Görsel dosya bulunamadı: " + imagePath }, JsonRequestBehavior.AllowGet);
-
-                var base64 = BuildWorkstationImageDataUrl(physicalPath);
-                return LargeJson(new { success = true, base64 = base64 }, JsonRequestBehavior.AllowGet);
+                return Json(new { success = false, error = "Geçersiz görsel belirteci." }, JsonRequestBehavior.AllowGet);
             }
             catch (UnauthorizedAccessException ex)
             {
@@ -1262,6 +1456,7 @@ namespace Sahtecilik.Controllers
                     refDoc?.Regions ?? Enumerable.Empty<DocumentRegion>(),
                     refWm, subWm, refMc, subMc,
                     resolvedId);
+                LogForensicEvent(inspection, AuditEventType.ForensicsRun, "Detaylı adli analiz tamamlandı.");
 
                 var channels = report.ForensicByChannel.Select(c => new
                 {
@@ -1343,6 +1538,8 @@ namespace Sahtecilik.Controllers
                 var refDoc = _referenceDocumentService.GetByIdWithRegions(inspection.ReferenceDocumentId);
                 if (refDoc == null)
                     return Json(new { success = false, error = "Referans belge bulunamadı." });
+                if (!CanViewRefDoc(refDoc))
+                    return Json(new { success = false, error = "Referans belgeyi görüntüleme yetkiniz yok." });
 
                 var svc = new DocumentSecurityTermAnalysisService();
                 var analysis = svc.Analyze(new DocumentSecurityTermAnalysisRequest
@@ -1363,6 +1560,8 @@ namespace Sahtecilik.Controllers
 
                 if (!analysis.Success)
                     return Json(new { success = false, error = analysis.Message });
+
+                LogForensicEvent(inspection, AuditEventType.ForensicsRun, "Güvenlik terimi analizi: " + (analysis.Term?.TitleTr ?? termId));
 
                 return Json(new
                 {
@@ -1407,6 +1606,7 @@ namespace Sahtecilik.Controllers
 
         [HttpPost]
         [Authorize]
+        [ValidateAntiForgeryToken]
         public JsonResult ReanalyzeRegion(int inspectionId, int regionId,
             int subX, int subY, int subW, int subH, string channel)
         {
@@ -1419,10 +1619,16 @@ namespace Sahtecilik.Controllers
                     return Json(new { success = false, error = "Yetkiniz yok." });
 
                 var refDoc = _referenceDocumentService.GetByIdWithRegions(inspection.ReferenceDocumentId);
+                if (refDoc == null || !CanViewRefDoc(refDoc))
+                    return Json(new { success = false, error = "Referans belgeyi görüntüleme yetkiniz yok." });
 
                 // ✅ FIX: Auto-align referans bölgesini incelenen belge koordinatlarına göre ayarla
                 DocumentRegion refRegion;
-                DocumentRegion subRegion = new DocumentRegion { X = subX, Y = subY, Width = Math.Max(1, subW), Height = Math.Max(1, subH) };
+                DocumentRegion subRegion = new DocumentRegion
+                {
+                    X = subX, Y = subY, Width = Math.Max(1, subW), Height = Math.Max(1, subH),
+                    RegionType = RegionType.Custom
+                };
 
                 if (regionId > 0 && refDoc?.Regions != null)
                 {
@@ -1435,43 +1641,50 @@ namespace Sahtecilik.Controllers
                     else
                     {
                         // ✅ Bölge bulunamadı → seçilen alan ile aynı koordinatlarda refta da krop et
-                        refRegion = new DocumentRegion { X = subX, Y = subY, Width = subW, Height = subH };
+                        refRegion = new DocumentRegion { X = subX, Y = subY, Width = subW, Height = subH, RegionType = RegionType.Custom };
                     }
                 }
                 else
                 {
                     // ✅ regionId yok → auto-align: seçilen alanı referansta da aynı yerde krop et
-                    refRegion = new DocumentRegion { X = subX, Y = subY, Width = subW, Height = subH };
+                    refRegion = new DocumentRegion { X = subX, Y = subY, Width = subW, Height = subH, RegionType = RegionType.Custom };
                 }
 
                 // ✅ Channel parametresine göre doğru katmanı seç
                 string refVis, subVis;
-                var ch = (channel ?? "vis").ToLower();
+                var ch = (channel ?? "vis").Trim().ToLowerInvariant();
+                ImageChannel analysisChannel;
 
                 if (ch == "uv")
                 {
                     refVis = MapVirtualToPhysical(refDoc?.UvImagePath);
                     subVis = MapVirtualToPhysical(inspection.SubmittedUvImagePath);
+                    analysisChannel = ImageChannel.UV;
                 }
                 else if (ch == "ir")
                 {
                     refVis = MapVirtualToPhysical(refDoc?.IrImagePath);
                     subVis = MapVirtualToPhysical(inspection.SubmittedIrImagePath);
+                    analysisChannel = ImageChannel.IR;
                 }
                 else if (ch == "watermark")
                 {
                     refVis = MapVirtualToPhysical(refDoc?.WatermarkImagePath);
                     subVis = MapVirtualToPhysical(inspection.SubmittedWatermarkImagePath);
+                    analysisChannel = ImageChannel.Visible;
                 }
                 else if (ch == "micro")
                 {
                     refVis = MapVirtualToPhysical(refDoc?.MicroPrintImagePath);
                     subVis = MapVirtualToPhysical(inspection.SubmittedMicroPrintImagePath);
+                    analysisChannel = ImageChannel.Visible;
                 }
                 else
                 {
+                    ch = "vis";
                     refVis = MapVirtualToPhysical(refDoc?.VisibleImagePath);
                     subVis = MapVirtualToPhysical(inspection.SubmittedImagePath);
+                    analysisChannel = ImageChannel.Visible;
                 }
 
                 if (string.IsNullOrEmpty(refVis) || !System.IO.File.Exists(refVis)
@@ -1483,11 +1696,6 @@ namespace Sahtecilik.Controllers
                         error = "Seçilen kanal için referans veya incelenen görsel bulunamadı."
                     });
                 }
-
-                string refUvPath = MapVirtualToPhysical(refDoc?.UvImagePath);
-                string subUvPath = MapVirtualToPhysical(inspection.SubmittedUvImagePath);
-                string refIrPath = MapVirtualToPhysical(refDoc?.IrImagePath);
-                string subIrPath = MapVirtualToPhysical(inspection.SubmittedIrImagePath);
 
                 int origSubW, origSubH, refW, refH;
                 DocumentImageAlignmentService.GetImageSize(subVis, out origSubW, out origSubH);
@@ -1504,8 +1712,8 @@ namespace Sahtecilik.Controllers
 
                 var forensicSvc = new ForensicAnalysisService();
                 var result = forensicSvc.AnalyzeRegion(
-                    refVis, subVis, refUvPath, subUvPath, refIrPath, subIrPath,
-                    refRegion, subRegion, inspectionId);
+                    refVis, subVis, null, null, null, null,
+                    refRegion, subRegion, inspectionId, analysisChannel);
 
                 // Kırpılmış görselleri Base64'e çevir (hizalı koordinatlar)
                 string refCropBase64 = null, subCropBase64 = null;
@@ -1532,12 +1740,24 @@ namespace Sahtecilik.Controllers
                 catch (System.Exception ex) { cropError = ex.Message; }
 
                 double score = Math.Round(result.AggregateScore, 1);
+                string statusLabel = score >= 80 ? "Uyumlu" : score >= 55 ? "Şüpheli" : "Yüksek Sapma";
+                double? semanticRoiAggregate = result.SemanticTechniques != null && result.SemanticTechniques.Any()
+                    ? (double?)Math.Round(result.SemanticTechniques.Average(t => t.ScorePercent), 1)
+                    : null;
+                bool isFullPage = regionId <= 0 && subRegion.X == 0 && subRegion.Y == 0
+                    && subRegion.Width >= origSubW && subRegion.Height >= origSubH;
+                string scopeLabel = isFullPage
+                    ? "Tam sayfa analizi"
+                    : $"Seçili alan analizi [{subRegion.X},{subRegion.Y} {subRegion.Width}x{subRegion.Height}]";
+                LogForensicEvent(inspection, AuditEventType.PageAnalyzed,
+                    $"{scopeLabel} ({ch.ToUpperInvariant()}) — Skor: %{score:F1} ({statusLabel})");
                 return LargeJson(new
                 {
                     success = true,
                     similarityPercent = score,
-                    forensicAggregate = Math.Round(score * 0.9, 1),
-                    statusLabel = score >= 80 ? "Uyumlu" : score >= 55 ? "Şüpheli" : "Yüksek Sapma",
+                    semanticRoiAggregate = semanticRoiAggregate,
+                    channel = ch,
+                    statusLabel = statusLabel,
                     badgeClass = score >= 80 ? "success" : score >= 55 ? "warning" : "danger",
                     refCropBase64 = refCropBase64,
                     subCropBase64 = subCropBase64,
@@ -1558,7 +1778,6 @@ namespace Sahtecilik.Controllers
                         findings = (t.Findings ?? new List<string>()).ToList()
                     }).ToList(),
                     semanticCount = result.SemanticTechniques?.Count ?? 0,
-                    channel = ch,
                     cropError = cropError
                 }, JsonRequestBehavior.AllowGet);
             }
@@ -1571,16 +1790,26 @@ namespace Sahtecilik.Controllers
         [Authorize]
         public JsonResult GetTimeline(string sessionId, int limit = 30)
         {
-            var svc = new ForensicAuditService();
-            var events = svc.GetTimeline(sessionId, limit);
+            InspectionCase inspection;
+            if (!CanAccessWorkstationSession(sessionId, out inspection))
+                return Json(new { success = false, error = "Yetkiniz yok." }, JsonRequestBehavior.AllowGet);
+
+            limit = Math.Max(1, Math.Min(100, limit));
+            var isAdmin = User.IsInRole(AppRoles.Admin);
+            var events = _dbContext.ForensicAuditLogs
+                .Where(x => x.InspectionId == inspection.Id && (isAdmin || x.UserSicil == CurrentUserSicil))
+                .OrderByDescending(x => x.OccurredAtUtc)
+                .Take(limit)
+                .ToList();
             return Json(new
             {
                 success = true,
                 events = events.Select(e => new
                 {
                     id = e.Id,
-                    type = e.EventType.ToString(),
-                    timestamp = e.Timestamp.ToString("HH:mm:ss"),
+                    userSicil = e.UserSicil,
+                    eventType = e.EventType,
+                    timestamp = DateTime.SpecifyKind(e.OccurredAtUtc, DateTimeKind.Utc).ToString("o"),
                     details = e.Details
                 })
             }, JsonRequestBehavior.AllowGet);
@@ -1588,12 +1817,18 @@ namespace Sahtecilik.Controllers
 
         [HttpPost]
         [Authorize]
+        [ValidateAntiForgeryToken]
         public JsonResult AddAdvancedAnnotation(string sessionId, string layerId, string type,
             string label, string description, string risk, string category,
             bool mirroredToAll, double nx, double ny, double nw, double nh, string pointsJson)
         {
             try
             {
+                InspectionCase inspection;
+                if (!CanAccessWorkstationSession(sessionId, out inspection))
+                    return Json(new { success = false, error = "Yetkiniz yok." });
+                RestoreAdvancedAnnotations(sessionId, inspection);
+
                 if (!Enum.TryParse(risk ?? "Medium", true, out RiskLevel riskLevel))
                     riskLevel = RiskLevel.Medium;
                 if (!Enum.TryParse(category ?? "Suspicious", true, out AnnotationCategory annCat))
@@ -1617,6 +1852,8 @@ namespace Sahtecilik.Controllers
                     CreatedAt = DateTime.UtcNow
                 };
                 var added = LayerSyncManager.Instance.AddAnnotation(sessionId ?? "", ann);
+                PersistAdvancedAnnotations(sessionId, inspection);
+                LogForensicEvent(inspection, AuditEventType.AnnotationAdded, "İşaretleme eklendi: " + (ann.Label ?? ann.Type.ToString()));
                 return Json(new { success = true, id = added.Id });
             }
             catch (Exception ex) { return Json(new { success = false, error = ex.Message }); }
@@ -1639,16 +1876,23 @@ namespace Sahtecilik.Controllers
 
         [HttpPost]
         [Authorize]
+        [ValidateAntiForgeryToken]
         public JsonResult UpdateAdvancedAnnotation(string sessionId, string annotationId,
             string label, string description, string risk, string category)
         {
             try
             {
+                InspectionCase inspection;
+                if (!CanAccessWorkstationSession(sessionId, out inspection))
+                    return Json(new { success = false, error = "Yetkiniz yok." });
+                RestoreAdvancedAnnotations(sessionId, inspection);
                 if (!Enum.TryParse(risk ?? "Medium", true, out RiskLevel riskLevel))
                     riskLevel = RiskLevel.Medium;
                 if (!Enum.TryParse(category ?? "Suspicious", true, out AnnotationCategory annCat))
                     annCat = AnnotationCategory.Suspicious;
                 LayerSyncManager.Instance.UpdateAnnotation(sessionId ?? "", annotationId, label, description, riskLevel, annCat);
+                PersistAdvancedAnnotations(sessionId, inspection);
+                LogForensicEvent(inspection, AuditEventType.AnnotationAdded, "İşaretleme güncellendi.");
                 return Json(new { success = true });
             }
             catch (Exception ex) { return Json(new { success = false, error = ex.Message }); }
@@ -1656,11 +1900,19 @@ namespace Sahtecilik.Controllers
 
         [HttpPost]
         [Authorize]
+        [ValidateAntiForgeryToken]
         public JsonResult DeleteAdvancedAnnotation(string sessionId, string annotationId)
         {
             try
             {
+                InspectionCase inspection;
+                if (!CanAccessWorkstationSession(sessionId, out inspection))
+                    return Json(new { success = false, error = "Yetkiniz yok." });
+
+                RestoreAdvancedAnnotations(sessionId, inspection);
                 LayerSyncManager.Instance.DeleteAnnotation(sessionId ?? "", annotationId);
+                PersistAdvancedAnnotations(sessionId, inspection);
+                LogForensicEvent(inspection, AuditEventType.AnnotationDeleted, "İşaretleme silindi.");
                 return Json(new { success = true });
             }
             catch (Exception ex) { return Json(new { success = false, error = ex.Message }); }
@@ -1671,6 +1923,10 @@ namespace Sahtecilik.Controllers
         {
             try
             {
+                InspectionCase inspection;
+                if (!CanAccessWorkstationSession(sessionId, out inspection))
+                    return Json(new { success = false, error = "Yetkiniz yok.", annotations = new object[0] }, JsonRequestBehavior.AllowGet);
+                RestoreAdvancedAnnotations(sessionId, inspection);
                 var anns = LayerSyncManager.Instance.GetAnnotations(sessionId ?? "");
                 return Json(new { success = true, annotations = anns }, JsonRequestBehavior.AllowGet);
             }
@@ -1679,11 +1935,18 @@ namespace Sahtecilik.Controllers
 
         [HttpPost]
         [Authorize]
+        [ValidateAntiForgeryToken]
         public JsonResult UndoAnnotation(string sessionId)
         {
             try
             {
+                InspectionCase inspection;
+                if (!CanAccessWorkstationSession(sessionId, out inspection))
+                    return Json(new { success = false, error = "Yetkiniz yok." });
+                RestoreAdvancedAnnotations(sessionId, inspection);
                 LayerSyncManager.Instance.Undo(sessionId ?? "");
+                PersistAdvancedAnnotations(sessionId, inspection);
+                LogForensicEvent(inspection, AuditEventType.AnnotationAdded, "İşaretleme geri alındı.");
                 var anns = LayerSyncManager.Instance.GetAnnotations(sessionId ?? "");
                 return Json(new { success = true, annotations = anns });
             }
@@ -1692,11 +1955,18 @@ namespace Sahtecilik.Controllers
 
         [HttpPost]
         [Authorize]
+        [ValidateAntiForgeryToken]
         public JsonResult RedoAnnotation(string sessionId)
         {
             try
             {
+                InspectionCase inspection;
+                if (!CanAccessWorkstationSession(sessionId, out inspection))
+                    return Json(new { success = false, error = "Yetkiniz yok." });
+                RestoreAdvancedAnnotations(sessionId, inspection);
                 LayerSyncManager.Instance.Redo(sessionId ?? "");
+                PersistAdvancedAnnotations(sessionId, inspection);
+                LogForensicEvent(inspection, AuditEventType.AnnotationAdded, "İşaretleme yinelendi.");
                 var anns = LayerSyncManager.Instance.GetAnnotations(sessionId ?? "");
                 return Json(new { success = true, annotations = anns });
             }
@@ -1705,12 +1975,19 @@ namespace Sahtecilik.Controllers
 
         [HttpPost]
         [Authorize]
+        [ValidateAntiForgeryToken]
         public JsonResult ResizeAdvancedAnnotation(string sessionId, string annotationId,
             double nx, double ny, double nw, double nh)
         {
             try
             {
+                InspectionCase inspection;
+                if (!CanAccessWorkstationSession(sessionId, out inspection))
+                    return Json(new { success = false, error = "Yetkiniz yok." });
+                RestoreAdvancedAnnotations(sessionId, inspection);
                 LayerSyncManager.Instance.ResizeAnnotation(sessionId ?? "", annotationId, nx, ny, nw, nh);
+                PersistAdvancedAnnotations(sessionId, inspection);
+                LogForensicEvent(inspection, AuditEventType.AnnotationAdded, "İşaretleme boyutu değiştirildi.");
                 return Json(new { success = true });
             }
             catch (Exception ex) { return Json(new { success = false, error = ex.Message }); }
@@ -1718,11 +1995,18 @@ namespace Sahtecilik.Controllers
 
         [HttpPost]
         [Authorize]
+        [ValidateAntiForgeryToken]
         public JsonResult ToggleAnnotationLock(string sessionId, string annotationId)
         {
             try
             {
+                InspectionCase inspection;
+                if (!CanAccessWorkstationSession(sessionId, out inspection))
+                    return Json(new { success = false, error = "Yetkiniz yok." });
+                RestoreAdvancedAnnotations(sessionId, inspection);
                 LayerSyncManager.Instance.ToggleLock(sessionId ?? "", annotationId);
+                PersistAdvancedAnnotations(sessionId, inspection);
+                LogForensicEvent(inspection, AuditEventType.AnnotationAdded, "İşaretleme kilidi değiştirildi.");
                 return Json(new { success = true });
             }
             catch (Exception ex) { return Json(new { success = false, error = ex.Message }); }
@@ -1730,24 +2014,36 @@ namespace Sahtecilik.Controllers
 
         [HttpPost]
         [Authorize]
+        [ValidateAntiForgeryToken]
         public JsonResult SyncZoom(string sessionId, double factor, double cx, double cy)
         {
+            InspectionCase inspection;
+            if (!CanAccessWorkstationSession(sessionId, out inspection))
+                return Json(new { success = false, error = "Yetkiniz yok." });
             LayerSyncManager.Instance.ApplyZoom(sessionId ?? "", factor, cx, cy);
             return Json(new { success = true });
         }
 
         [HttpPost]
         [Authorize]
+        [ValidateAntiForgeryToken]
         public JsonResult SyncFitToView(string sessionId, double imageW, double imageH, double vpW, double vpH)
         {
+            InspectionCase inspection;
+            if (!CanAccessWorkstationSession(sessionId, out inspection))
+                return Json(new { success = false, error = "Yetkiniz yok." });
             LayerSyncManager.Instance.FitToView(sessionId ?? "", imageW, imageH, vpW, vpH);
             return Json(new { success = true });
         }
 
         [HttpPost]
         [Authorize]
+        [ValidateAntiForgeryToken]
         public JsonResult SyncSwitchLayer(string sessionId, string layerId)
         {
+            InspectionCase inspection;
+            if (!CanAccessWorkstationSession(sessionId, out inspection))
+                return Json(new { success = false, error = "Yetkiniz yok." });
             if (!Enum.TryParse(layerId ?? "VIS", true, out ViewerLayerId layer))
                 layer = ViewerLayerId.VIS;
             LayerSyncManager.Instance.SwitchLayer(sessionId ?? "", layer);
@@ -1756,8 +2052,12 @@ namespace Sahtecilik.Controllers
 
         [HttpPost]
         [Authorize]
+        [ValidateAntiForgeryToken]
         public JsonResult SetSyncLock(string sessionId, bool locked)
         {
+            InspectionCase inspection;
+            if (!CanAccessWorkstationSession(sessionId, out inspection))
+                return Json(new { success = false, error = "Yetkiniz yok." });
             LayerSyncManager.Instance.SetSyncLock(sessionId ?? "", locked);
             return Json(new { success = true });
         }
@@ -1782,6 +2082,8 @@ namespace Sahtecilik.Controllers
                 }
 
                 var refDoc = _referenceDocumentService.GetByIdWithRegions(inspection.ReferenceDocumentId);
+                if (refDoc == null || !CanViewRefDoc(refDoc))
+                    return Json(new { success = false, error = "Referans belgeyi görüntüleme yetkiniz yok." }, JsonRequestBehavior.AllowGet);
                 string refVis = MapVirtualToPhysical(refDoc?.VisibleImagePath);
                 string refUv = MapVirtualToPhysical(refDoc?.UvImagePath);
                 string refIr = MapVirtualToPhysical(refDoc?.IrImagePath);
@@ -1797,6 +2099,7 @@ namespace Sahtecilik.Controllers
                     MapVirtualToPhysical(refDoc?.MicroPrintImagePath),
                     MapVirtualToPhysical(inspection.SubmittedMicroPrintImagePath),
                     inspectionId);
+                LogForensicEvent(inspection, AuditEventType.ExportRequested, "Adli inceleme raporu dışa aktarıldı.");
 
                 var pkg = new ForensicExportPackage
                 {
@@ -1823,6 +2126,14 @@ namespace Sahtecilik.Controllers
         [Authorize]
         public ActionResult ExportAnnotations(string sessionId)
         {
+            InspectionCase inspection;
+            if (!CanAccessWorkstationSession(sessionId, out inspection))
+            {
+                Response.StatusCode = 403;
+                return View("~/Views/Shared/Unauthorized.cshtml");
+            }
+            RestoreAdvancedAnnotations(sessionId, inspection);
+            LogForensicEvent(inspection, AuditEventType.ExportRequested, "İşaretleme JSON dışa aktarıldı.");
             var anns = LayerSyncManager.Instance.GetAnnotations(sessionId ?? "");
             var json = JsonConvert.SerializeObject(anns, Formatting.Indented);
             var bytes = System.Text.Encoding.UTF8.GetBytes(json);
@@ -1845,6 +2156,8 @@ namespace Sahtecilik.Controllers
 
                 if (pdfFile != null && pdfFile.ContentLength > 0)
                 {
+                    if (pdfFile.ContentLength > 50 * 1024 * 1024)
+                        return Json(new { success = false, error = "PDF dosya boyutu çok büyük (Maks. 50MB izni var)." });
                     using (var ms = new MemoryStream())
                     {
                         pdfFile.InputStream.CopyTo(ms);
@@ -1854,6 +2167,8 @@ namespace Sahtecilik.Controllers
                 else if (Request.Files["pdfFile"] != null && Request.Files["pdfFile"].ContentLength > 0)
                 {
                     var file = Request.Files["pdfFile"];
+                    if (file.ContentLength > 50 * 1024 * 1024)
+                        return Json(new { success = false, error = "PDF dosya boyutu çok büyük (Maks. 50MB izni var)." });
                     using (var ms = new MemoryStream())
                     {
                         file.InputStream.CopyTo(ms);
@@ -2000,12 +2315,13 @@ namespace Sahtecilik.Controllers
         #region Helpers
 
         [HttpGet]
-        [AllowAnonymous]
         public JsonResult GetReferenceCatalog(string search = null, string country = null)
         {
             try
             {
-                var all = _referenceDocumentService.GetAll() ?? new List<ReferenceDocument>();
+                var all = (_referenceDocumentService.GetAll() ?? new List<ReferenceDocument>())
+                    .Where(CanViewRefDoc)
+                    .ToList();
                 if (!string.IsNullOrWhiteSpace(search))
                 {
                     var s = search.Trim().ToLower();
@@ -2046,7 +2362,6 @@ namespace Sahtecilik.Controllers
         }
 
         [HttpGet]
-        [AllowAnonymous]
         public JsonResult GetReferenceDetails(int id)
         {
             try
@@ -2054,6 +2369,8 @@ namespace Sahtecilik.Controllers
                 var doc = _referenceDocumentService.GetByIdWithRegions(id);
                 if (doc == null)
                     return Json(new { success = false, message = "Referans belge bulunamadı." }, JsonRequestBehavior.AllowGet);
+                if (!CanViewRefDoc(doc))
+                    return Json(new { success = false, message = "Bu referans belgeyi görüntüleme yetkiniz yok." }, JsonRequestBehavior.AllowGet);
 
                 return Json(new
                 {
@@ -2481,6 +2798,8 @@ namespace Sahtecilik.Controllers
             var refDoc = _referenceDocumentService.GetByIdWithRegions(referenceDocumentId);
             if (refDoc == null)
                 throw new UnauthorizedAccessException("Referans belge bulunamadı.");
+            if (!CanViewRefDoc(refDoc))
+                throw new UnauthorizedAccessException("Referans belgeye erişim yetkiniz yok.");
 
             var virtualPath = GetReferenceImagePath(refDoc, layer);
             var physicalPath = UploadStorage.TryMapUploadsVirtualPath(
@@ -2507,6 +2826,41 @@ namespace Sahtecilik.Controllers
                 : ProtectedReferenceImageService.BuildCleanJpeg(physicalPath);
 
             return "data:image/jpeg;base64," + Convert.ToBase64String(bytes);
+        }
+
+        private static string BuildSubmittedImageToken(int inspectionId, string layer)
+        {
+            return "sub:" + inspectionId + ":" + NormalizeReferenceLayer(layer);
+        }
+
+        private string BuildSubmittedImageBase64(string token)
+        {
+            var parts = (token ?? string.Empty).Split(':');
+            int inspectionId;
+            if (parts.Length != 3 || !int.TryParse(parts[1], out inspectionId))
+                throw new UnauthorizedAccessException("Geçersiz incelenen belge görsel belirteci.");
+
+            var inspection = _inspectionService.GetById(inspectionId);
+            if (inspection == null || !CanAccessInspection(inspection))
+                throw new UnauthorizedAccessException("İncelenen belgeye erişim yetkiniz yok.");
+
+            var layer = NormalizeReferenceLayer(parts[2]);
+            string virtualPath;
+            switch (layer)
+            {
+                case "uv": virtualPath = inspection.SubmittedUvImagePath; break;
+                case "ir": virtualPath = inspection.SubmittedIrImagePath; break;
+                case "watermark": virtualPath = inspection.SubmittedWatermarkImagePath; break;
+                case "micro": virtualPath = inspection.SubmittedMicroPrintImagePath; break;
+                default: virtualPath = inspection.SubmittedImagePath; break;
+            }
+
+            var physicalPath = MapVirtualToPhysicalSafe(virtualPath);
+            if (string.IsNullOrWhiteSpace(physicalPath) || !System.IO.File.Exists(physicalPath))
+                throw new FileNotFoundException("İncelenen belge görseli bulunamadı.");
+
+            ApplyProtectedImageHeaders();
+            return BuildWorkstationImageDataUrl(physicalPath);
         }
 
         private static string NormalizeReferenceLayer(string layer)
