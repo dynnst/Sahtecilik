@@ -6,6 +6,16 @@
     var inspectionCount = entries.Select(x => x.InspectionId).Distinct().Count();
     int? filterInspectionId = ViewBag.FilterInspectionId as int?;
     string filterSicil = ViewBag.FilterSicil as string;
+    bool hasFilter = (filterInspectionId.HasValue && filterInspectionId.Value > 0) || !string.IsNullOrWhiteSpace(filterSicil);
+    var activeFilterParts = new List<string>();
+    if (filterInspectionId.HasValue && filterInspectionId.Value > 0)
+    {
+        activeFilterParts.Add("İnceleme #" + filterInspectionId.Value);
+    }
+    if (!string.IsNullOrWhiteSpace(filterSicil))
+    {
+        activeFilterParts.Add("Sicil: " + filterSicil.Trim());
+    }
 }
 
 @section styles {
@@ -17,9 +27,11 @@
         .audit-stat-value { color: #0f172a; font-size: 1.55rem; font-weight: 750; line-height: 1.25; }
         .audit-panel { border: 1px solid #e8edf4; border-radius: 1.1rem; background: #fff; box-shadow: 0 8px 28px rgba(15,23,42,.055); overflow: hidden; }
         .audit-toolbar { padding: 1rem 1.2rem; border-bottom: 1px solid #edf1f6; }
+        .audit-filters { padding: .85rem 1.2rem; border-bottom: 1px solid #edf1f6; background: #f8fafc; }
         .audit-table thead th { padding: .85rem 1rem; color: #64748b; background: #f8fafc; border-bottom: 1px solid #e8edf4; font-size: .69rem; font-weight: 700; letter-spacing: .075em; text-transform: uppercase; white-space: nowrap; }
         .audit-table tbody td { padding: .85rem 1rem; border-color: #f0f3f7; vertical-align: middle; font-size: .88rem; }
         .audit-table tbody tr:hover { background: #f8fbff; }
+        .audit-empty { padding: 3rem 1rem; text-align: center; color: #64748b; }
     </style>
 }
 
@@ -67,9 +79,9 @@
             <div>
                 <h2 class="h6 fw-bold mb-1">İşlem Geçmişi</h2>
                 <div class="small text-muted">
-                    @if (filterInspectionId.HasValue)
+                    @if (hasFilter)
                     {
-                        <span>İnceleme #@filterInspectionId.Value için süzüldü</span>
+                        <span>@string.Join(" ve ", activeFilterParts) için süzüldü (En yeni 500 kayıt)</span>
                     }
                     else
                     {
@@ -79,10 +91,28 @@
             </div>
             <div class="input-group input-group-sm" style="max-width: 410px;">
                 <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
-                <input id="auditSearch" type="search" class="form-control" placeholder="Sicil, dosya no, olay tipi veya detay ara..." />
-                <button id="clearAuditSearch" class="btn btn-outline-secondary" type="button"><i class="bi bi-x-lg"></i></button>
+                <input id="auditSearch" type="search" class="form-control" placeholder="Sicil, dosya no, olay tipi veya detay ara..." aria-label="İşlem izlerinde ara" />
+                <button id="clearAuditSearch" class="btn btn-outline-secondary" type="button" title="Aramayı temizle" aria-label="Aramayı temizle"><i class="bi bi-x-lg"></i></button>
             </div>
         </div>
+
+        <form method="get" action="@Url.Action("AuditLogs", "Admin")" class="audit-filters d-flex flex-wrap align-items-end gap-2">
+            <div style="min-width: 150px;">
+                <label for="filterInspectionId" class="form-label small text-muted mb-1">İnceleme No</label>
+                <input id="filterInspectionId" name="inspectionId" type="number" min="1" class="form-control form-control-sm" value="@(filterInspectionId.HasValue && filterInspectionId.Value > 0 ? filterInspectionId.Value.ToString() : "")" placeholder="Örn: 12" />
+            </div>
+            <div style="min-width: 190px;">
+                <label for="filterSicil" class="form-label small text-muted mb-1">Kullanıcı Sicil</label>
+                <input id="filterSicil" name="sicil" type="text" class="form-control form-control-sm" value="@filterSicil" placeholder="Örn: 852313" />
+            </div>
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-funnel me-1"></i>Filtrele</button>
+                @if (hasFilter)
+                {
+                    @Html.ActionLink("Filtreyi Temizle", "AuditLogs", "Admin", null, new { @class = "btn btn-outline-secondary btn-sm" })
+                }
+            </div>
+        </form>
 
         <div class="table-responsive">
             <table class="table audit-table mb-0" id="auditTable">
@@ -100,8 +130,11 @@
                 <tbody>
                     @if (!entries.Any())
                     {
-                        <tr>
-                            <td colspan="7" class="text-center text-muted py-5">Henüz kullanıcı işlem izi kaydı bulunmuyor.</td>
+                        <tr id="auditEmptyState">
+                            <td colspan="7" class="audit-empty">
+                                <i class="bi bi-clock-history fs-2 d-block mb-2"></i>
+                                @(hasFilter ? "Seçilen filtreye uygun işlem izi kaydı bulunmuyor." : "Henüz kullanıcı işlem izi kaydı bulunmuyor.")
+                            </td>
                         </tr>
                     }
                     else
@@ -109,21 +142,49 @@
                         foreach (var item in entries)
                         {
                             var localTime = DateTime.SpecifyKind(item.OccurredAtUtc, DateTimeKind.Utc).ToLocalTime();
-                            <tr>
-                                <td class="text-nowrap">@localTime.ToString("dd.MM.yyyy HH:mm:ss")</td>
+                            var formattedTime = localTime.ToString("dd.MM.yyyy HH:mm:ss");
+                            var badgeClass = "bg-info text-dark";
+                            switch (item.EventType)
+                            {
+                                case "DecisionSaved":
+                                    badgeClass = "bg-success";
+                                    break;
+                                case "AnnotationDeleted":
+                                    badgeClass = "bg-danger";
+                                    break;
+                                case "ExportRequested":
+                                    badgeClass = "bg-warning text-dark";
+                                    break;
+                                case "ReportViewed":
+                                    badgeClass = "bg-primary";
+                                    break;
+                            }
+                            var searchable = string.Join(" ", new[] { formattedTime, item.UserSicil, "#" + item.InspectionId, item.DocumentRef, item.EventType, item.Details });
+                            <tr data-search="@searchable">
+                                <td class="text-nowrap">@formattedTime</td>
                                 <td><span class="badge bg-dark">@item.UserSicil</span></td>
                                 <td class="fw-semibold">#@item.InspectionId</td>
                                 <td>@(string.IsNullOrWhiteSpace(item.DocumentRef) ? "-" : item.DocumentRef)</td>
-                                <td><span class="badge bg-info text-dark">@item.EventType</span></td>
+                                <td><span class="badge @badgeClass">@item.EventType</span></td>
                                 <td>@(string.IsNullOrWhiteSpace(item.Details) ? "-" : item.Details)</td>
                                 <td class="text-nowrap">
                                     <a href="@Url.Action("ForensicWorkstation", "Inspection", new { id = item.InspectionId })" class="btn btn-outline-primary btn-sm">Workstation</a>
                                 </td>
                             </tr>
                         }
+                        <tr id="auditNoResults" style="display:none">
+                            <td colspan="7" class="audit-empty">
+                                <i class="bi bi-search fs-3 d-block mb-2"></i>
+                                Aramayla eşleşen kayıt bulunamadı.
+                            </td>
+                        </tr>
                     }
                 </tbody>
             </table>
+        </div>
+        <div class="px-3 py-2 border-top bg-light small text-muted d-flex justify-content-between">
+            <span>Gizlilik gereği bu kayıtları yalnızca yöneticiler görebilir.</span>
+            <span id="auditVisibleCount">@entries.Count kayıt</span>
         </div>
     </div>
 </div>
@@ -133,15 +194,28 @@
         (function () {
             var input = document.getElementById('auditSearch');
             var clearBtn = document.getElementById('clearAuditSearch');
-            var rows = Array.prototype.slice.call(document.querySelectorAll('#auditTable tbody tr'));
+            var rows = Array.prototype.slice.call(document.querySelectorAll('#auditTable tbody tr[data-search]'));
+            var noResults = document.getElementById('auditNoResults');
+            var countEl = document.getElementById('auditVisibleCount');
             function filter() {
-                var q = (input.value || '').trim().toLowerCase();
+                var q = (input ? input.value : '').trim().toLocaleLowerCase('tr-TR');
+                var visible = 0;
                 rows.forEach(function (r) {
-                    r.style.display = !q || r.innerText.toLowerCase().indexOf(q) !== -1 ? '' : 'none';
+                    var hay = (r.getAttribute('data-search') || '').toLocaleLowerCase('tr-TR');
+                    var match = !q || hay.indexOf(q) !== -1;
+                    r.style.display = match ? '' : 'none';
+                    if (match) visible++;
                 });
+                if (noResults) noResults.style.display = rows.length && visible === 0 ? '' : 'none';
+                if (countEl) countEl.textContent = visible + ' kayıt';
             }
             if (input) input.addEventListener('input', filter);
-            if (clearBtn) clearBtn.addEventListener('click', function () { input.value = ''; filter(); });
+            if (clearBtn) clearBtn.addEventListener('click', function () {
+                if (!input) return;
+                input.value = '';
+                filter();
+                input.focus();
+            });
         })();
     </script>
 }

@@ -130,25 +130,43 @@ namespace Sahtecilik.Controllers
 
         private void LogForensicEvent(InspectionCase inspection, AuditEventType eventType, string details)
         {
+            LogForensicEvent(inspection, eventType.ToString(), details);
+        }
+
+        private void LogForensicEvent(InspectionCase inspection, string eventType, string details)
+        {
             if (inspection == null) return;
             try
             {
                 var refDoc = _referenceDocumentService.GetById(inspection.ReferenceDocumentId);
-                _dbContext.ForensicAuditLogs.Add(new ForensicAuditLog
+                var userSicil = !string.IsNullOrWhiteSpace(CurrentUserSicil)
+                    ? CurrentUserSicil.Trim()
+                    : (!string.IsNullOrWhiteSpace(inspection.OperatorSicil)
+                        ? inspection.OperatorSicil.Trim()
+                        : "anonymous");
+                var sessionId = WorkstationSessionId(inspection.Id);
+                var docRef = refDoc == null ? null : (refDoc.DocumentType + " - " + refDoc.Country);
+                var safeEventType = string.IsNullOrWhiteSpace(eventType) ? "Unknown" : eventType.Trim();
+
+                using (var auditDb = new AppDbContext())
                 {
-                    InspectionId = inspection.Id,
-                    UserSicil = CurrentUserSicil,
-                    SessionId = WorkstationSessionId(inspection.Id),
-                    EventType = eventType.ToString(),
-                    DocumentRef = refDoc == null ? null : refDoc.DocumentType + " - " + refDoc.Country,
-                    Details = string.IsNullOrWhiteSpace(details) ? null : details.Substring(0, Math.Min(1000, details.Length)),
-                    OccurredAtUtc = DateTime.UtcNow
-                });
-                _dbContext.SaveChanges();
+                    auditDb.ForensicAuditLogs.Add(new ForensicAuditLog
+                    {
+                        InspectionId = inspection.Id,
+                        UserSicil = userSicil.Substring(0, Math.Min(200, userSicil.Length)),
+                        SessionId = sessionId.Substring(0, Math.Min(200, sessionId.Length)),
+                        EventType = safeEventType.Substring(0, Math.Min(50, safeEventType.Length)),
+                        DocumentRef = string.IsNullOrWhiteSpace(docRef) ? null : docRef.Substring(0, Math.Min(250, docRef.Length)),
+                        Details = string.IsNullOrWhiteSpace(details) ? null : details.Substring(0, Math.Min(1000, details.Length)),
+                        OccurredAtUtc = DateTime.UtcNow
+                    });
+                    auditDb.SaveChanges();
+                }
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine("Adli denetim kaydı yazılamadı: " + ex.Message);
+                Trace.TraceError("Adli denetim kaydı yazılamadı: " + ex);
+                Debug.WriteLine("Adli denetim kaydı yazılamadı: " + ex.Message);
             }
         }
 
@@ -696,7 +714,7 @@ namespace Sahtecilik.Controllers
             };
 
             _inspectionService.Create(inspection);
-            LogForensicEvent(inspection, AuditEventType.PdfLoaded,
+            LogForensicEvent(inspection, "InspectionCreated",
                 $"Yeni inceleme oluşturuldu (Kaynak: {inspection.ImageSource}).");
             TempData["SuccessMessage"] = "Yeni inceleme oluşturuldu.";
             return RedirectToAction("Compare", new { id = inspection.Id });
@@ -959,7 +977,7 @@ namespace Sahtecilik.Controllers
                 Response.StatusCode = 403;
                 return View("~/Views/Shared/Unauthorized.cshtml");
             }
-            LogForensicEvent(inspection, AuditEventType.ComparisonModeChanged, "Karşılaştırma & Karar ekranı açıldı.");
+            LogForensicEvent(inspection, "ReportViewed", "Adli inceleme raporu ekranı açıldı.");
 
             string refVis = MapVirtualToPhysical(refDoc.VisibleImagePath);
             string refUv = MapVirtualToPhysical(refDoc.UvImagePath);
@@ -1098,7 +1116,7 @@ namespace Sahtecilik.Controllers
             var operatorName = CurrentUserFullName;
             _inspectionService.SaveDecision(id, decision, operatorNote, operatorName,
                 operatorSicil: CurrentUserSicil);
-            LogForensicEvent(inspection, AuditEventType.ForensicsRun,
+            LogForensicEvent(inspection, "DecisionSaved",
                 $"Karar kaydedildi: {decision}" + (string.IsNullOrWhiteSpace(operatorNote) ? "" : $" | Not: {operatorNote.Trim()}"));
             TempData["SuccessMessage"] = "Karar kaydedildi.";
             return RedirectToAction("Compare", new { id = id });
@@ -1892,7 +1910,7 @@ namespace Sahtecilik.Controllers
                     annCat = AnnotationCategory.Suspicious;
                 LayerSyncManager.Instance.UpdateAnnotation(sessionId ?? "", annotationId, label, description, riskLevel, annCat);
                 PersistAdvancedAnnotations(sessionId, inspection);
-                LogForensicEvent(inspection, AuditEventType.AnnotationAdded, "İşaretleme güncellendi.");
+                LogForensicEvent(inspection, "AnnotationUpdated", "İşaretleme güncellendi.");
                 return Json(new { success = true });
             }
             catch (Exception ex) { return Json(new { success = false, error = ex.Message }); }
@@ -1946,7 +1964,7 @@ namespace Sahtecilik.Controllers
                 RestoreAdvancedAnnotations(sessionId, inspection);
                 LayerSyncManager.Instance.Undo(sessionId ?? "");
                 PersistAdvancedAnnotations(sessionId, inspection);
-                LogForensicEvent(inspection, AuditEventType.AnnotationAdded, "İşaretleme geri alındı.");
+                LogForensicEvent(inspection, "AnnotationUndone", "İşaretleme geri alındı.");
                 var anns = LayerSyncManager.Instance.GetAnnotations(sessionId ?? "");
                 return Json(new { success = true, annotations = anns });
             }
@@ -1966,7 +1984,7 @@ namespace Sahtecilik.Controllers
                 RestoreAdvancedAnnotations(sessionId, inspection);
                 LayerSyncManager.Instance.Redo(sessionId ?? "");
                 PersistAdvancedAnnotations(sessionId, inspection);
-                LogForensicEvent(inspection, AuditEventType.AnnotationAdded, "İşaretleme yinelendi.");
+                LogForensicEvent(inspection, "AnnotationRedone", "İşaretleme yinelendi.");
                 var anns = LayerSyncManager.Instance.GetAnnotations(sessionId ?? "");
                 return Json(new { success = true, annotations = anns });
             }
@@ -1987,7 +2005,7 @@ namespace Sahtecilik.Controllers
                 RestoreAdvancedAnnotations(sessionId, inspection);
                 LayerSyncManager.Instance.ResizeAnnotation(sessionId ?? "", annotationId, nx, ny, nw, nh);
                 PersistAdvancedAnnotations(sessionId, inspection);
-                LogForensicEvent(inspection, AuditEventType.AnnotationAdded, "İşaretleme boyutu değiştirildi.");
+                LogForensicEvent(inspection, "AnnotationResized", "İşaretleme boyutu değiştirildi.");
                 return Json(new { success = true });
             }
             catch (Exception ex) { return Json(new { success = false, error = ex.Message }); }
@@ -2006,7 +2024,7 @@ namespace Sahtecilik.Controllers
                 RestoreAdvancedAnnotations(sessionId, inspection);
                 LayerSyncManager.Instance.ToggleLock(sessionId ?? "", annotationId);
                 PersistAdvancedAnnotations(sessionId, inspection);
-                LogForensicEvent(inspection, AuditEventType.AnnotationAdded, "İşaretleme kilidi değiştirildi.");
+                LogForensicEvent(inspection, "AnnotationLockToggled", "İşaretleme kilidi değiştirildi.");
                 return Json(new { success = true });
             }
             catch (Exception ex) { return Json(new { success = false, error = ex.Message }); }
