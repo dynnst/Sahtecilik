@@ -1247,6 +1247,11 @@ namespace Sahtecilik.Controllers
             }
 
             var refDoc = _referenceDocumentService.GetByIdWithRegions(inspection.ReferenceDocumentId);
+            if (refDoc == null)
+            {
+                TempData["ErrorMessage"] = "İncelemeye bağlı referans belge bulunamadı.";
+                return RedirectToAction("History");
+            }
             string subVis = MapVirtualToPhysical(inspection.SubmittedImagePath);
             string refVis = refDoc != null ? MapVirtualToPhysical(refDoc.VisibleImagePath) : null;
 
