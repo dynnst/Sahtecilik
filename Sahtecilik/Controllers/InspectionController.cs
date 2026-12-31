@@ -357,6 +357,32 @@ namespace Sahtecilik.Controllers
                 string physRefWm = MapVirtualToPhysical(refDoc.WatermarkImagePath);
                 string physRefMc = MapVirtualToPhysical(refDoc.MicroPrintImagePath);
 
+                var additionalLayerResults = new List<object>();
+                foreach (var referenceLayer in (refDoc.AdditionalImages ?? new List<ReferenceDocumentImage>()))
+                {
+                    var submittedLayer = (inspection.AdditionalImages ?? new List<InspectionCaseImage>())
+                        .FirstOrDefault(x => string.Equals(x.LayerKey, referenceLayer.ChannelType.ToString(), StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(x.LayerName, referenceLayer.Title, StringComparison.OrdinalIgnoreCase));
+                    var refLayerPath = MapVirtualToPhysical(referenceLayer.ImagePath);
+                    var subLayerPath = submittedLayer == null ? null : MapVirtualToPhysical(submittedLayer.ImagePath);
+                    if (string.IsNullOrWhiteSpace(subLayerPath) || !System.IO.File.Exists(subLayerPath))
+                    {
+                        additionalLayerResults.Add(new { key = referenceLayer.ChannelType.ToString(), title = referenceLayer.Title, status = "Eksik", score = (double?)null, message = "İncelenen belgede bu katmanın karşılığı yüklenmedi." });
+                        continue;
+                    }
+
+                    try
+                    {
+                        var techniques = ForensicAnalysisEngine.AnalyzePair(refLayerPath, subLayerPath, ImageChannel.Visible);
+                        var score = techniques == null || !techniques.Any() ? (double?)null : Math.Round(techniques.Average(x => x.ScorePercent), 1);
+                        additionalLayerResults.Add(new { key = referenceLayer.ChannelType.ToString(), title = referenceLayer.Title, status = score.HasValue ? "Analiz edildi" : "Analiz edilemedi", score = score, message = score.HasValue ? "Özel katman karşılaştırması tamamlandı." : "Yeterli analiz çıktısı üretilemedi." });
+                    }
+                    catch
+                    {
+                        additionalLayerResults.Add(new { key = referenceLayer.ChannelType.ToString(), title = referenceLayer.Title, status = "Analiz edilemedi", score = (double?)null, message = "Özel katman karşılaştırması sırasında hata oluştu." });
+                    }
+                }
+
                 // ==========================================
                 // BOYUT 1: MRZ ve Optik Karakter Doğrulama
                 // ==========================================
@@ -623,6 +649,7 @@ namespace Sahtecilik.Controllers
                         badge = securityBadge,
                         terms = testedTerms
                     },
+                    additionalLayerAnalysis = additionalLayerResults,
                     links = new
                     {
                         textValidation = Url.Action("DocumentTextValidation", "Inspection", new { id = inspection.Id }),
