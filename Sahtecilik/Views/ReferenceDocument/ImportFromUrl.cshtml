@@ -187,11 +187,21 @@
         { v: 'vis_front',                          t: 'VIS – Ön Yüz (Görünür Işık)' },
         { v: 'vis_back_mrz_barcode',               t: 'VIS – Arka Yüz / MRZ / Barkod' },
         { v: 'uv_front',                           t: 'UV – Morötesi Ön Yüz' },
+        { v: 'uv254',                             t: 'UV 254 nm – Kısa Dalga' },
+        { v: 'uv313',                             t: 'UV 313 nm – Orta Dalga' },
         { v: 'ir',                                 t: 'IR – Kızılötesi' },
+        { v: 'ir_luminescence',                   t: 'IR Luminescence – Kızılötesi Işıma' },
         { v: 'watermark',                          t: 'Filigran / Hologram' },
         { v: 'microprint',                         t: 'Mikrobaskı / Laminat' },
+        { v: 'coaxial',                            t: 'Koaksiyel Işık' },
+        { v: 'oblique',                            t: 'Eğik / Teğet Işık' },
+        { v: 'anti_stokes',                        t: 'Anti-Stokes / Up-Converter' },
+        { v: 'ovd_angle',                          t: 'OVD Açılı Hologram' },
+        { v: 'cover',                              t: 'Kapak / Cover' },
+        { v: 'binding',                            t: 'Cilt / Dikiş İpliği' },
         { v: 'detail_data_area',                   t: 'Veri Alanı Yakın Detay' },
         { v: 'detail_portrait_security_pattern',   t: 'Portre / Güvenlik Arka Planı Detay' },
+        { v: 'other',                              t: 'Manuel / Diğer Özel Katman' },
     ];
 
     // suggestedLayer → layer key eşlemesi
@@ -364,7 +374,8 @@
                 '    <div class="small fw-semibold text-truncate mb-2" title="' + (page.originalTitle || page.title || '') + '">' +
                 '      ' + (page.title || 'Görsel ' + (idx + 1)) +
                 '    </div>' +
-                '    <select class="form-select form-select-sm layer-sel" id="sel-' + idx + '">' + opts + '</select>' +
+                '    <select class="form-select form-select-sm layer-sel" id="sel-' + idx + '" onchange="toggleCustomLayer(' + idx + ')">' + opts + '</select>' +
+                '    <input type="text" class="form-control form-control-sm mt-2 custom-layer-name d-none" id="custom-layer-' + idx + '" maxlength="150" placeholder="Özel katman adı" />' +
                 '  </div>' +
                 '</div>';
             grid.appendChild(col);
@@ -377,6 +388,12 @@
         if (!card || !chk) return;
         card.classList.toggle('selected', chk.checked);
         card.classList.toggle('ignored',  !chk.checked);
+    };
+
+    window.toggleCustomLayer = function (idx) {
+        var select = document.getElementById('sel-' + idx);
+        var input = document.getElementById('custom-layer-' + idx);
+        if (select && input) input.classList.toggle('d-none', select.value !== 'other');
     };
 
     // Zoom modal (basit)
@@ -450,7 +467,15 @@
             if (!layer) return; // Katman seçilmemiş görseli atla
             var b64 = page.imageBase64 || '';
             if (!b64) return;
-            images.push({ layer: layer, imageBase64: b64 });
+            var customName = '';
+            if (layer === 'other') {
+                customName = (document.getElementById('custom-layer-' + idx).value || '').trim();
+                if (!customName) {
+                    alert('Manuel / Diğer katman için bir katman adı girin.');
+                    return;
+                }
+            }
+            images.push({ layer: layer, layerName: customName, imageBase64: b64 });
         });
 
         if (!images.length) {

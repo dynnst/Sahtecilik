@@ -366,6 +366,7 @@ END";
             _service.Create(doc);
 
             ImportOfflineManifestRegions(json, doc.Id);
+            ImportOfflineManifestAdditionalImages(json, packageDir, doc.Id);
             TempData["SuccessMessage"] = $"Offline paket referans belgeye aktarıldı: {packageId}";
             return RedirectToAction("Details", new { id = doc.Id });
         }
@@ -767,10 +768,43 @@ END";
                     }
                     _dbContext.SaveChanges();
                 }
+
                 catch { }
             }
 
             return RedirectToAction("Details", new { id = doc.Id });
+        }
+
+        private void ImportOfflineManifestAdditionalImages(JObject manifest, string packageDir, int documentId)
+        {
+            var images = manifest?["additionalImages"] as JArray;
+            if (images == null) return;
+
+            foreach (var token in images.OfType<JObject>())
+            {
+                var file = (string)token["archiveFileName"] ?? (string)token["file"];
+                if (string.IsNullOrWhiteSpace(file)) continue;
+                var savedPath = CopyOfflinePackageImage(packageDir, file, "extra");
+                if (string.IsNullOrWhiteSpace(savedPath)) continue;
+
+                var channelValue = (int?)token["channelType"] ?? (int)SpectralChannelType.Other;
+                if (!Enum.IsDefined(typeof(SpectralChannelType), channelValue))
+                    channelValue = (int)SpectralChannelType.Other;
+
+                var title = (string)token["title"] ?? "Özel adli katman";
+                _dbContext.ReferenceDocumentImages.Add(new ReferenceDocumentImage
+                {
+                    ReferenceDocumentId = documentId,
+                    ChannelType = (SpectralChannelType)channelValue,
+                    Title = title.Substring(0, Math.Min(150, title.Length)),
+                    ImagePath = savedPath,
+                    Description = (string)token["description"],
+                    SortOrder = (int?)token["sortOrder"] ?? 0,
+                    CreatedAt = DateTime.Now
+                });
+            }
+
+            _dbContext.SaveChanges();
         }
 
         // GET: ReferenceDocument/Edit/5
@@ -2759,9 +2793,19 @@ END";
                     { "vis_front",                   null },
                     { "vis_back_mrz_barcode",         null },
                     { "uv_front",                    null },
+                    { "uv254",                       null },
+                    { "uv313",                       null },
                     { "ir",                          null },
+                    { "ir_luminescence",             null },
                     { "watermark",                   null },
                     { "microprint",                  null },
+                    { "coaxial",                      null },
+                    { "oblique",                      null },
+                    { "anti_stokes",                  null },
+                    { "ovd_angle",                    null },
+                    { "cover",                        null },
+                    { "binding",                      null },
+                    { "other",                        null },
                     { "detail_data_area",             null },
                     { "detail_portrait_security_pattern", null },
                 };
@@ -2784,7 +2828,8 @@ END";
                     catch { continue; }
 
                     // Dosya adını belirle
-                    string baseName = layerFileMap.ContainsKey(layer) ? layer : $"extra_{extraIdx++}";
+                    string baseName = layer == "other" ? $"extra_{extraIdx++}" :
+                        (layerFileMap.ContainsKey(layer) ? layer : $"extra_{extraIdx++}");
                     string fileName = baseName + ".jpg";
                     string filePath = Path.Combine(packageDir, fileName);
 
@@ -2833,16 +2878,69 @@ END";
                     layerFileMap["detail_data_area"],
                     layerFileMap["detail_portrait_security_pattern"]);
 
+                AppendUrlAdditionalImagesToManifest(packageDir, layerFileMap, images);
+
                 LogSahtecilikAktivite("URL Paket Oluşturma", countryTr, null, docTypeTr,
                     $"URL'den offline paket oluşturuldu: {packageId}");
 
                 TempData["SuccessMessage"] = $"Offline paket oluşturuldu: {packageId}. Artık referans belgeye aktarabilirsiniz.";
                 return RedirectToAction("OfflinePackages");
             }
+
             catch (Exception ex)
             {
                 TempData["ErrorMessage"] = "Paket oluşturulamadı: " + ex.Message;
                 return RedirectToAction("ImportFromUrl");
+            }
+        }
+
+        private static void AppendUrlAdditionalImagesToManifest(string packageDir, IDictionary<string, string> files, JArray sourceImages)
+        {
+            var manifestPath = Path.Combine(packageDir, "manifest.json");
+            if (!System.IO.File.Exists(manifestPath)) return;
+            var manifest = JObject.Parse(System.IO.File.ReadAllText(manifestPath, System.Text.Encoding.UTF8));
+            var additional = manifest["additionalImages"] as JArray ?? new JArray();
+            var standard = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "vis_front", "vis_back_mrz_barcode", "uv_front", "ir", "watermark", "microprint",
+                "detail_data_area", "detail_portrait_security_pattern"
+            };
+            int index = 1;
+            foreach (var item in files)
+            {
+                if (standard.Contains(item.Key) || string.IsNullOrWhiteSpace(item.Value)) continue;
+                var source = sourceImages.OfType<JObject>().FirstOrDefault(x =>
+                    string.Equals((string)x["layer"], item.Key, StringComparison.OrdinalIgnoreCase));
+                var title = (string)source?["layerName"];
+                if (string.IsNullOrWhiteSpace(title)) title = item.Key;
+                additional.Add(new JObject
+                {
+                    ["channelType"] = (int)MapUrlLayerChannel(item.Key),
+                    ["channelTypeName"] = MapUrlLayerChannel(item.Key).ToString(),
+                    ["title"] = title,
+                    ["archiveFileName"] = item.Value,
+                    ["description"] = "URL içe aktarma özel adli katmanı",
+                    ["sortOrder"] = index++
+                });
+            }
+            if (additional.Any()) manifest["additionalImages"] = additional;
+            System.IO.File.WriteAllText(manifestPath, manifest.ToString(Newtonsoft.Json.Formatting.Indented), System.Text.Encoding.UTF8);
+        }
+
+        private static SpectralChannelType MapUrlLayerChannel(string layer)
+        {
+            switch ((layer ?? "").ToLowerInvariant())
+            {
+                case "uv254": return SpectralChannelType.Uv254;
+                case "uv313": return SpectralChannelType.Uv313;
+                case "coaxial": return SpectralChannelType.Coaxial;
+                case "oblique": return SpectralChannelType.Oblique;
+                case "ir_luminescence": return SpectralChannelType.IrLuminescence;
+                case "anti_stokes": return SpectralChannelType.AntiStokes;
+                case "ovd_angle": return SpectralChannelType.OvdAngle;
+                case "cover": return SpectralChannelType.Cover;
+                case "binding": return SpectralChannelType.Binding;
+                default: return SpectralChannelType.Other;
             }
         }
 
