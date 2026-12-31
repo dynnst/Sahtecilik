@@ -714,10 +714,60 @@ namespace Sahtecilik.Controllers
             };
 
             _inspectionService.Create(inspection);
+            SaveAdditionalInspectionImages(inspection.Id);
             LogForensicEvent(inspection, "InspectionCreated",
                 $"Yeni inceleme oluşturuldu (Kaynak: {inspection.ImageSource}).");
             TempData["SuccessMessage"] = "Yeni inceleme oluşturuldu.";
             return RedirectToAction("Compare", new { id = inspection.Id });
+        }
+
+        private void SaveAdditionalInspectionImages(int inspectionId)
+        {
+            if (Request?.Files == null || Request.Files.Count == 0) return;
+
+            var layerNames = Request.Form.GetValues("AdditionalImageLayers") ?? new string[0];
+            for (var i = 0; i < Request.Files.Count; i++)
+            {
+                var file = Request.Files[i];
+                if (file == null || file.ContentLength <= 0) continue;
+                if (!string.Equals(Request.Files.AllKeys[i], "AdditionalImages", StringComparison.OrdinalIgnoreCase)) continue;
+
+                var layerName = i < layerNames.Length ? (layerNames[i] ?? "").Trim() : "";
+                if (string.IsNullOrWhiteSpace(layerName)) continue;
+
+                try
+                {
+                    var path = SaveUploadedFile(file, "additional");
+                    var physical = MapVirtualToPhysical(path);
+                    var width = 0;
+                    var height = 0;
+                    using (var image = ProtectedReferenceImageService.LoadBitmapSafe(physical))
+                    {
+                        if (image != null) { width = image.Width; height = image.Height; }
+                    }
+
+                    _dbContext.InspectionCaseImages.Add(new InspectionCaseImage
+                    {
+                        InspectionCaseId = inspectionId,
+                        LayerKey = NormalizeLayerKey(layerName),
+                        LayerName = layerName.Length > 150 ? layerName.Substring(0, 150) : layerName,
+                        ImagePath = path,
+                        Width = width,
+                        Height = height,
+                        CreatedAt = DateTime.Now
+                    });
+                }
+                catch { }
+            }
+            _dbContext.SaveChanges();
+        }
+
+        private static string NormalizeLayerKey(string value)
+        {
+            var chars = (value ?? "other").ToLowerInvariant()
+                .Select(c => char.IsLetterOrDigit(c) ? c : '_').ToArray();
+            var result = new string(chars).Trim('_');
+            return string.IsNullOrWhiteSpace(result) ? "other" : result.Substring(0, Math.Min(100, result.Length));
         }
 
         // GET: Inspection/ForensicWorkstation/{id}

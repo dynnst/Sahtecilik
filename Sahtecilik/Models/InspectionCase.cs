@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
@@ -60,6 +61,9 @@ namespace Sahtecilik.Models
         [StringLength(100)]
         [Display(Name = "Operatör Sicil")]
         public string OperatorSicil { get; set; }
+
+        public virtual ICollection<InspectionCaseImage> AdditionalImages { get; set; }
+            = new List<InspectionCaseImage>();
 
         [ForeignKey("ReferenceDocumentId")]
         public virtual ReferenceDocument ReferenceDocument { get; set; }

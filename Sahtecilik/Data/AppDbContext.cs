@@ -22,6 +22,7 @@ namespace Sahtecilik.Data
         public DbSet<ReferenceDocumentImage> ReferenceDocumentImages { get; set; }
         public DbSet<DocumentRegion> DocumentRegions { get; set; }
         public DbSet<InspectionCase> InspectionCases { get; set; }
+        public DbSet<InspectionCaseImage> InspectionCaseImages { get; set; }
         public DbSet<DocumentNavigationLog> DocumentNavigationLogs { get; set; }
         public DbSet<ForensicAuditLog> ForensicAuditLogs { get; set; }
         public DbSet<ForensicAnnotationSnapshot> ForensicAnnotationSnapshots { get; set; }
@@ -47,6 +48,12 @@ namespace Sahtecilik.Data
                 .WithRequired(i => i.ReferenceDocument)
                 .HasForeignKey(i => i.ReferenceDocumentId)
                 .WillCascadeOnDelete(false);
+
+            modelBuilder.Entity<InspectionCase>()
+                .HasMany(i => i.AdditionalImages)
+                .WithRequired(i => i.InspectionCase)
+                .HasForeignKey(i => i.InspectionCaseId)
+                .WillCascadeOnDelete(true);
         }
     }
 }
