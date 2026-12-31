@@ -318,6 +318,7 @@ namespace Sahtecilik.Controllers
                     };
 
                     _inspectionService.Create(inspection);
+                    SaveAdditionalInspectionImages(inspection.Id);
                 }
                 else if (inspectionId.HasValue && inspectionId.Value > 0)
                 {
@@ -339,6 +340,10 @@ namespace Sahtecilik.Controllers
                 {
                     return Json(new { success = false, noReference = true, message = $"İncelemeye ait referans belge (ID: {inspection.ReferenceDocumentId}) bulunamadı. Lütfen geçerli bir referans belge seçiniz." });
                 }
+
+                inspection.AdditionalImages = _dbContext.InspectionCaseImages
+                    .Where(x => x.InspectionCaseId == inspection.Id)
+                    .ToList();
 
                 string physSubVis = MapVirtualToPhysical(inspection.SubmittedImagePath);
                 string physSubUv = MapVirtualToPhysical(inspection.SubmittedUvImagePath);
@@ -568,6 +573,7 @@ namespace Sahtecilik.Controllers
                         irUrl = !string.IsNullOrEmpty(refDoc.IrImagePath) ? Url.Content(refDoc.IrImagePath) : null,
                         watermarkUrl = !string.IsNullOrEmpty(refDoc.WatermarkImagePath) ? Url.Content(refDoc.WatermarkImagePath) : null,
                         microUrl = !string.IsNullOrEmpty(refDoc.MicroPrintImagePath) ? Url.Content(refDoc.MicroPrintImagePath) : null
+                        ,additionalLayers = refDoc.AdditionalImages == null ? new object[0] : refDoc.AdditionalImages.Select(x => new { key = x.ChannelType.ToString(), title = x.Title, url = Url.Content(x.ImagePath) }).ToArray()
                     },
                     submitted = new
                     {
@@ -576,6 +582,7 @@ namespace Sahtecilik.Controllers
                         irUrl = !string.IsNullOrEmpty(inspection.SubmittedIrImagePath) ? Url.Content(inspection.SubmittedIrImagePath) : null,
                         watermarkUrl = !string.IsNullOrEmpty(inspection.SubmittedWatermarkImagePath) ? Url.Content(inspection.SubmittedWatermarkImagePath) : null,
                         microUrl = !string.IsNullOrEmpty(inspection.SubmittedMicroPrintImagePath) ? Url.Content(inspection.SubmittedMicroPrintImagePath) : null
+                        ,additionalLayers = inspection.AdditionalImages == null ? new object[0] : inspection.AdditionalImages.Select(x => new { key = x.LayerKey, title = x.LayerName, url = Url.Content(x.ImagePath) }).ToArray()
                     },
                     verdict = new
                     {
@@ -726,13 +733,17 @@ namespace Sahtecilik.Controllers
             if (Request?.Files == null || Request.Files.Count == 0) return;
 
             var layerNames = Request.Form.GetValues("AdditionalImageLayers") ?? new string[0];
+            var additionalIndex = 0;
             for (var i = 0; i < Request.Files.Count; i++)
             {
                 var file = Request.Files[i];
                 if (file == null || file.ContentLength <= 0) continue;
                 if (!string.Equals(Request.Files.AllKeys[i], "AdditionalImages", StringComparison.OrdinalIgnoreCase)) continue;
 
-                var layerName = i < layerNames.Length ? (layerNames[i] ?? "").Trim() : "";
+                var layerName = layerNames.Length == 1
+                    ? (layerNames[0] ?? "").Trim()
+                    : (additionalIndex < layerNames.Length ? (layerNames[additionalIndex] ?? "").Trim() : "");
+                additionalIndex++;
                 if (string.IsNullOrWhiteSpace(layerName)) continue;
 
                 try

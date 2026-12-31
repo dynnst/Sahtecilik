@@ -24,6 +24,7 @@ namespace Sahtecilik.Services
         public InspectionCase GetById(int id) =>
             _context.InspectionCases
                 .Include(i => i.ReferenceDocument.Regions)
+                .Include(i => i.AdditionalImages)
                 .FirstOrDefault(i => i.Id == id);
 
         public int Create(InspectionCase inspection)
