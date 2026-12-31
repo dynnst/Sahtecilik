@@ -9,11 +9,10 @@
     {
         public Configuration()
         {
-            // Allow automatic migrations so the application can update the database
-            // schema to match the current model at startup during development.
-            AutomaticMigrationsEnabled = true;
-            // Permit automatic migrations that may cause data loss. This is useful
-            // during development but should be avoided in production.
+            // The database may contain tables created by an older migration history.
+            // Do not let EF generate a complete automatic migration at startup.
+            // Schema changes must be applied explicitly and reviewed first.
+            AutomaticMigrationsEnabled = false;
             AutomaticMigrationDataLossAllowed = false;
             ContextKey = "Sahtecilik.Data.AppDbContext";
         }
