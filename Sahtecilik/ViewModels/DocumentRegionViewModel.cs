@@ -8,6 +8,8 @@ namespace Sahtecilik.ViewModels
         public int Id { get; set; }
         public int ReferenceDocumentId { get; set; }
 
+        public string ImageType { get; set; }
+
         [Required]
         [Display(Name = "Bölge Tipi")]
         public RegionType RegionType { get; set; }

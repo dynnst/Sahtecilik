@@ -605,7 +605,7 @@
                                 </div>
                             </div>
                             <div class="card-body p-2 text-center" style="background:#1e293b; overflow:auto; max-height:540px; border-radius: 0 0 8px 8px;">
-                                <canvas id="forensic-main-canvas" style="max-width:100%; height:auto; cursor:crosshair; box-shadow:0 4px 16px rgba(0,0,0,0.4); user-select:none;"></canvas>
+                                <canvas id="forensic-main-canvas" style="max-width:100%; height:auto; cursor:crosshair; box-shadow:0 4px 16px rgba(0,0,0,0.4); user-select:none; touch-action:none;"></canvas>
                             </div>
                         </div>
                     </div>
@@ -1677,6 +1677,7 @@
             sel: null,
             action: null,
             activeHandle: null,
+            activePointerId: null,
             dragStartPos: null,
             initialSel: null,
             lastMousePos: null,
@@ -1917,13 +1918,15 @@
         }
 
         function setupCanvasEvents(canvas) {
-            canvas.onmousedown = function (e) {
+            canvas.onpointerdown = function (e) {
                 if (e.button !== 0) return;
+                e.preventDefault();
                 var p = getCanvasPos(canvas, e);
                 var hit = getHitAction(p, canvas);
 
                 magState.dragStartPos = p;
                 magState.initialSel = magState.sel ? Object.assign({}, magState.sel) : null;
+                magState.activePointerId = e.pointerId;
 
                 if (hit.type === 'handle') {
                     magState.action = 'resize';
@@ -1936,7 +1939,8 @@
                 }
             };
 
-            canvas.onmousemove = function (e) {
+            canvas.onpointermove = function (e) {
+                e.preventDefault();
                 var p = getCanvasPos(canvas, e);
                 magState.lastMousePos = p;
                 if (!magState.action) {
@@ -1946,8 +1950,10 @@
                 }
             };
 
-            $(window).off('mousemove.forensic').on('mousemove.forensic', function (e) {
+            $(window).off('pointermove.forensic').on('pointermove.forensic', function (e) {
                 if (!magState.action) return;
+                if (magState.activePointerId !== null && e.pointerId !== magState.activePointerId) return;
+                e.preventDefault();
                 var p = getCanvasPos(canvas, e);
                 var dx = p.x - magState.dragStartPos.x;
                 var dy = p.y - magState.dragStartPos.y;
@@ -1988,9 +1994,11 @@
                 updateSelectionLabel();
             });
 
-            $(window).off('mouseup.forensic').on('mouseup.forensic', function () {
+            $(window).off('pointerup.forensic pointercancel.forensic').on('pointerup.forensic pointercancel.forensic', function (e) {
                 if (magState.action) {
+                    if (magState.activePointerId !== null && e.pointerId !== magState.activePointerId) return;
                     magState.action = null;
+                    magState.activePointerId = null;
                     if (magState.sel && (magState.sel.w < 12 || magState.sel.h < 12)) {
                         applyDefaultCoordinatesForTarget();
                         drawMainCanvas();
@@ -2003,11 +2011,11 @@
 
         function getCanvasPos(canvas, e) {
             var rect = canvas.getBoundingClientRect();
-            var scaleX = canvas.width / rect.width;
-            var scaleY = canvas.height / rect.height;
+            var scaleX = rect.width ? canvas.width / rect.width : 1;
+            var scaleY = rect.height ? canvas.height / rect.height : 1;
             return {
-                x: Math.round((e.clientX - rect.left) * scaleX),
-                y: Math.round((e.clientY - rect.top) * scaleY)
+                x: Math.max(0, Math.min(canvas.width, Math.round((e.clientX - rect.left) * scaleX))),
+                y: Math.max(0, Math.min(canvas.height, Math.round((e.clientY - rect.top) * scaleY)))
             };
         }
 

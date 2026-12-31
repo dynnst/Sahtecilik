@@ -364,6 +364,8 @@ END";
             }
 
             _service.Create(doc);
+
+            ImportOfflineManifestRegions(json, doc.Id);
             TempData["SuccessMessage"] = $"Offline paket referans belgeye aktarıldı: {packageId}";
             return RedirectToAction("Details", new { id = doc.Id });
         }
@@ -981,7 +983,7 @@ END";
             {
                 ReferenceDocumentId = vm.ReferenceDocumentId,
                 RegionType = vm.RegionType,
-                CustomRegionName = vm.RegionType == RegionType.Custom ? vm.CustomRegionName?.Trim() : null,
+                CustomRegionName = BuildRegionDisplayName(vm),
                 X = vm.X,
                 Y = vm.Y,
                 Width = vm.Width,
@@ -989,6 +991,22 @@ END";
             };
             _service.AddRegion(region);
             return RedirectToAction("Details", new { id = vm.ReferenceDocumentId });
+        }
+
+        private static string BuildRegionDisplayName(DocumentRegionViewModel vm)
+        {
+            var layer = (vm.ImageType ?? "VIS").Trim().ToUpperInvariant();
+            var name = vm.RegionType == RegionType.Custom
+                ? vm.CustomRegionName?.Trim()
+                : null;
+
+            if (layer == "VIS") return name;
+
+            var prefix = "[" + layer + "] ";
+            if (!string.IsNullOrWhiteSpace(name) && name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                return name;
+
+            return prefix + (string.IsNullOrWhiteSpace(name) ? vm.RegionType.ToString() : name.TrimStart());
         }
 
         // POST: ReferenceDocument/DeleteRegion/5
@@ -1565,6 +1583,45 @@ END";
             return $"{note} Offline package: {packageId}. Source: {source} {sourceId}".Trim();
         }
 
+        private void ImportOfflineManifestRegions(JObject manifest, int documentId)
+        {
+            var regions = manifest?["regions"] as JArray;
+            if (regions == null || !regions.Any()) return;
+
+            foreach (var token in regions.OfType<JObject>())
+            {
+                try
+                {
+                    var typeValue = (int?)token["regionType"] ?? (int?)token["type"];
+                    var x = Math.Max(0, (int?)token["x"] ?? 0);
+                    var y = Math.Max(0, (int?)token["y"] ?? 0);
+                    var width = Math.Max(1, (int?)token["width"] ?? (int?)token["w"] ?? 1);
+                    var height = Math.Max(1, (int?)token["height"] ?? (int?)token["h"] ?? 1);
+
+                    if (!typeValue.HasValue || !Enum.IsDefined(typeof(RegionType), typeValue.Value))
+                        continue;
+
+                    var customName = (string)token["customRegionName"] ?? (string)token["name"];
+                    if (customName != null && customName.Length > 100)
+                        customName = customName.Substring(0, 100);
+
+                    _dbContext.DocumentRegions.Add(new DocumentRegion
+                    {
+                        ReferenceDocumentId = documentId,
+                        RegionType = (RegionType)typeValue.Value,
+                        CustomRegionName = customName,
+                        X = x,
+                        Y = y,
+                        Width = width,
+                        Height = height
+                    });
+                }
+                catch { }
+            }
+
+            _dbContext.SaveChanges();
+        }
+
         private static string BuildPackageId(string source, string sourceId, string country, string documentType)
         {
             var raw = $"{source}-{sourceId}-{country}-{documentType}";
@@ -1877,10 +1934,57 @@ END";
                     "DOC_ANTI_COPY_PATTERN")
             };
 
+            var regions = BuildOfflineDefaultRegions(packageDir, visibleFront, vm.DocumentTypeTr);
+            if (regions.Any())
+                manifest["regions"] = regions;
+
             System.IO.File.WriteAllText(
                 Path.Combine(packageDir, "manifest.json"),
                 manifest.ToString(Newtonsoft.Json.Formatting.Indented),
                 System.Text.Encoding.UTF8);
+        }
+
+        private static JArray BuildOfflineDefaultRegions(string packageDir, string visibleFront, string documentType)
+        {
+            var regions = new JArray();
+            if (string.IsNullOrWhiteSpace(visibleFront)) return regions;
+
+            try
+            {
+                var imagePath = Path.Combine(packageDir, visibleFront);
+                using (var image = System.Drawing.Image.FromFile(imagePath))
+                {
+                    int w = image.Width;
+                    int h = image.Height;
+
+                    regions.Add(CreateManifestRegion(RegionType.FullPage, "Belgenin tamamı", 0, 0, w, h));
+
+                    var type = (documentType ?? string.Empty).ToLowerInvariant();
+                    if (type.Contains("pasaport") || type.Contains("passport"))
+                    {
+                        regions.Add(CreateManifestRegion(RegionType.Photo, "Portre alanı", (int)(w * 0.05), (int)(h * 0.28), (int)(w * 0.34), (int)(h * 0.43)));
+                        regions.Add(CreateManifestRegion(RegionType.PassportNumber, "Pasaport numarası", (int)(w * 0.45), (int)(h * 0.10), (int)(w * 0.48), (int)(h * 0.10)));
+                        regions.Add(CreateManifestRegion(RegionType.MrzLine, "MRZ satırları", (int)(w * 0.04), (int)(h * 0.72), (int)(w * 0.92), (int)(h * 0.20)));
+                    }
+                }
+            }
+            catch { }
+
+            return regions;
+        }
+
+        private static JObject CreateManifestRegion(RegionType type, string name, int x, int y, int width, int height)
+        {
+            return new JObject
+            {
+                ["regionType"] = (int)type,
+                ["regionTypeName"] = type.ToString(),
+                ["customRegionName"] = name,
+                ["x"] = x,
+                ["y"] = y,
+                ["width"] = width,
+                ["height"] = height
+            };
         }
 
         private static void AddManifestImage(JArray images, string file, string role, string layer, string description)
@@ -2685,7 +2789,7 @@ END";
                     string filePath = Path.Combine(packageDir, fileName);
 
                     // JPEG'e dönüştür ve kaydet
-                    byte[] jpegBytes = ProtectedReferenceImageService.ConvertToJpegBytes(imgBytes, 92L) ?? imgBytes;
+                    byte[] jpegBytes = ProtectedReferenceImageService.ConvertToJpegBytes(imgBytes, 98L) ?? imgBytes;
                     System.IO.File.WriteAllBytes(filePath, jpegBytes);
 
                     if (layerFileMap.ContainsKey(layer) && layerFileMap[layer] == null)

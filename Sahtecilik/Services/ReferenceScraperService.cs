@@ -142,7 +142,7 @@ namespace Sahtecilik.Services
                     tempPath = Path.Combine(uploadDir, $"preview_{Guid.NewGuid()}_temp.pdf");
                     File.WriteAllBytes(tempPath, responseBytes);
 
-                    var pages = RenderPdfPagesToBase64(tempPath, 100);
+                    var pages = RenderPdfPagesToBase64(tempPath, 300);
 
                     return new
                     {
@@ -654,6 +654,27 @@ namespace Sahtecilik.Services
                 AddValidCandidateUrl(m.Groups[1].Value, baseUri, results);
             }
 
+            // Birçok site düşük çözünürlüklü önizleme için src, asıl görsel için
+            // srcset/data-src/data-original kullanır. Önce yüksek çözünürlüklü
+            // adayları da toplamak kalite kaybını önler.
+            var srcsetMatches = Regex.Matches(html, @"(?:srcset|data-srcset)=[""']([^""']+)[""']", RegexOptions.IgnoreCase);
+            foreach (Match m in srcsetMatches)
+            {
+                var candidates = m.Groups[1].Value.Split(',');
+                foreach (var candidate in candidates)
+                {
+                    var parts = candidate.Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length > 0)
+                        AddValidCandidateUrl(parts[0], baseUri, results);
+                }
+            }
+
+            var deferredImageMatches = Regex.Matches(html, @"(?:data-src|data-original|data-lazy-src)=[""']([^""']+)[""']", RegexOptions.IgnoreCase);
+            foreach (Match m in deferredImageMatches)
+            {
+                AddValidCandidateUrl(m.Groups[1].Value, baseUri, results);
+            }
+
             var ogMatches = Regex.Matches(
                 html,
                 @"<meta[^>]+(?:property|name)=[""']og:image[""'][^>]+content=[""']([^""'\s>]+)[""']",
@@ -774,7 +795,21 @@ namespace Sahtecilik.Services
                         .Invoke(pdfDoc, new object[] { i, dpi, dpi, true }))
                     using (var ms = new MemoryStream())
                     {
-                        img.Save(ms, System.Drawing.Imaging.ImageFormat.Jpeg);
+                var jpegEncoder = System.Drawing.Imaging.ImageCodecInfo.GetImageEncoders()
+                    .FirstOrDefault(c => c.FormatID == System.Drawing.Imaging.ImageFormat.Jpeg.Guid);
+                if (jpegEncoder == null)
+                {
+                    img.Save(ms, System.Drawing.Imaging.ImageFormat.Jpeg);
+                }
+                else
+                {
+                    using (var encoderParams = new System.Drawing.Imaging.EncoderParameters(1))
+                    {
+                        encoderParams.Param[0] = new System.Drawing.Imaging.EncoderParameter(
+                            System.Drawing.Imaging.Encoder.Quality, 95L);
+                        img.Save(ms, jpegEncoder, encoderParams);
+                    }
+                }
 
                         result.Add(new
                         {
