@@ -133,6 +133,29 @@
                 c.height = h;
             }
         });
+
+    var fullscreenButton = $('btn-fullscreen');
+    if (fullscreenButton) {
+        fullscreenButton.addEventListener('click', function () {
+            var root = $('ws-layout');
+            if (!root) return;
+            if (!document.fullscreenElement) {
+                var request = root.requestFullscreen || root.webkitRequestFullscreen || root.msRequestFullscreen;
+                if (request) request.call(root);
+            } else {
+                var exit = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
+                if (exit) exit.call(document);
+            }
+        });
+
+        document.addEventListener('fullscreenchange', function () {
+            var active = !!document.fullscreenElement;
+            fullscreenButton.innerHTML = active
+                ? '<i class="bi bi-fullscreen-exit me-1"></i> Tam Ekrandan Çık'
+                : '<i class="bi bi-fullscreen me-1"></i> Tam Ekran';
+            setTimeout(function () { fitAll(); redraw(); }, 120);
+        });
+    }
     }
 
     function initCanvases() {
