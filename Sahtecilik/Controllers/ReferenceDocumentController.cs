@@ -2255,6 +2255,11 @@ END";
                 error = "URL boş.";
                 return null;
             }
+            if (url.Length > 2048)
+            {
+                error = "URL uzunluğu izin verilen sınırı aşıyor.";
+                return null;
+            }
 
             try
             {
