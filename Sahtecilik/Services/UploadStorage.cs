@@ -76,13 +76,18 @@ namespace Sahtecilik.Services
                         return Path.GetFullPath(baseDir);
                 }
 
-                // 6. Son çare olarak yapılandırılan yol veya uygulama kökü
+                // 6. Son çare: uygulama kökü değil, daima web tarafından doğrudan sunulmayan App_Data.
                 if (!string.IsNullOrWhiteSpace(configured))
+                    return Path.GetFullPath(configured.Trim());
+
+                if (System.Web.Hosting.HostingEnvironment.IsHosted)
                 {
-                    try { return Path.GetFullPath(configured.Trim()); } catch { }
+                    var privateDataRoot = System.Web.Hosting.HostingEnvironment.MapPath("~/App_Data/SahtecilikStorage");
+                    if (!string.IsNullOrWhiteSpace(privateDataRoot))
+                        return Path.GetFullPath(privateDataRoot);
                 }
 
-                return AppDomain.CurrentDomain.BaseDirectory;
+                return Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "App_Data", "SahtecilikStorage"));
             }
         }
 
