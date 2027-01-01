@@ -2629,6 +2629,33 @@ namespace Sahtecilik.Controllers
         [HttpPost]
         public JsonResult ProcessOpticalScan(string rawData, string visBase64 = null)
         {
+            if (!string.IsNullOrEmpty(rawData) && rawData.Length > 4096)
+                return Json(new { success = false, message = "Optik okuyucu metin verisi sınırı aşıyor." });
+
+            if (!string.IsNullOrWhiteSpace(visBase64))
+            {
+                if (visBase64.Length > 28 * 1024 * 1024)
+                    return Json(new { success = false, message = "Optik okuyucu görseli 20 MB sınırını aşıyor." });
+                try
+                {
+                    var cleanBase64 = visBase64;
+                    var comma = cleanBase64.IndexOf(',');
+                    if (comma >= 0) cleanBase64 = cleanBase64.Substring(comma + 1);
+                    var imageBytes = Convert.FromBase64String(cleanBase64);
+                    if (imageBytes.Length == 0 || imageBytes.Length > 20 * 1024 * 1024)
+                        return Json(new { success = false, message = "Optik okuyucu görseli 20 MB sınırını aşıyor." });
+                    using (var image = ProtectedReferenceImageService.LoadBitmapSafe(imageBytes))
+                    {
+                        if (image == null)
+                            return Json(new { success = false, message = "Optik okuyucu verisi geçerli veya güvenli bir görsel değil." });
+                    }
+                }
+                catch
+                {
+                    return Json(new { success = false, message = "Optik okuyucu görsel verisi çözümlenemedi." });
+                }
+            }
+
             return Json(OpticalDeviceManager.ProcessScan(rawData, _dbContext, visBase64));
         }
 
