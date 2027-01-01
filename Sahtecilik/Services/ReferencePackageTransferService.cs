@@ -211,7 +211,7 @@ namespace Sahtecilik.Services
 
                 string createdGate = uploadedGate;
 
-                string sharingScope = "GateOnly"; // Imported package metadata must not grant itself broader visibility.
+                string sharingScope = string.IsNullOrWhiteSpace(uploadedGate) ? "Private" : "GateOnly"; // Never inherit package-supplied visibility.
 
                 var doc = new ReferenceDocument
                 {
