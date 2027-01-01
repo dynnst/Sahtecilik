@@ -2511,7 +2511,7 @@ END";
         }
 
         [HttpGet]
-        [AllowAnonymous]
+        [Authorize(Roles = "Admin,Teacher")]
         public ActionResult DownloadBridgePackage()
         {
             try
