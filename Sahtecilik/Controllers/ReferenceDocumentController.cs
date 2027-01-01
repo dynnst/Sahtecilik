@@ -1767,7 +1767,7 @@ END";
                         Extension = ext,
                         Width = img.Width,
                         Height = img.Height,
-                        Area = (long)img.Width * img.Height,
+                        Area = checked(img.Width * img.Height),
                         Brightness = EstimateBrightness(img),
                         GreenDominance = EstimateGreenDominance(img)
                     });
