@@ -547,8 +547,8 @@ namespace Sahtecilik.Controllers
                     ? Math.Round(weightedScore / availableWeight, 1)
                     : 0;
 
-                bool hasIndependentEvidence = mrz != null && mrz.Lines.Any()
-                    && forensicReport != null && spectralScore > 0 && termCount > 0;
+                bool hasIndependentEvidence = mrz != null && mrz.Lines.Any() && mrz.AllChecksPassed
+                    && forensicReport != null && spectralScore > 0 && termCount >= 2;
 
                 string overallDecision = "TAM DOĞRULAMA YAPILAMADI — MANUEL İNCELEME GEREKLİ";
                 string overallBadge = "warning";
