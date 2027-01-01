@@ -60,6 +60,15 @@ namespace Sahtecilik.Services
             }
         }
 
+        private static string ReadBoundedText(Stream source, long maxBytes)
+        {
+            using (var ms = new MemoryStream())
+            {
+                CopyBounded(source, ms, maxBytes);
+                return Encoding.UTF8.GetString(ms.ToArray());
+            }
+        }
+
         public static bool IsPublicHttpUri(Uri uri)
         {
             if (uri == null || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
@@ -395,15 +404,18 @@ namespace Sahtecilik.Services
                 var req1 = (HttpWebRequest)WebRequest.Create("https://www.edisontd.nl/about");
                 ConfigureRequest(req1);
                 req1.CookieContainer = cookies;
+                req1.AllowAutoRedirect = false;
                 req1.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
                 req1.Accept = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8";
                 req1.Timeout = 15000;
 
                 string htmlAbout;
                 using (var res1 = (HttpWebResponse)req1.GetResponse())
-                using (var r = new StreamReader(res1.GetResponseStream(), Encoding.UTF8))
+                using (var responseStream = res1.GetResponseStream())
                 {
-                    htmlAbout = r.ReadToEnd();
+                    if (res1.ContentLength > 10L * 1024 * 1024)
+                        throw new InvalidDataException("EdisonTD yanıtı 10 MB sınırını aşıyor.");
+                    htmlAbout = ReadBoundedText(responseStream, 10L * 1024 * 1024);
                 }
 
                 var csrfMatch = Regex.Match(htmlAbout, @"name=""csrfmiddlewaretoken""\s+value=""([^""]+)""");
@@ -416,6 +428,7 @@ namespace Sahtecilik.Services
                     ConfigureRequest(req2);
                     req2.Method = "POST";
                     req2.CookieContainer = cookies;
+                    req2.AllowAutoRedirect = false;
                     req2.ContentType = "application/x-www-form-urlencoded";
                     req2.Referer = "https://www.edisontd.nl/about";
                     req2.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
@@ -435,14 +448,17 @@ namespace Sahtecilik.Services
                 var reqDoc = (HttpWebRequest)WebRequest.Create(uri);
                 ConfigureRequest(reqDoc);
                 reqDoc.CookieContainer = cookies;
+                reqDoc.AllowAutoRedirect = false;
                 reqDoc.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
                 reqDoc.Timeout = 20000;
 
                 string htmlDoc;
                 using (var resDoc = (HttpWebResponse)reqDoc.GetResponse())
-                using (var r = new StreamReader(resDoc.GetResponseStream(), Encoding.UTF8))
+                using (var responseStream = resDoc.GetResponseStream())
                 {
-                    htmlDoc = r.ReadToEnd();
+                    if (resDoc.ContentLength > 10L * 1024 * 1024)
+                        throw new InvalidDataException("EdisonTD belge sayfası 10 MB sınırını aşıyor.");
+                    htmlDoc = ReadBoundedText(responseStream, 10L * 1024 * 1024);
                 }
 
                 // Extract Country
