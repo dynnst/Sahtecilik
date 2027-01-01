@@ -2615,6 +2615,12 @@ END";
         [Authorize(Roles = "Admin,Teacher,Student")]
         public ActionResult ExportPackage(int id)
         {
+            var document = _service.GetById(id);
+            if (document == null)
+                return HttpNotFound("Referans belge bulunamadı.");
+            if (!CanViewDocument(document))
+                return new HttpStatusCodeResult(403, "Bu referans belgeyi dışa aktarma yetkiniz bulunmuyor.");
+
             var result = ReferencePackageTransferService.ExportPackage(id, _dbContext);
             if (result.bytes == null || result.bytes.Length == 0)
             {
