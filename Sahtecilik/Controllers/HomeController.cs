@@ -5,6 +5,7 @@ using System.Linq;
 using System.Web.Mvc;
 using Sahtecilik.Data;
 using Sahtecilik.Infrastructure;
+using Sahtecilik.Helpers;
 using Sahtecilik.Models;
 using Sahtecilik.Services;
 
@@ -39,14 +40,15 @@ namespace Sahtecilik.Controllers
             try
             {
                 var db = Db;
-                var recentRefs = db.ReferenceDocuments
+                var visibleReferences = db.ReferenceDocuments
                     .Include(r => r.Regions)
                     .OrderByDescending(r => r.CreatedAt)
-                    .Take(6)
+                    .ToList()
+                    .Where(CanViewReference)
                     .ToList();
 
-                ViewBag.RecentReferences = recentRefs;
-                ViewBag.TotalReferencesCount = db.ReferenceDocuments.Count();
+                ViewBag.RecentReferences = visibleReferences.Take(6).ToList();
+                ViewBag.TotalReferencesCount = visibleReferences.Count;
             }
             catch
             {
@@ -128,14 +130,13 @@ namespace Sahtecilik.Controllers
         /// resmi UploadStorage üzerinden (yerel Uploads, dış depolama veya alternatif yollar)
         /// doğrudan bulur ve önbellek dostu image/jpeg olarak tarayıcıya basar.
         /// </summary>
-        [AllowAnonymous]
-        [OutputCache(Duration = 3600, VaryByParam = "id")]
+        [Authorize(Roles = "Admin,Teacher,Student")]
         public ActionResult ReferenceThumbnail(int id)
         {
             try
             {
                 var doc = Db.ReferenceDocuments.FirstOrDefault(d => d.Id == id);
-                if (doc == null || string.IsNullOrWhiteSpace(doc.VisibleImagePath))
+                if (doc == null || !CanViewReference(doc) || string.IsNullOrWhiteSpace(doc.VisibleImagePath))
                     return HttpNotFound();
 
                 var virtualPath = doc.VisibleImagePath.Trim();
@@ -159,8 +160,8 @@ namespace Sahtecilik.Controllers
                 if (string.IsNullOrWhiteSpace(physicalPath) || !System.IO.File.Exists(physicalPath))
                     return HttpNotFound();
 
-                Response.Cache.SetCacheability(System.Web.HttpCacheability.Public);
-                Response.Cache.SetMaxAge(TimeSpan.FromHours(12));
+                Response.Cache.SetCacheability(System.Web.HttpCacheability.Private);
+                Response.Cache.SetNoStore();
                 return File(physicalPath, UploadStorage.GetContentType(physicalPath));
             }
             catch
@@ -171,6 +172,14 @@ namespace Sahtecilik.Controllers
 
         private string CurrentUserSicil => User?.Identity?.Name ?? string.Empty;
         private string CurrentUserFullName => (Session?["UserFullName"] ?? CurrentUserSicil ?? "Sistem").ToString();
+        private string CurrentUserGate => (Session?["UserGate"] ?? string.Empty).ToString();
+
+        private bool CanViewReference(ReferenceDocument doc)
+        {
+            return User?.Identity?.IsAuthenticated == true
+                && ReferenceDocumentAccessHelper.CanUserViewDocument(
+                    doc, User, CurrentUserFullName, CurrentUserSicil, CurrentUserGate);
+        }
 
         private bool CanAccessInspection(InspectionCase inspection)
         {
