@@ -2090,14 +2090,24 @@ END";
         {
             if (file == null || file.ContentLength == 0) return null;
 
-            var uploadDir = UploadStorage.GetUploadDirectory("References");
-
             var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+            long maxUploadBytes = extension == ".pdf" ? 50L * 1024 * 1024 : 20L * 1024 * 1024;
+            if (file.ContentLength > maxUploadBytes)
+                throw new InvalidOperationException("Yüklenen dosya boyutu izin verilen sınırı aşıyor.");
+
+            var uploadDir = UploadStorage.GetUploadDirectory("References");
             if (!IsAllowedUploadExtension(extension))
                 throw new InvalidOperationException("Sadece .jpg, .jpeg, .png, .bmp, .tif, .tiff veya .pdf dosyaları yüklenebilir.");
 
             if (extension == ".pdf")
             {
+                var signature = new byte[5];
+                file.InputStream.Position = 0;
+                int signatureRead = file.InputStream.Read(signature, 0, signature.Length);
+                file.InputStream.Position = 0;
+                if (signatureRead != 5 || System.Text.Encoding.ASCII.GetString(signature) != "%PDF-")
+                    throw new InvalidOperationException("PDF dosyasının içerik imzası geçersiz.");
+
                 var tempName = $"{prefix}_{Guid.NewGuid()}_temp.pdf";
                 var tempPath = Path.Combine(uploadDir, tempName);
                 file.SaveAs(tempPath);
@@ -2118,6 +2128,8 @@ END";
 
                         var pageCountProperty = pdfDocType.GetProperty("PageCount");
                         int pageCount = Convert.ToInt32(pageCountProperty.GetValue(pdfDoc, null));
+                        if (pageCount <= 0 || pageCount > 100)
+                            throw new InvalidOperationException("PDF sayfa sayısı izin verilen sınırın dışında (1-100).");
 
                         int pageIndex = Math.Max(0, pdfPageNumber - 1);
 
@@ -2131,6 +2143,9 @@ END";
                             .GetMethod("Render", new[] { typeof(int), typeof(int), typeof(int), typeof(bool) })
                             .Invoke(pdfDoc, new object[] { pageIndex, 300, 300, true }))
                         {
+                            if (img.Width <= 0 || img.Height <= 0 || img.Width > 12000 || img.Height > 12000
+                                || (long)img.Width * img.Height > 40000000L)
+                                throw new InvalidOperationException("PDF sayfa boyutları güvenli işleme sınırını aşıyor.");
                             img.Save(finalPath, System.Drawing.Imaging.ImageFormat.Jpeg);
                         }
 
@@ -2160,6 +2175,14 @@ END";
             var fileName = $"{prefix}_{Guid.NewGuid()}{extension}";
             var filePath = Path.Combine(uploadDir, fileName);
             file.SaveAs(filePath);
+            using (var validatedImage = ProtectedReferenceImageService.LoadBitmapSafe(filePath))
+            {
+                if (validatedImage == null)
+                {
+                    try { System.IO.File.Delete(filePath); } catch { }
+                    throw new InvalidOperationException("Dosya içeriği geçerli veya güvenli bir görsel değil.");
+                }
+            }
 
             return UploadStorage.ToUploadsVirtualPath("References", fileName);
         }
@@ -2585,13 +2608,21 @@ END";
             try
             {
                 string cleanBase64 = base64Data;
+                if (cleanBase64.Length > 28 * 1024 * 1024)
+                    throw new InvalidOperationException("Base64 görsel boyutu izin verilen sınırı aşıyor.");
                 int commaIdx = cleanBase64.IndexOf(',');
                 if (commaIdx >= 0)
                 {
                     cleanBase64 = cleanBase64.Substring(commaIdx + 1);
                 }
                 byte[] bytes = Convert.FromBase64String(cleanBase64);
-                if (bytes == null || bytes.Length == 0) return null;
+                if (bytes == null || bytes.Length == 0 || bytes.Length > 20 * 1024 * 1024)
+                    throw new InvalidOperationException("Base64 görsel boyutu izin verilen sınırı aşıyor.");
+                using (var validatedImage = ProtectedReferenceImageService.LoadBitmapSafe(bytes))
+                {
+                    if (validatedImage == null)
+                        throw new InvalidOperationException("Base64 içeriği geçerli veya güvenli bir görsel değil.");
+                }
 
                 // Auto-convert to standard JPEG (handles WebP, PNG, BMP, etc.)
                 byte[] jpegBytes = ProtectedReferenceImageService.ConvertToJpegBytes(bytes, 92L) ?? bytes;
