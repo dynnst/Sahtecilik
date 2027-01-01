@@ -18,18 +18,9 @@ namespace Sahtecilik.Services
         {
             try
             {
-                // Standart TLS protokolleri (TLS 1.0, 1.1, 1.2)
-                ServicePointManager.SecurityProtocol =
-                    SecurityProtocolType.Tls |
-                    SecurityProtocolType.Tls11 |
-                    SecurityProtocolType.Tls12;
-
-                // TLS 1.3 (0x3000 = 12288) işletim sistemi ve .NET Framework 4.8 tarafından destekleniyorsa güvenle ekle
-                try
-                {
-                    ServicePointManager.SecurityProtocol |= (SecurityProtocolType)12288;
-                }
-                catch { }
+                // .NET Framework 4.7.2+ işletim sistemi varsayılan TLS ayarlarını kullanabilir;
+                // açıkça eski TLS sürümlerini etkinleştirmeyin.
+                ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
             }
             catch
             {
@@ -40,13 +31,8 @@ namespace Sahtecilik.Services
                 catch { }
             }
 
-            // Polnet kapalı devre ağ kök sertifikaları veya vekil sunucu (proxy) SSL denetimi için sertifika doğrulama toleransı
-            try
-            {
-                ServicePointManager.ServerCertificateValidationCallback = (sender, certificate, chain, sslPolicyErrors) => true;
-                ServicePointManager.Expect100Continue = true;
-            }
-            catch { }
+            // Sertifika doğrulamasını devre dışı bırakmayın. Geçersiz sertifikalar reddedilmelidir.
+            ServicePointManager.Expect100Continue = true;
         }
 
         private static void ConfigureRequest(HttpWebRequest request)
@@ -55,9 +41,62 @@ namespace Sahtecilik.Services
             try
             {
                 request.Proxy = WebRequest.GetSystemWebProxy();
-                request.Proxy.Credentials = CredentialCache.DefaultNetworkCredentials;
+                request.Proxy.Credentials = null;
             }
             catch { }
+        }
+
+        private static bool IsPublicHttpUri(Uri uri)
+        {
+            if (uri == null || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+                || !string.IsNullOrEmpty(uri.UserInfo))
+                return false;
+
+            var host = uri.DnsSafeHost.TrimEnd('.').ToLowerInvariant();
+            if (host == "localhost" || host.EndsWith(".localhost") || host.EndsWith(".local")
+                || host.EndsWith(".internal"))
+                return false;
+
+            IPAddress literal;
+            IPAddress[] addresses;
+            if (IPAddress.TryParse(host, out literal))
+                addresses = new[] { literal };
+            else
+            {
+                try { addresses = System.Net.Dns.GetHostAddresses(host); }
+                catch { return false; }
+            }
+
+            return addresses != null && addresses.Length > 0 && addresses.All(IsPublicAddress);
+        }
+
+        private static bool IsPublicAddress(IPAddress address)
+        {
+            if (address == null || IPAddress.IsLoopback(address)) return false;
+            if (address.IsIPv4MappedToIPv6)
+                address = address.MapToIPv4();
+
+            if (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
+            {
+                var b = address.GetAddressBytes();
+                return !address.IsIPv6LinkLocal && !address.IsIPv6SiteLocal
+                    && !address.IsIPv6Multicast
+                    && (b[0] & 0xFE) != 0xFC;
+            }
+
+            if (address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
+                return false;
+
+            var bytes = address.GetAddressBytes();
+            int a = bytes[0], b4 = bytes[1];
+            if (a == 0 || a == 10 || a == 127 || a >= 224) return false;
+            if (a == 169 && b4 == 254) return false;
+            if (a == 172 && b4 >= 16 && b4 <= 31) return false;
+            if (a == 192 && (b4 == 168 || b4 == 0 || b4 == 2)) return false;
+            if (a == 100 && b4 >= 64 && b4 <= 127) return false;
+            if (a == 198 && (b4 == 18 || b4 == 19 || b4 == 51)) return false;
+            if (a == 203 && b4 == 0 && bytes[2] == 113) return false;
+            return true;
         }
 
         public static object ScrapeMediaUrl(string mediaUrl, string uploadDir)
@@ -94,8 +133,12 @@ namespace Sahtecilik.Services
                     };
                 }
 
+                if (!IsPublicHttpUri(uri))
+                    return new { success = false, message = "Bu URL güvenli bir genel internet adresi değil." };
+
                 // EdisonTD Entegrasyonu (edisontd.nl)
-                if (uri.Host.IndexOf("edisontd.nl", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                if ((uri.Host.Equals("edisontd.nl", StringComparison.OrdinalIgnoreCase)
+                    || uri.Host.EndsWith(".edisontd.nl", StringComparison.OrdinalIgnoreCase)) &&
                     !uri.AbsolutePath.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) &&
                     !uri.AbsolutePath.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase) &&
                     !uri.AbsolutePath.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
@@ -105,7 +148,7 @@ namespace Sahtecilik.Services
 
                 var request = (HttpWebRequest)WebRequest.Create(uri);
                 ConfigureRequest(request);
-                request.AllowAutoRedirect = true;
+                request.AllowAutoRedirect = false;
                 request.Timeout = 25000;
                 request.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
                 request.Accept = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8";
@@ -745,11 +788,15 @@ namespace Sahtecilik.Services
 
             ConfigureSecurityProtocols();
 
-            var req = (HttpWebRequest)WebRequest.Create(imageUrl);
+            Uri candidateUri;
+            if (!Uri.TryCreate(imageUrl, UriKind.Absolute, out candidateUri) || !IsPublicHttpUri(candidateUri))
+                return null;
+
+            var req = (HttpWebRequest)WebRequest.Create(candidateUri);
             ConfigureRequest(req);
             req.Timeout = 6000;
             req.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
-            req.AllowAutoRedirect = true;
+            req.AllowAutoRedirect = false;
 
             using (var resp = (HttpWebResponse)req.GetResponse())
             {
