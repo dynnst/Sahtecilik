@@ -2304,7 +2304,7 @@ namespace Sahtecilik.Controllers
                     using (var ms = new MemoryStream())
                     {
                         pdfFile.InputStream.CopyTo(ms);
-                        info = svc.InitializePdfSessionFromBytes(ms.ToArray());
+                        info = svc.InitializePdfSessionFromBytes(ms.ToArray(), CurrentUserSicil);
                     }
                 }
                 else if (Request.Files["pdfFile"] != null && Request.Files["pdfFile"].ContentLength > 0)
@@ -2320,7 +2320,7 @@ namespace Sahtecilik.Controllers
                 }
                 else if (!string.IsNullOrWhiteSpace(pdfUrl))
                 {
-                    info = Task.Run(() => svc.InitializePdfSessionAsync(pdfUrl)).GetAwaiter().GetResult();
+                    info = Task.Run(() => svc.InitializePdfSessionAsync(pdfUrl, CurrentUserSicil)).GetAwaiter().GetResult();
                 }
                 else
                 {
@@ -2345,7 +2345,7 @@ namespace Sahtecilik.Controllers
 
                 dpi = Math.Max(72, Math.Min(300, dpi));
                 var svc = new PdfRenderService();
-                var base64 = svc.GetSinglePageBase64(sessionId, pageIndex, dpi);
+                var base64 = svc.GetSinglePageBase64(sessionId, pageIndex, dpi, CurrentUserSicil);
                 return Json(new { success = true, page = pageIndex + 1, base64 = base64 }, JsonRequestBehavior.AllowGet);
             }
             catch (Exception ex)
@@ -2364,7 +2364,7 @@ namespace Sahtecilik.Controllers
 
                 dpi = Math.Max(72, Math.Min(300, dpi));
                 var pdfSvc = new PdfRenderService();
-                var base64 = pdfSvc.GetSinglePageBase64(sessionId, pageIndex, dpi);
+                var base64 = pdfSvc.GetSinglePageBase64(sessionId, pageIndex, dpi, CurrentUserSicil);
 
                 var b64Data = base64.Contains(",") ? base64.Substring(base64.IndexOf(',') + 1) : base64;
                 PageAnalysisResult analysis;
@@ -2439,7 +2439,7 @@ namespace Sahtecilik.Controllers
 
                 dpi = Math.Max(72, Math.Min(300, dpi));
                 var pdfSvc = new PdfRenderService();
-                var info = Task.Run(() => pdfSvc.InitializePdfSessionAsync(pdfUrl)).GetAwaiter().GetResult();
+                var info = Task.Run(() => pdfSvc.InitializePdfSessionAsync(pdfUrl, CurrentUserSicil)).GetAwaiter().GetResult();
 
                 if (pageIndex < 0 || pageIndex >= info.PageCount)
                     return Json(new { success = false, error = $"Geçersiz sayfa indexi. PDF {info.PageCount} sayfa içeriyor." }, JsonRequestBehavior.AllowGet);
