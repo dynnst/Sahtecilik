@@ -172,7 +172,20 @@ namespace Sahtecilik.Controllers
 
         private string CurrentUserSicil => User?.Identity?.Name ?? string.Empty;
         private string CurrentUserFullName => (Session?["UserFullName"] ?? CurrentUserSicil ?? "Sistem").ToString();
-        private string CurrentUserGate => (Session?["UserGate"] ?? string.Empty).ToString();
+        private string CurrentUserGate
+        {
+            get
+            {
+                var gate = Session?["UserGate"] as string;
+                if (string.IsNullOrWhiteSpace(gate) && !string.IsNullOrWhiteSpace(CurrentUserSicil))
+                {
+                    gate = UserRoleHelper.GetUserGateBySicil(CurrentUserSicil);
+                    if (Session != null && !string.IsNullOrWhiteSpace(gate))
+                        Session["UserGate"] = gate;
+                }
+                return gate ?? string.Empty;
+            }
+        }
 
         private bool CanViewReference(ReferenceDocument doc)
         {
