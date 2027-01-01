@@ -93,7 +93,10 @@ namespace Sahtecilik.Services
             if (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
             {
                 var b = address.GetAddressBytes();
-                return !address.IsIPv6LinkLocal && !address.IsIPv6SiteLocal
+                bool unspecifiedOrV4Compatible = b.Take(12).All(x => x == 0);
+                bool documentationRange = b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x0D && b[3] == 0xB8;
+                return !unspecifiedOrV4Compatible && !documentationRange
+                    && !address.IsIPv6LinkLocal && !address.IsIPv6SiteLocal
                     && !address.IsIPv6Multicast
                     && (b[0] & 0xFE) != 0xFC;
             }
