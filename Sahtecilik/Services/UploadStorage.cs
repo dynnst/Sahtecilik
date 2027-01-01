@@ -49,7 +49,11 @@ namespace Sahtecilik.Services
                 {
                     var appRoot = System.Web.Hosting.HostingEnvironment.MapPath("~/");
                     if (!string.IsNullOrWhiteSpace(appRoot) && Directory.Exists(appRoot))
-                        return Path.GetFullPath(appRoot);
+                    {
+                        var privateDataRoot = Path.Combine(appRoot, "App_Data", "SahtecilikStorage");
+                        Directory.CreateDirectory(privateDataRoot);
+                        return Path.GetFullPath(privateDataRoot);
+                    }
                 }
 
                 // 5. Web dışında veya test ortamında uygulama dizinini kullan
@@ -60,7 +64,11 @@ namespace Sahtecilik.Services
                     while (cur != null)
                     {
                         if (File.Exists(Path.Combine(cur.FullName, "Web.config")))
-                            return cur.FullName;
+                        {
+                            var privateDataRoot = Path.Combine(cur.FullName, "App_Data", "SahtecilikStorage");
+                            Directory.CreateDirectory(privateDataRoot);
+                            return Path.GetFullPath(privateDataRoot);
+                        }
                         cur = cur.Parent;
                     }
                     if (Directory.Exists(baseDir))
