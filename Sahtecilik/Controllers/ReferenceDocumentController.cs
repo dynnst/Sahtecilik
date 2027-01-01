@@ -2183,6 +2183,11 @@ END";
                                 throw new InvalidOperationException("PDF sayfa boyutları güvenli işleme sınırını aşıyor.");
                             img.Save(finalPath, System.Drawing.Imaging.ImageFormat.Jpeg);
                         }
+                        if (new FileInfo(finalPath).Length > 20L * 1024 * 1024)
+                        {
+                            System.IO.File.Delete(finalPath);
+                            throw new InvalidDataException("PDF sayfa görseli 20 MB sınırını aşıyor.");
+                        }
 
                         return UploadStorage.ToUploadsVirtualPath("References", finalName);
                     }
@@ -2308,6 +2313,18 @@ END";
 
                 if (isPdf)
                 {
+                    var pdfHeader = new byte[5];
+                    using (var headerStream = System.IO.File.OpenRead(tempPath))
+                    {
+                        if (headerStream.Read(pdfHeader, 0, pdfHeader.Length) != pdfHeader.Length
+                            || System.Text.Encoding.ASCII.GetString(pdfHeader) != "%PDF-")
+                        {
+                            System.IO.File.Delete(tempPath);
+                            error = "Uzak kaynak geçerli bir PDF dosyası döndürmedi.";
+                            return null;
+                        }
+                    }
+
                     string finalName = $"{prefix}_{Guid.NewGuid()}.jpg";
                     string finalPath = Path.Combine(uploadDir, finalName);
 
@@ -2336,6 +2353,11 @@ END";
 
                             var disposeMethod = pdfDocType.GetMethod("Dispose");
                             if (disposeMethod != null) disposeMethod.Invoke(pdfDoc, null);
+                        }
+                        if (System.IO.File.Exists(finalPath) && new FileInfo(finalPath).Length > 20L * 1024 * 1024)
+                        {
+                            System.IO.File.Delete(finalPath);
+                            throw new InvalidDataException("PDF sayfa görseli 20 MB sınırını aşıyor.");
                         }
                     }
                     catch (Exception ex)
