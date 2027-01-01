@@ -1683,6 +1683,31 @@ END";
             return (max + 1).ToString();
         }
 
+        private static byte[] ReadUploadedBytes(HttpPostedFileBase file, int maxBytes)
+        {
+            if (file == null || file.InputStream == null)
+                throw new InvalidOperationException("Yüklenen dosya okunamadı.");
+            if (file.ContentLength <= 0 || file.ContentLength > maxBytes)
+                throw new InvalidOperationException("Görsel boyutu izin verilen sınırı aşıyor.");
+
+            if (file.InputStream.CanSeek) file.InputStream.Position = 0;
+            using (var ms = new MemoryStream())
+            {
+                byte[] buffer = new byte[81920];
+                long total = 0;
+                int read;
+                while ((read = file.InputStream.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    total += read;
+                    if (total > maxBytes)
+                        throw new InvalidOperationException("Yüklenen dosya boyutu sınırı aşıyor.");
+                    ms.Write(buffer, 0, read);
+                }
+                if (file.InputStream.CanSeek) file.InputStream.Position = 0;
+                return ms.ToArray();
+            }
+        }
+
         private static string SaveOfflinePackageUpload(string packageDir, HttpPostedFileBase file, string baseName)
         {
             if (file == null || file.ContentLength == 0) return null;
@@ -1691,9 +1716,16 @@ END";
             if (!IsAllowedImageExtension(ext))
                 throw new InvalidOperationException("Offline paket için sadece .jpg, .jpeg, .png, .bmp, .tif veya .tiff görseller kabul edilir.");
 
+            var bytes = ReadUploadedBytes(file, 20 * 1024 * 1024);
+            using (var image = ProtectedReferenceImageService.LoadBitmapSafe(bytes))
+            {
+                if (image == null)
+                    throw new InvalidOperationException("Offline paket görseli geçerli veya güvenli değil.");
+            }
+
             var fileName = baseName + ext;
             var path = Path.Combine(packageDir, fileName);
-            file.SaveAs(path);
+            System.IO.File.WriteAllBytes(path, bytes);
             return fileName;
         }
 
@@ -1723,8 +1755,11 @@ END";
                 if (!IsAllowedImageExtension(ext))
                     throw new InvalidOperationException("Offline paket için sadece .jpg, .jpeg, .png, .bmp, .tif veya .tiff görseller kabul edilir.");
 
-                using (var img = System.Drawing.Image.FromStream(file.InputStream))
+                var imageBytes = ReadUploadedBytes(file, 20 * 1024 * 1024);
+                using (var img = ProtectedReferenceImageService.LoadBitmapSafe(imageBytes))
                 {
+                    if (img == null)
+                        throw new InvalidOperationException("Offline paket görseli geçerli veya güvenli değil.");
                     items.Add(new AutoImageCandidate
                     {
                         File = file,
@@ -1732,12 +1767,11 @@ END";
                         Extension = ext,
                         Width = img.Width,
                         Height = img.Height,
-                        Area = img.Width * img.Height,
+                        Area = checked(img.Width * img.Height),
                         Brightness = EstimateBrightness(img),
                         GreenDominance = EstimateGreenDominance(img)
                     });
                 }
-                file.InputStream.Position = 0;
             }
 
             if (!items.Any()) return roles;
@@ -1873,7 +1907,8 @@ END";
         {
             var fileName = baseName + candidate.Extension;
             var path = Path.Combine(packageDir, fileName);
-            candidate.File.SaveAs(path);
+            var bytes = ReadUploadedBytes(candidate.File, 20 * 1024 * 1024);
+            System.IO.File.WriteAllBytes(path, bytes);
             return fileName;
         }
 
@@ -2090,14 +2125,24 @@ END";
         {
             if (file == null || file.ContentLength == 0) return null;
 
-            var uploadDir = UploadStorage.GetUploadDirectory("References");
-
             var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+            long maxUploadBytes = extension == ".pdf" ? 50L * 1024 * 1024 : 20L * 1024 * 1024;
+            if (file.ContentLength > maxUploadBytes)
+                throw new InvalidOperationException("Yüklenen dosya boyutu izin verilen sınırı aşıyor.");
+
+            var uploadDir = UploadStorage.GetUploadDirectory("References");
             if (!IsAllowedUploadExtension(extension))
                 throw new InvalidOperationException("Sadece .jpg, .jpeg, .png, .bmp, .tif, .tiff veya .pdf dosyaları yüklenebilir.");
 
             if (extension == ".pdf")
             {
+                var signature = new byte[5];
+                file.InputStream.Position = 0;
+                int signatureRead = file.InputStream.Read(signature, 0, signature.Length);
+                file.InputStream.Position = 0;
+                if (signatureRead != 5 || System.Text.Encoding.ASCII.GetString(signature) != "%PDF-")
+                    throw new InvalidOperationException("PDF dosyasının içerik imzası geçersiz.");
+
                 var tempName = $"{prefix}_{Guid.NewGuid()}_temp.pdf";
                 var tempPath = Path.Combine(uploadDir, tempName);
                 file.SaveAs(tempPath);
@@ -2118,6 +2163,8 @@ END";
 
                         var pageCountProperty = pdfDocType.GetProperty("PageCount");
                         int pageCount = Convert.ToInt32(pageCountProperty.GetValue(pdfDoc, null));
+                        if (pageCount <= 0 || pageCount > 100)
+                            throw new InvalidOperationException("PDF sayfa sayısı izin verilen sınırın dışında (1-100).");
 
                         int pageIndex = Math.Max(0, pdfPageNumber - 1);
 
@@ -2131,7 +2178,15 @@ END";
                             .GetMethod("Render", new[] { typeof(int), typeof(int), typeof(int), typeof(bool) })
                             .Invoke(pdfDoc, new object[] { pageIndex, 300, 300, true }))
                         {
+                            if (img.Width <= 0 || img.Height <= 0 || img.Width > 12000 || img.Height > 12000
+                                || (long)img.Width * img.Height > 40000000L)
+                                throw new InvalidOperationException("PDF sayfa boyutları güvenli işleme sınırını aşıyor.");
                             img.Save(finalPath, System.Drawing.Imaging.ImageFormat.Jpeg);
+                        }
+                        if (new FileInfo(finalPath).Length > 20L * 1024 * 1024)
+                        {
+                            System.IO.File.Delete(finalPath);
+                            throw new InvalidDataException("PDF sayfa görseli 20 MB sınırını aşıyor.");
                         }
 
                         return UploadStorage.ToUploadsVirtualPath("References", finalName);
@@ -2160,8 +2215,30 @@ END";
             var fileName = $"{prefix}_{Guid.NewGuid()}{extension}";
             var filePath = Path.Combine(uploadDir, fileName);
             file.SaveAs(filePath);
+            using (var validatedImage = ProtectedReferenceImageService.LoadBitmapSafe(filePath))
+            {
+                if (validatedImage == null)
+                {
+                    try { System.IO.File.Delete(filePath); } catch { }
+                    throw new InvalidOperationException("Dosya içeriği geçerli veya güvenli bir görsel değil.");
+                }
+            }
 
             return UploadStorage.ToUploadsVirtualPath("References", fileName);
+        }
+
+        private static void CopyRemoteResponseBounded(Stream source, Stream destination, long maxBytes)
+        {
+            byte[] buffer = new byte[81920];
+            long total = 0;
+            int read;
+            while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                total += read;
+                if (total > maxBytes)
+                    throw new InvalidDataException("Uzak kaynaktan indirilen dosya boyutu sınırı aşıyor.");
+                destination.Write(buffer, 0, read);
+            }
         }
 
         private string SaveFileFromUrl(string url, string prefix)
@@ -2176,6 +2253,11 @@ END";
             if (string.IsNullOrWhiteSpace(url))
             {
                 error = "URL boş.";
+                return null;
+            }
+            if (url.Length > 2048)
+            {
+                error = "URL uzunluğu izin verilen sınırı aşıyor.";
                 return null;
             }
 
@@ -2199,6 +2281,11 @@ END";
                     error = "Geçersiz URL formatı.";
                     return null;
                 }
+                if (!ReferenceScraperService.IsPublicHttpUri(uri))
+                {
+                    error = "Bu URL güvenli bir genel internet adresi değil.";
+                    return null;
+                }
 
                 string extFromPath = Path.GetExtension(uri.AbsolutePath ?? string.Empty)?.ToLowerInvariant();
                 string contentType = null;
@@ -2209,11 +2296,11 @@ END";
                 try
                 {
                     request.Proxy = WebRequest.GetSystemWebProxy();
-                    request.Proxy.Credentials = CredentialCache.DefaultNetworkCredentials;
+                    request.Proxy.Credentials = null;
                 }
                 catch { }
-                request.AllowAutoRedirect = true;
-                request.Timeout = 60000;
+                request.AllowAutoRedirect = false;
+                request.Timeout = 25000;
                 request.UserAgent = "Mozilla/5.0";
 
                 using (var response = (HttpWebResponse)request.GetResponse())
@@ -2221,14 +2308,28 @@ END";
                 using (var fs = System.IO.File.Create(tempPath))
                 {
                     contentType = (response.ContentType ?? string.Empty).ToLowerInvariant();
+                    if (response.ContentLength > 50L * 1024 * 1024)
+                        throw new InvalidDataException("Uzak dosya 50 MB sınırını aşıyor.");
                     if (rs == null) throw new Exception("URL yanıt akışı boş.");
-                    rs.CopyTo(fs);
+                    CopyRemoteResponseBounded(rs, fs, 50L * 1024 * 1024);
                 }
 
                 bool isPdf = extFromPath == ".pdf" || contentType.Contains("application/pdf");
 
                 if (isPdf)
                 {
+                    var pdfHeader = new byte[5];
+                    using (var headerStream = System.IO.File.OpenRead(tempPath))
+                    {
+                        if (headerStream.Read(pdfHeader, 0, pdfHeader.Length) != pdfHeader.Length
+                            || System.Text.Encoding.ASCII.GetString(pdfHeader) != "%PDF-")
+                        {
+                            System.IO.File.Delete(tempPath);
+                            error = "Uzak kaynak geçerli bir PDF dosyası döndürmedi.";
+                            return null;
+                        }
+                    }
+
                     string finalName = $"{prefix}_{Guid.NewGuid()}.jpg";
                     string finalPath = Path.Combine(uploadDir, finalName);
 
@@ -2241,15 +2342,27 @@ END";
                         object pdfDoc = pdfDocType.GetMethod("Load", new[] { typeof(string) }).Invoke(null, new object[] { tempPath });
                         if (pdfDoc != null)
                         {
+                            int pageCount = Convert.ToInt32(pdfDocType.GetProperty("PageCount").GetValue(pdfDoc, null));
+                            if (pageCount <= 0 || pageCount > 100 || pdfPageNumber < 1 || pdfPageNumber > pageCount)
+                                throw new InvalidDataException("PDF sayfa sayısı veya seçilen sayfa güvenli sınırın dışında.");
+
                             using (var img = (System.Drawing.Image)pdfDocType
      .GetMethod("Render", new[] { typeof(int), typeof(int), typeof(int), typeof(bool) })
      .Invoke(pdfDoc, new object[] { Math.Max(0, pdfPageNumber - 1), 300, 300, true }))
                             {
+                                if (img.Width <= 0 || img.Height <= 0 || img.Width > 12000 || img.Height > 12000
+                                    || (long)img.Width * img.Height > 40000000L)
+                                    throw new InvalidDataException("PDF sayfa boyutları güvenli işleme sınırını aşıyor.");
                                 img.Save(finalPath, System.Drawing.Imaging.ImageFormat.Jpeg);
                             }
 
                             var disposeMethod = pdfDocType.GetMethod("Dispose");
                             if (disposeMethod != null) disposeMethod.Invoke(pdfDoc, null);
+                        }
+                        if (System.IO.File.Exists(finalPath) && new FileInfo(finalPath).Length > 20L * 1024 * 1024)
+                        {
+                            System.IO.File.Delete(finalPath);
+                            throw new InvalidDataException("PDF sayfa görseli 20 MB sınırını aşıyor.");
                         }
                     }
                     catch (Exception ex)
@@ -2296,25 +2409,20 @@ END";
                         return null;
                     }
 
-                    try
+                    byte[] rawBytes = System.IO.File.ReadAllBytes(tempPath);
+                    byte[] jpegBytes = ProtectedReferenceImageService.ConvertToJpegBytes(rawBytes, 92L);
+                    if (jpegBytes == null || jpegBytes.Length == 0)
                     {
-                        byte[] rawBytes = System.IO.File.ReadAllBytes(tempPath);
-                        byte[] jpegBytes = ProtectedReferenceImageService.ConvertToJpegBytes(rawBytes, 92L);
-                        if (jpegBytes != null && jpegBytes.Length > 0)
-                        {
-                            string finalNameJpg = $"{prefix}_{Guid.NewGuid()}.jpg";
-                            string finalPathJpg = Path.Combine(uploadDir, finalNameJpg);
-                            System.IO.File.WriteAllBytes(finalPathJpg, jpegBytes);
-                            if (System.IO.File.Exists(tempPath)) System.IO.File.Delete(tempPath);
-                            return UploadStorage.ToUploadsVirtualPath("References", finalNameJpg);
-                        }
+                        if (System.IO.File.Exists(tempPath)) System.IO.File.Delete(tempPath);
+                        error = "Uzak kaynağın içeriği geçerli veya güvenli bir görsel değil.";
+                        return null;
                     }
-                    catch { }
 
-                    string finalName = $"{prefix}_{Guid.NewGuid()}{finalExt}";
-                    string finalPath = Path.Combine(uploadDir, finalName);
-                    System.IO.File.Move(tempPath, finalPath);
-                    return UploadStorage.ToUploadsVirtualPath("References", finalName);
+                    string finalNameJpg = $"{prefix}_{Guid.NewGuid()}.jpg";
+                    string finalPathJpg = Path.Combine(uploadDir, finalNameJpg);
+                    System.IO.File.WriteAllBytes(finalPathJpg, jpegBytes);
+                    if (System.IO.File.Exists(tempPath)) System.IO.File.Delete(tempPath);
+                    return UploadStorage.ToUploadsVirtualPath("References", finalNameJpg);
                 }
             }
             catch (WebException wex)
@@ -2511,7 +2619,7 @@ END";
         }
 
         [HttpGet]
-        [AllowAnonymous]
+        [Authorize(Roles = "Admin,Teacher")]
         public ActionResult DownloadBridgePackage()
         {
             try
@@ -2585,13 +2693,21 @@ END";
             try
             {
                 string cleanBase64 = base64Data;
+                if (cleanBase64.Length > 28 * 1024 * 1024)
+                    throw new InvalidOperationException("Base64 görsel boyutu izin verilen sınırı aşıyor.");
                 int commaIdx = cleanBase64.IndexOf(',');
                 if (commaIdx >= 0)
                 {
                     cleanBase64 = cleanBase64.Substring(commaIdx + 1);
                 }
                 byte[] bytes = Convert.FromBase64String(cleanBase64);
-                if (bytes == null || bytes.Length == 0) return null;
+                if (bytes == null || bytes.Length == 0 || bytes.Length > 20 * 1024 * 1024)
+                    throw new InvalidOperationException("Base64 görsel boyutu izin verilen sınırı aşıyor.");
+                using (var validatedImage = ProtectedReferenceImageService.LoadBitmapSafe(bytes))
+                {
+                    if (validatedImage == null)
+                        throw new InvalidOperationException("Base64 içeriği geçerli veya güvenli bir görsel değil.");
+                }
 
                 // Auto-convert to standard JPEG (handles WebP, PNG, BMP, etc.)
                 byte[] jpegBytes = ProtectedReferenceImageService.ConvertToJpegBytes(bytes, 92L) ?? bytes;
@@ -2605,7 +2721,7 @@ END";
             catch (Exception ex)
             {
                 System.Diagnostics.Trace.WriteLine("Base64 save error: " + ex.Message);
-                return null;
+                throw new InvalidOperationException("Base64 referans görseli kaydedilemedi veya doğrulanamadı.", ex);
             }
         }
 
@@ -2615,6 +2731,12 @@ END";
         [Authorize(Roles = "Admin,Teacher,Student")]
         public ActionResult ExportPackage(int id)
         {
+            var document = _service.GetById(id);
+            if (document == null)
+                return HttpNotFound("Referans belge bulunamadı.");
+            if (!CanViewDocument(document))
+                return new HttpStatusCodeResult(403, "Bu referans belgeyi dışa aktarma yetkiniz bulunmuyor.");
+
             var result = ReferencePackageTransferService.ExportPackage(id, _dbContext);
             if (result.bytes == null || result.bytes.Length == 0)
             {
@@ -2625,7 +2747,7 @@ END";
         }
 
         [HttpGet]
-        [Authorize(Roles = "Admin,Teacher")]
+        [Authorize(Roles = "Admin")]
         public ActionResult ExportAllPackages()
         {
             var result = ReferencePackageTransferService.ExportAllPackages(_dbContext);
@@ -2642,6 +2764,11 @@ END";
         [Authorize(Roles = "Admin,Teacher")]
         public ActionResult ImportPackage(HttpPostedFileBase packageFile)
         {
+            if (packageFile != null && packageFile.ContentLength > 50 * 1024 * 1024)
+            {
+                TempData["ErrorMessage"] = "Referans paketi 50 MB sınırını aşıyor.";
+                return RedirectToAction("Create");
+            }
             if (packageFile == null || packageFile.ContentLength == 0)
             {
                 TempData["ErrorMessage"] = "Lütfen geçerli bir .refpkg veya .zip paketi seçiniz.";
@@ -2651,7 +2778,7 @@ END";
             try
             {
                 string currentUser = CurrentUserFullName;
-                var importedDoc = ReferencePackageTransferService.ImportPackage(packageFile.InputStream, currentUser, _dbContext);
+                var importedDoc = ReferencePackageTransferService.ImportPackage(packageFile.InputStream, currentUser, CurrentUserSicil, CurrentUserGate, _dbContext);
                 TempData["SuccessMessage"] = $"Paket başarıyla içe aktarıldı: {importedDoc.Country} – {importedDoc.DocumentType}";
                 return RedirectToAction("Details", new { id = importedDoc.Id });
             }
@@ -2682,6 +2809,8 @@ END";
                 }
 
                 var file = Request.Files[0];
+                if (file.ContentLength > 50 * 1024 * 1024)
+                    return Json(new { success = false, message = "Referans paketi 50 MB sınırını aşıyor." });
                 var preview = ReferencePackageTransferService.ExtractPackageForPreview(file.InputStream);
 
                 return JsonLarge(new

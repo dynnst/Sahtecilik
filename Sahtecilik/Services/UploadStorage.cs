@@ -13,8 +13,9 @@ namespace Sahtecilik.Services
             get
             {
                 // 1. CEZAM projesinde kullanılan ExternalFileStorageRoot öncelikli okunur
-                var configured = ConfigurationManager.AppSettings["ExternalFileStorageRoot"]
-                                 ?? ConfigurationManager.AppSettings["UploadStorageRoot"];
+                var configured = ConfigurationManager.AppSettings["ExternalFileStorageRoot"];
+                if (string.IsNullOrWhiteSpace(configured))
+                    configured = ConfigurationManager.AppSettings["UploadStorageRoot"];
                 if (!string.IsNullOrWhiteSpace(configured))
                 {
                     try
@@ -49,7 +50,11 @@ namespace Sahtecilik.Services
                 {
                     var appRoot = System.Web.Hosting.HostingEnvironment.MapPath("~/");
                     if (!string.IsNullOrWhiteSpace(appRoot) && Directory.Exists(appRoot))
-                        return Path.GetFullPath(appRoot);
+                    {
+                        var privateDataRoot = Path.Combine(appRoot, "App_Data", "SahtecilikStorage");
+                        Directory.CreateDirectory(privateDataRoot);
+                        return Path.GetFullPath(privateDataRoot);
+                    }
                 }
 
                 // 5. Web dışında veya test ortamında uygulama dizinini kullan
@@ -60,20 +65,29 @@ namespace Sahtecilik.Services
                     while (cur != null)
                     {
                         if (File.Exists(Path.Combine(cur.FullName, "Web.config")))
-                            return cur.FullName;
+                        {
+                            var privateDataRoot = Path.Combine(cur.FullName, "App_Data", "SahtecilikStorage");
+                            Directory.CreateDirectory(privateDataRoot);
+                            return Path.GetFullPath(privateDataRoot);
+                        }
                         cur = cur.Parent;
                     }
                     if (Directory.Exists(baseDir))
                         return Path.GetFullPath(baseDir);
                 }
 
-                // 6. Son çare olarak yapılandırılan yol veya uygulama kökü
+                // 6. Son çare: uygulama kökü değil, daima web tarafından doğrudan sunulmayan App_Data.
                 if (!string.IsNullOrWhiteSpace(configured))
+                    return Path.GetFullPath(configured.Trim());
+
+                if (System.Web.Hosting.HostingEnvironment.IsHosted)
                 {
-                    try { return Path.GetFullPath(configured.Trim()); } catch { }
+                    var privateDataRoot = System.Web.Hosting.HostingEnvironment.MapPath("~/App_Data/SahtecilikStorage");
+                    if (!string.IsNullOrWhiteSpace(privateDataRoot))
+                        return Path.GetFullPath(privateDataRoot);
                 }
 
-                return AppDomain.CurrentDomain.BaseDirectory;
+                return Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "App_Data", "SahtecilikStorage"));
             }
         }
 

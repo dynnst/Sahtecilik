@@ -36,13 +36,16 @@ namespace Sahtecilik.Services
             _httpClient.DefaultRequestHeaders.Accept.ParseAdd("application/pdf,*/*");
         }
 
-        private static string UrlCacheKey(string url) => "pdfurl_" + url;
+        private static string UrlCacheKey(string url, string ownerId) => "pdfurl_" + ownerId + "_" + url;
+        private static string OwnerCacheKey(string sessionId) => "pdfowner_" + sessionId;
 
         /// <summary>
         /// Doğrudan byte dizisi (örn: yüklenen dosya) üzerinden PDF oturumu başlatır.
         /// </summary>
-        public PdfSessionInfo InitializePdfSessionFromBytes(byte[] pdfBytes)
+        public PdfSessionInfo InitializePdfSessionFromBytes(byte[] pdfBytes, string ownerId)
         {
+            if (string.IsNullOrWhiteSpace(ownerId))
+                throw new UnauthorizedAccessException("PDF oturumu için kullanıcı kimliği gerekli.");
             if (pdfBytes == null || pdfBytes.Length < 5)
                 throw new Exception("PDF içeriği boş veya geçersiz.");
 
@@ -69,6 +72,13 @@ namespace Sahtecilik.Services
                 System.Web.Caching.Cache.NoAbsoluteExpiration,
                 TimeSpan.FromMinutes(10)
             );
+            HttpRuntime.Cache.Insert(
+                OwnerCacheKey(sessionId),
+                ownerId,
+                null,
+                System.Web.Caching.Cache.NoAbsoluteExpiration,
+                TimeSpan.FromMinutes(10)
+            );
 
             return new PdfSessionInfo { SessionId = sessionId, PageCount = pageCount };
         }
@@ -88,7 +98,10 @@ namespace Sahtecilik.Services
                     {
                         document = loadMethod.Invoke(null, new object[] { ms });
                         var pageCountProp = pdfDocType.GetProperty("PageCount");
-                        return (int)pageCountProp.GetValue(document);
+                        int pageCount = (int)pageCountProp.GetValue(document);
+                        if (pageCount <= 0 || pageCount > 500)
+                            throw new InvalidDataException("PDF sayfa sayısı güvenli işleme sınırını aşıyor (1-500).");
+                        return pageCount;
                     }
                     finally
                     {
@@ -110,10 +123,14 @@ namespace Sahtecilik.Services
         /// PDF dosyasını belleğe indirir, sayfa sayısını öğrenir ve RAM Cache'te tutar.
         /// Aynı URL için zaten geçerli bir oturum varsa tekrar indirmez.
         /// </summary>
-        public async Task<PdfSessionInfo> InitializePdfSessionAsync(string url)
+        public async Task<PdfSessionInfo> InitializePdfSessionAsync(string url, string ownerId)
         {
+            if (string.IsNullOrWhiteSpace(ownerId))
+                throw new UnauthorizedAccessException("PDF oturumu için kullanıcı kimliği gerekli.");
             if (string.IsNullOrWhiteSpace(url))
                 throw new ArgumentException("PDF URL boş olamaz.");
+            if (url.Length > 2048)
+                throw new ArgumentException("PDF URL uzunluğu izin verilen sınırı aşıyor.");
 
             if (!url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
                 url = "http://" + url;
@@ -122,7 +139,7 @@ namespace Sahtecilik.Services
                 throw new ArgumentException("Geçersiz URL formatı.");
 
             // Aynı URL için zaten geçerli bir oturum varsa tekrar indirme
-            var urlKey = UrlCacheKey(url);
+            var urlKey = UrlCacheKey(url, ownerId);
             if (HttpRuntime.Cache.Get(urlKey) is PdfSessionInfo existing &&
                 HttpRuntime.Cache.Get(existing.SessionId) is byte[])
             {
@@ -164,7 +181,7 @@ namespace Sahtecilik.Services
                             buffer.Write(chunk, 0, read);
                         }
 
-                        var sessionInfo = InitializePdfSessionFromBytes(buffer.ToArray());
+                        var sessionInfo = InitializePdfSessionFromBytes(buffer.ToArray(), ownerId);
 
                         HttpRuntime.Cache.Insert(
                             urlKey,
@@ -225,17 +242,27 @@ namespace Sahtecilik.Services
                     || (a == 203 && b == 0 && c == 113) || a >= 224;
             }
 
-            return address.AddressFamily == AddressFamily.InterNetworkV6
-                && (bytes[0] & 0xFE) == 0xFC; // IPv6 unique-local range fc00::/7
+            if (address.AddressFamily == AddressFamily.InterNetworkV6)
+            {
+                bool documentationRange = bytes[0] == 0x20 && bytes[1] == 0x01
+                    && bytes[2] == 0x0D && bytes[3] == 0xB8;
+                return documentationRange || (bytes[0] & 0xFE) == 0xFC; // documentation and unique-local ranges
+            }
+            return false;
         }
 
         /// <summary>
         /// Cache üzerinde var olan PDF bytes'ına erişip spesifik bir sayfasını render eder.
         /// (Pagination / Lazy Load Request)
         /// </summary>
-        public string GetSinglePageBase64(string sessionId, int pageIndex, int dpi)
+        public string GetSinglePageBase64(string sessionId, int pageIndex, int dpi, string ownerId)
         {
-            // Session kontrol
+            // Session ID is a bearer-like identifier; bind it to the authenticated owner as well.
+            var sessionOwner = HttpRuntime.Cache.Get(OwnerCacheKey(sessionId)) as string;
+            if (string.IsNullOrWhiteSpace(ownerId)
+                || !string.Equals(sessionOwner, ownerId, StringComparison.OrdinalIgnoreCase))
+                throw new UnauthorizedAccessException("Bu PDF oturumuna erişim yetkiniz bulunmuyor.");
+
             var cachedBytes = HttpRuntime.Cache.Get(sessionId) as byte[];
             if (cachedBytes == null)
                 throw new Exception("PDF oturumu zaman aşımına uğramış veya geçersiz. Lütfen sayfayı yenileyiniz.");

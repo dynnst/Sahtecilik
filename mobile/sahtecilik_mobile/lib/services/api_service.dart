@@ -193,7 +193,9 @@ class ApiService {
     // 2. Sunucu donanım durumunu sorgula
     try {
       final baseUrl = await getServerUrl();
-      final uri = Uri.parse('$baseUrl/Inspection/GetOpticalReaderStatus');
+      final ssoToken = await getSsoToken();
+      final uri = Uri.parse('$baseUrl/Inspection/GetOpticalReaderStatus')
+          .replace(queryParameters: ssoToken.isNotEmpty ? {'ssoToken': ssoToken} : null);
       final res = await http.get(uri).timeout(const Duration(seconds: 4));
       if (res.statusCode == 200) {
         return json.decode(res.body) as Map<String, dynamic>;
@@ -227,7 +229,9 @@ class ApiService {
     // 2. Sunucu üzerinden taramayı dene
     try {
       final baseUrl = await getServerUrl();
-      final uri = Uri.parse('$baseUrl/Inspection/ScanOpticalReaderWithImages');
+      final ssoToken = await getSsoToken();
+      final uri = Uri.parse('$baseUrl/Inspection/ScanOpticalReaderWithImages')
+          .replace(queryParameters: ssoToken.isNotEmpty ? {'ssoToken': ssoToken} : null);
       final res = await http.post(
         uri,
         body: {'deviceType': deviceType},
@@ -313,7 +317,9 @@ class ApiService {
   }) async {
     try {
       final baseUrl = await getServerUrl();
-      final uri = Uri.parse('$baseUrl/Inspection/AutoDetectDocument');
+      final ssoToken = await getSsoToken();
+      final uri = Uri.parse('$baseUrl/Inspection/AutoDetectDocument')
+          .replace(queryParameters: ssoToken.isNotEmpty ? {'ssoToken': ssoToken} : null);
       final request = http.MultipartRequest('POST', uri);
 
       if (rawMrz != null && rawMrz.trim().isNotEmpty) {

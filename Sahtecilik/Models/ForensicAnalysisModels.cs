@@ -41,14 +41,12 @@ namespace Sahtecilik.Models
         public string RiskClass { get; set; }
         public string RiskBadgeClass { get; set; }
         public string ExecutiveSummary { get; set; }
-        public double ConfidencePercent { get; set; }
+        public double ConfidencePercent { get; set; } // 0 until calibrated against labelled ground-truth data
         public List<string> CriticalFindings { get; set; } = new List<string>();
         public List<string> RecommendedActions { get; set; } = new List<string>();
         public List<string> EvidenceNotes { get; set; } = new List<string>();
 
-        public string ConfidenceLabel =>
-            ConfidencePercent >= 80 ? "Yuksek guven" :
-            ConfidencePercent >= 55 ? "Orta guven" : "Sinirli guven";
+        public string ConfidenceLabel => "Kalibre edilmedi";
     }
 
     /// <summary>

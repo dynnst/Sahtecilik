@@ -18,18 +18,9 @@ namespace Sahtecilik.Services
         {
             try
             {
-                // Standart TLS protokolleri (TLS 1.0, 1.1, 1.2)
-                ServicePointManager.SecurityProtocol =
-                    SecurityProtocolType.Tls |
-                    SecurityProtocolType.Tls11 |
-                    SecurityProtocolType.Tls12;
-
-                // TLS 1.3 (0x3000 = 12288) işletim sistemi ve .NET Framework 4.8 tarafından destekleniyorsa güvenle ekle
-                try
-                {
-                    ServicePointManager.SecurityProtocol |= (SecurityProtocolType)12288;
-                }
-                catch { }
+                // .NET Framework 4.7.2+ işletim sistemi varsayılan TLS ayarlarını kullanabilir;
+                // açıkça eski TLS sürümlerini etkinleştirmeyin.
+                ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
             }
             catch
             {
@@ -40,13 +31,8 @@ namespace Sahtecilik.Services
                 catch { }
             }
 
-            // Polnet kapalı devre ağ kök sertifikaları veya vekil sunucu (proxy) SSL denetimi için sertifika doğrulama toleransı
-            try
-            {
-                ServicePointManager.ServerCertificateValidationCallback = (sender, certificate, chain, sslPolicyErrors) => true;
-                ServicePointManager.Expect100Continue = true;
-            }
-            catch { }
+            // Sertifika doğrulamasını devre dışı bırakmayın. Geçersiz sertifikalar reddedilmelidir.
+            ServicePointManager.Expect100Continue = true;
         }
 
         private static void ConfigureRequest(HttpWebRequest request)
@@ -55,9 +41,88 @@ namespace Sahtecilik.Services
             try
             {
                 request.Proxy = WebRequest.GetSystemWebProxy();
-                request.Proxy.Credentials = CredentialCache.DefaultNetworkCredentials;
+                request.Proxy.Credentials = null;
             }
             catch { }
+        }
+
+        private static void CopyBounded(Stream source, Stream destination, long maxBytes)
+        {
+            byte[] buffer = new byte[81920];
+            long total = 0;
+            int read;
+            while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                total += read;
+                if (total > maxBytes)
+                    throw new InvalidDataException("Uzak kaynaktan alınan dosya boyut sınırını aşıyor.");
+                destination.Write(buffer, 0, read);
+            }
+        }
+
+        private static string ReadBoundedText(Stream source, long maxBytes)
+        {
+            using (var ms = new MemoryStream())
+            {
+                CopyBounded(source, ms, maxBytes);
+                return Encoding.UTF8.GetString(ms.ToArray());
+            }
+        }
+
+        public static bool IsPublicHttpUri(Uri uri)
+        {
+            if (uri == null || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+                || !string.IsNullOrEmpty(uri.UserInfo))
+                return false;
+
+            var host = uri.DnsSafeHost.TrimEnd('.').ToLowerInvariant();
+            if (host == "localhost" || host.EndsWith(".localhost") || host.EndsWith(".local")
+                || host.EndsWith(".internal"))
+                return false;
+
+            IPAddress literal;
+            IPAddress[] addresses;
+            if (IPAddress.TryParse(host, out literal))
+                addresses = new[] { literal };
+            else
+            {
+                try { addresses = System.Net.Dns.GetHostAddresses(host); }
+                catch { return false; }
+            }
+
+            return addresses != null && addresses.Length > 0 && addresses.All(IsPublicAddress);
+        }
+
+        private static bool IsPublicAddress(IPAddress address)
+        {
+            if (address == null || IPAddress.IsLoopback(address)) return false;
+            if (address.IsIPv4MappedToIPv6)
+                address = address.MapToIPv4();
+
+            if (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
+            {
+                var b = address.GetAddressBytes();
+                bool unspecifiedOrV4Compatible = b.Take(12).All(x => x == 0);
+                bool documentationRange = b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x0D && b[3] == 0xB8;
+                return !unspecifiedOrV4Compatible && !documentationRange
+                    && !address.IsIPv6LinkLocal && !address.IsIPv6SiteLocal
+                    && !address.IsIPv6Multicast
+                    && (b[0] & 0xFE) != 0xFC;
+            }
+
+            if (address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
+                return false;
+
+            var bytes = address.GetAddressBytes();
+            int a = bytes[0], b4 = bytes[1];
+            if (a == 0 || a == 10 || a == 127 || a >= 224) return false;
+            if (a == 169 && b4 == 254) return false;
+            if (a == 172 && b4 >= 16 && b4 <= 31) return false;
+            if (a == 192 && (b4 == 168 || b4 == 0 || b4 == 2)) return false;
+            if (a == 100 && b4 >= 64 && b4 <= 127) return false;
+            if (a == 198 && (b4 == 18 || b4 == 19 || b4 == 51)) return false;
+            if (a == 203 && b4 == 0 && bytes[2] == 113) return false;
+            return true;
         }
 
         public static object ScrapeMediaUrl(string mediaUrl, string uploadDir)
@@ -70,6 +135,8 @@ namespace Sahtecilik.Services
                     message = "URL adresi boş olamaz."
                 };
             }
+            if (mediaUrl.Length > 2048)
+                return new { success = false, message = "URL uzunluğu izin verilen sınırı aşıyor." };
 
             string tempPath = null;
 
@@ -94,8 +161,12 @@ namespace Sahtecilik.Services
                     };
                 }
 
+                if (!IsPublicHttpUri(uri))
+                    return new { success = false, message = "Bu URL güvenli bir genel internet adresi değil." };
+
                 // EdisonTD Entegrasyonu (edisontd.nl)
-                if (uri.Host.IndexOf("edisontd.nl", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                if ((uri.Host.Equals("edisontd.nl", StringComparison.OrdinalIgnoreCase)
+                    || uri.Host.EndsWith(".edisontd.nl", StringComparison.OrdinalIgnoreCase)) &&
                     !uri.AbsolutePath.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) &&
                     !uri.AbsolutePath.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase) &&
                     !uri.AbsolutePath.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
@@ -105,7 +176,7 @@ namespace Sahtecilik.Services
 
                 var request = (HttpWebRequest)WebRequest.Create(uri);
                 ConfigureRequest(request);
-                request.AllowAutoRedirect = true;
+                request.AllowAutoRedirect = false;
                 request.Timeout = 25000;
                 request.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
                 request.Accept = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8";
@@ -123,7 +194,7 @@ namespace Sahtecilik.Services
                     using (var ms = new MemoryStream())
                     {
                         if (rs == null) throw new Exception("URL yanıt akışı boş.");
-                        rs.CopyTo(ms);
+                        CopyBounded(rs, ms, 20L * 1024 * 1024);
                         responseBytes = ms.ToArray();
                     }
                 }
@@ -139,6 +210,9 @@ namespace Sahtecilik.Services
                 // 1) PDF Dosyası ise sayfaları render et
                 if (isPdf)
                 {
+                    if (responseBytes.Length < 5 || responseBytes[0] != 0x25 || responseBytes[1] != 0x50
+                        || responseBytes[2] != 0x44 || responseBytes[3] != 0x46)
+                        return new { success = false, message = "Uzak kaynak geçerli bir PDF dosyası döndürmedi." };
                     tempPath = Path.Combine(uploadDir, $"preview_{Guid.NewGuid()}_temp.pdf");
                     File.WriteAllBytes(tempPath, responseBytes);
 
@@ -335,15 +409,18 @@ namespace Sahtecilik.Services
                 var req1 = (HttpWebRequest)WebRequest.Create("https://www.edisontd.nl/about");
                 ConfigureRequest(req1);
                 req1.CookieContainer = cookies;
+                req1.AllowAutoRedirect = false;
                 req1.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
                 req1.Accept = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8";
                 req1.Timeout = 15000;
 
                 string htmlAbout;
                 using (var res1 = (HttpWebResponse)req1.GetResponse())
-                using (var r = new StreamReader(res1.GetResponseStream(), Encoding.UTF8))
+                using (var responseStream = res1.GetResponseStream())
                 {
-                    htmlAbout = r.ReadToEnd();
+                    if (res1.ContentLength > 10L * 1024 * 1024)
+                        throw new InvalidDataException("EdisonTD yanıtı 10 MB sınırını aşıyor.");
+                    htmlAbout = ReadBoundedText(responseStream, 10L * 1024 * 1024);
                 }
 
                 var csrfMatch = Regex.Match(htmlAbout, @"name=""csrfmiddlewaretoken""\s+value=""([^""]+)""");
@@ -356,6 +433,7 @@ namespace Sahtecilik.Services
                     ConfigureRequest(req2);
                     req2.Method = "POST";
                     req2.CookieContainer = cookies;
+                    req2.AllowAutoRedirect = false;
                     req2.ContentType = "application/x-www-form-urlencoded";
                     req2.Referer = "https://www.edisontd.nl/about";
                     req2.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
@@ -375,14 +453,17 @@ namespace Sahtecilik.Services
                 var reqDoc = (HttpWebRequest)WebRequest.Create(uri);
                 ConfigureRequest(reqDoc);
                 reqDoc.CookieContainer = cookies;
+                reqDoc.AllowAutoRedirect = false;
                 reqDoc.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
                 reqDoc.Timeout = 20000;
 
                 string htmlDoc;
                 using (var resDoc = (HttpWebResponse)reqDoc.GetResponse())
-                using (var r = new StreamReader(resDoc.GetResponseStream(), Encoding.UTF8))
+                using (var responseStream = resDoc.GetResponseStream())
                 {
-                    htmlDoc = r.ReadToEnd();
+                    if (resDoc.ContentLength > 10L * 1024 * 1024)
+                        throw new InvalidDataException("EdisonTD belge sayfası 10 MB sınırını aşıyor.");
+                    htmlDoc = ReadBoundedText(responseStream, 10L * 1024 * 1024);
                 }
 
                 // Extract Country
@@ -740,16 +821,20 @@ namespace Sahtecilik.Services
 
             if (imageUrl.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
             {
-                return imageUrl;
+                return imageUrl.Length <= 28 * 1024 * 1024 ? imageUrl : null;
             }
 
             ConfigureSecurityProtocols();
 
-            var req = (HttpWebRequest)WebRequest.Create(imageUrl);
+            Uri candidateUri;
+            if (!Uri.TryCreate(imageUrl, UriKind.Absolute, out candidateUri) || !IsPublicHttpUri(candidateUri))
+                return null;
+
+            var req = (HttpWebRequest)WebRequest.Create(candidateUri);
             ConfigureRequest(req);
             req.Timeout = 6000;
             req.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
-            req.AllowAutoRedirect = true;
+            req.AllowAutoRedirect = false;
 
             using (var resp = (HttpWebResponse)req.GetResponse())
             {
@@ -758,7 +843,7 @@ namespace Sahtecilik.Services
                 using (var ms = new MemoryStream())
                 {
                     if (s == null) return null;
-                    s.CopyTo(ms);
+                    CopyBounded(s, ms, 20L * 1024 * 1024);
                     byte[] data = ms.ToArray();
                     if (data.Length < 600) return null;
 
@@ -787,6 +872,8 @@ namespace Sahtecilik.Services
 
                 var pageCountProperty = pdfDocType.GetProperty("PageCount");
                 int pageCount = Convert.ToInt32(pageCountProperty.GetValue(pdfDoc, null));
+                if (pageCount <= 0 || pageCount > 50)
+                    throw new InvalidDataException("PDF sayfa sayısı güvenli işleme sınırını aşıyor (1-50).");
 
                 for (int i = 0; i < pageCount; i++)
                 {
@@ -795,6 +882,9 @@ namespace Sahtecilik.Services
                         .Invoke(pdfDoc, new object[] { i, dpi, dpi, true }))
                     using (var ms = new MemoryStream())
                     {
+                        if (img.Width <= 0 || img.Height <= 0 || img.Width > 12000 || img.Height > 12000
+                            || (long)img.Width * img.Height > 40000000L)
+                            throw new InvalidDataException("PDF sayfa boyutları güvenli işleme sınırını aşıyor.");
                 var jpegEncoder = System.Drawing.Imaging.ImageCodecInfo.GetImageEncoders()
                     .FirstOrDefault(c => c.FormatID == System.Drawing.Imaging.ImageFormat.Jpeg.Guid);
                 if (jpegEncoder == null)
