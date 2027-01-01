@@ -253,7 +253,6 @@
     <Compile Include="ViewModels\AnalysisValidationViewModels.cs" />
     <Compile Include="ViewModels\OfflineReferencePackageViewModels.cs" />
     <Compile Include="ViewModels\InspectionViewModels.cs" />
-    <Compile Include="ViewModels\HomeSlideViewModel.cs" />
     <Compile Include="ViewModels\LoginViewModel.cs" />
     <Compile Include="ViewModels\ReferenceDocumentViewModels.cs" />
   </ItemGroup>
@@ -423,7 +422,6 @@
     <Content Include="Views\Shared\_InspectionWorkflowHeader.cshtml" />
     <Content Include="Views\Home\Dashboard.cshtml" />
     <Content Include="Views\Home\Index.cshtml" />
-    <Content Include="Views\Home\News.cshtml" />
     <Content Include="Views\ReferenceDocument\Index.cshtml" />
     <Content Include="Views\ReferenceDocument\OfflinePackages.cshtml" />
     <Content Include="Views\ReferenceDocument\CreateOfflinePackage.cshtml" />
@@ -442,8 +440,6 @@
     <Content Include="Views\Admin\Dashboard.cshtml" />
     <Content Include="Views\Admin\AuditLogs.cshtml" />
     <Content Include="Views\Admin\DocumentNavigation.cshtml" />
-    <Content Include="Views\Admin\Slides.cshtml" />
-    <Content Include="Views\Admin\SlideForm.cshtml" />
     <Content Include="Scripts\document-navigation-tracking.js" />
     <Content Include="Views\Inspection\OfficialReport.cshtml" />
     <Content Include="Scripts\tesseract\eng.traineddata.gz" />

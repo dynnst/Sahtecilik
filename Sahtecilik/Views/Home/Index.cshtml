@@ -20,20 +20,9 @@
     var recentRefs = ViewBag.RecentReferences as List<Sahtecilik.Models.ReferenceDocument>
                      ?? new List<Sahtecilik.Models.ReferenceDocument>();
 
-    var slides = ViewBag.HomeSlides as List<Sahtecilik.Models.HomeSlide>
-                 ?? new List<Sahtecilik.Models.HomeSlide>();
-
     var totalCount = ViewBag.TotalReferencesCount != null
         ? Convert.ToInt32(ViewBag.TotalReferencesCount)
         : recentRefs.Count;
-
-    // Duyuru bağlantılarında yalnızca yerel adreslere veya HTTP/HTTPS dış adreslere izin ver.
-    Func<string, bool> isSafeExternalUrl = value =>
-    {
-        Uri parsed;
-        return Uri.TryCreate(value, UriKind.Absolute, out parsed)
-               && (parsed.Scheme == Uri.UriSchemeHttp || parsed.Scheme == Uri.UriSchemeHttps);
-    };
 }
 <!DOCTYPE html>
 <html lang="tr">
@@ -77,9 +66,13 @@
             </nav>
 
             <div class="landing-hero-content">
+                <span class="landing-eyebrow">
+                    <i class="bi bi-shield-check" aria-hidden="true"></i>
+                    GÜVENLİK BELGESİ ADLİ İNCELEME PLATFORMU
+                </span>
                 <h1>Pasaport İnceleme Sistemi</h1>
                 <p class="landing-lead">
-                    Referans belgeler, şüpheli belge karşılaştırması, MRZ kontrol hanesi doğrulaması ve bulgu yönetimini tek bir kapalı ağ iş istasyonunda toplar.
+                    Referans belgeleri inceleyin, şüpheli kayıtlarla karşılaştırın ve güvenlik unsurlarını tek bir kapalı ağ iş istasyonunda değerlendirin.
                 </p>
 
                 <div class="landing-actions">
@@ -89,7 +82,7 @@
                     </a>
                     <a href="#son-referanslar" class="btn-landing-secondary">
                         <i class="bi bi-collection" aria-hidden="true"></i>
-                        Son Referanslar
+                        Referans Belgeleri
                     </a>
                 </div>
 
@@ -101,95 +94,6 @@
                 </div>
             </div>
         </section>
-
-        @if (slides.Any())
-        {
-            <section class="landing-section news-band" id="duyurular" aria-labelledby="duyuru-baslik">
-                <div class="section-heading-row">
-                    <div class="section-heading-col">
-                        <span class="section-kicker">
-                            <i class="bi bi-newspaper me-1" aria-hidden="true"></i> Duyurular
-                        </span>
-                        <h2 id="duyuru-baslik">Son haberler</h2>
-                    </div>
-
-                    @if (isAuthenticated && User.IsInRole("Admin"))
-                    {
-                        <div class="section-action-col">
-                            <a href="@Url.Action("Slides", "Admin")" class="btn-ref-all">
-                                <span>Duyuruları yönet</span>
-                                <i class="bi bi-pencil" aria-hidden="true"></i>
-                            </a>
-                        </div>
-                    }
-                </div>
-
-                <div class="nc-scene" role="region" aria-label="Duyuru carousel">
-                    <div class="nc-ring" style="--n:@slides.Count" id="nc-ring">
-                        @for (var i = 0; i < slides.Count; i++)
-                        {
-                            var slide = slides[i];
-
-                            var readUrl = (slide.LinkUrl != null && Url.IsLocalUrl(slide.LinkUrl))
-                                ? slide.LinkUrl
-                                : (isSafeExternalUrl(slide.LinkUrl)
-                                    ? slide.LinkUrl
-                                    : (!String.IsNullOrWhiteSpace(slide.Body)
-                                        ? Url.Action("News", "Home", new { id = slide.Id })
-                                        : null));
-
-                            var isExternal = isSafeExternalUrl(readUrl);
-
-                            <article class="nc-card" style="--i:@i" aria-label="Duyuru @(i + 1)">
-                                <div class="nc-card-img @(String.IsNullOrWhiteSpace(slide.ImagePath) ? "nc-card-img--empty" : "")">
-                                    @if (!String.IsNullOrWhiteSpace(slide.ImagePath))
-                                    {
-                                        <img src="@Url.Action("SlideImage", "Home", new { id = slide.Id })"
-                                             alt="@slide.Title"
-                                             loading="lazy" />
-                                    }
-                                    else
-                                    {
-                                        <i class="bi bi-newspaper" aria-hidden="true"></i>
-                                    }
-                                </div>
-
-                                <div class="nc-card-body">
-                                    <time datetime="@slide.PublishedAt.ToString("yyyy-MM-dd")">
-                                        @slide.PublishedAt.ToString("dd.MM.yyyy")
-                                    </time>
-                                    <h3>@slide.Title</h3>
-
-                                    @if (!String.IsNullOrWhiteSpace(slide.Summary))
-                                    {
-                                        <p>@slide.Summary</p>
-                                    }
-
-                                    @if (!String.IsNullOrWhiteSpace(readUrl))
-                                    {
-                                        if (isExternal)
-                                        {
-                                            <a class="nc-read"
-                                               href="@readUrl"
-                                               target="_blank"
-                                               rel="noopener noreferrer">
-                                                Devamını oku <i class="bi bi-arrow-right" aria-hidden="true"></i>
-                                            </a>
-                                        }
-                                        else
-                                        {
-                                            <a class="nc-read" href="@readUrl">
-                                                Devamını oku <i class="bi bi-arrow-right" aria-hidden="true"></i>
-                                            </a>
-                                        }
-                                    }
-                                </div>
-                            </article>
-                        }
-                    </div>
-                </div>
-            </section>
-        }
 
         <section class="landing-section recent-refs-strip" id="son-referanslar">
             <div class="section-heading-row">
