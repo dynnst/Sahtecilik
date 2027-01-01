@@ -13,8 +13,9 @@ namespace Sahtecilik.Services
             get
             {
                 // 1. CEZAM projesinde kullanılan ExternalFileStorageRoot öncelikli okunur
-                var configured = ConfigurationManager.AppSettings["ExternalFileStorageRoot"]
-                                 ?? ConfigurationManager.AppSettings["UploadStorageRoot"];
+                var configured = ConfigurationManager.AppSettings["ExternalFileStorageRoot"];
+                if (string.IsNullOrWhiteSpace(configured))
+                    configured = ConfigurationManager.AppSettings["UploadStorageRoot"];
                 if (!string.IsNullOrWhiteSpace(configured))
                 {
                     try
