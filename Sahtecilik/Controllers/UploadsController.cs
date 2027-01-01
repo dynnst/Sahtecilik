@@ -54,11 +54,8 @@ namespace Sahtecilik.Controllers
                     if (!User.IsInRole("Admin"))
                     {
                         var sicil = User.Identity.Name ?? string.Empty;
-                        var fullName = (Session?["UserFullName"] ?? sicil).ToString();
                         bool owner = !string.IsNullOrWhiteSpace(inspection.OperatorSicil)
-                            ? string.Equals(inspection.OperatorSicil, sicil, StringComparison.OrdinalIgnoreCase)
-                            : string.Equals(inspection.OperatorName, fullName, StringComparison.OrdinalIgnoreCase)
-                                || string.Equals(inspection.OperatorName, sicil, StringComparison.OrdinalIgnoreCase);
+                            && string.Equals(inspection.OperatorSicil, sicil, StringComparison.OrdinalIgnoreCase);
                         if (!owner)
                             return new HttpStatusCodeResult(403, "Bu inceleme görseline erişim yetkiniz bulunmuyor.");
                     }
