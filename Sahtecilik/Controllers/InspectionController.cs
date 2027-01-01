@@ -2813,7 +2813,7 @@ namespace Sahtecilik.Controllers
             catch (Exception ex)
             {
                 System.Diagnostics.Trace.WriteLine("Base64 save error: " + ex.Message);
-                return null;
+                throw new InvalidOperationException("Base64 görsel kaydedilemedi veya doğrulanamadı.", ex);
             }
         }
 
