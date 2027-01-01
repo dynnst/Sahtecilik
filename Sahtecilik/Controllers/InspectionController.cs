@@ -223,11 +223,15 @@ namespace Sahtecilik.Controllers
                 if (activeCase != null && CanAccessInspection(activeCase))
                 {
                     activeRef = _referenceDocumentService.GetByIdWithRegions(activeCase.ReferenceDocumentId);
+                    if (activeRef != null && !CanViewRefDoc(activeRef))
+                        activeRef = null;
                 }
             }
             else if (referenceDocumentId.HasValue && referenceDocumentId.Value > 0)
             {
                 activeRef = _referenceDocumentService.GetByIdWithRegions(referenceDocumentId.Value);
+                if (activeRef != null && !CanViewRefDoc(activeRef))
+                    activeRef = null;
                 activeCase = null;
             }
             else if (recentCases.Any())
@@ -236,6 +240,8 @@ namespace Sahtecilik.Controllers
                 if (activeCase != null)
                 {
                     activeRef = _referenceDocumentService.GetByIdWithRegions(activeCase.ReferenceDocumentId);
+                    if (activeRef != null && !CanViewRefDoc(activeRef))
+                        activeRef = null;
                 }
             }
 
@@ -718,9 +724,9 @@ namespace Sahtecilik.Controllers
             }
 
             var refDocForValidation = _referenceDocumentService.GetById(vm.ReferenceDocumentId);
-            if (refDocForValidation == null)
+            if (refDocForValidation == null || !CanViewRefDoc(refDocForValidation))
             {
-                TempData["ErrorMessage"] = "Referans belge bulunamadı.";
+                TempData["ErrorMessage"] = "Referans belge bulunamadı veya bu belgeye erişim yetkiniz yok.";
                 return RedirectToAction("Index");
             }
 
@@ -1180,6 +1186,11 @@ namespace Sahtecilik.Controllers
                 TempData["ErrorMessage"] = $"İncelemeye ait referans belge (ID: {inspection.ReferenceDocumentId}) bulunamadı.";
                 return RedirectToAction("History");
             }
+            if (!CanViewRefDoc(refDoc))
+            {
+                Response.StatusCode = 403;
+                return View("~/Views/Shared/Unauthorized.cshtml");
+            }
 
             var vm = new ComparisonViewModel
             {
@@ -1266,6 +1277,11 @@ namespace Sahtecilik.Controllers
             {
                 TempData["ErrorMessage"] = "İncelemeye bağlı referans belge bulunamadı.";
                 return RedirectToAction("History");
+            }
+            if (!CanViewRefDoc(refDoc))
+            {
+                Response.StatusCode = 403;
+                return View("~/Views/Shared/Unauthorized.cshtml");
             }
             string subVis = MapVirtualToPhysical(inspection.SubmittedImagePath);
             string refVis = refDoc != null ? MapVirtualToPhysical(refDoc.VisibleImagePath) : null;
@@ -1564,7 +1580,9 @@ namespace Sahtecilik.Controllers
                 // return Json(pdfForensics);
 
                 var refDoc = _referenceDocumentService.GetByIdWithRegions(inspection.ReferenceDocumentId);
-                string refVis = MapVirtualToPhysical(refDoc?.VisibleImagePath);
+                if (refDoc == null || !CanViewRefDoc(refDoc))
+                    return Json(new { success = false, error = "Referans belgeyi görüntüleme yetkiniz yok." }, JsonRequestBehavior.AllowGet);
+                string refVis = MapVirtualToPhysical(refDoc.VisibleImagePath);
                 string refUv = MapVirtualToPhysical(refDoc?.UvImagePath);
                 string refIr = MapVirtualToPhysical(refDoc?.IrImagePath);
                 string subVis = MapVirtualToPhysical(inspection.SubmittedImagePath);
