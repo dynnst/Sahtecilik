@@ -615,21 +615,21 @@ namespace Sahtecilik.Controllers
                         documentType = refDoc.DocumentType,
                         country = refDoc.Country,
                         description = refDoc.Description,
-                        visUrl = !string.IsNullOrEmpty(refDoc.VisibleImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = refDoc.Id, layer = "vis" }) : null,
-                        uvUrl = !string.IsNullOrEmpty(refDoc.UvImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = refDoc.Id, layer = "uv" }) : null,
-                        irUrl = !string.IsNullOrEmpty(refDoc.IrImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = refDoc.Id, layer = "ir" }) : null,
-                        watermarkUrl = !string.IsNullOrEmpty(refDoc.WatermarkImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = refDoc.Id, layer = "watermark" }) : null,
-                        microUrl = !string.IsNullOrEmpty(refDoc.MicroPrintImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = refDoc.Id, layer = "micro" }) : null
-                        ,additionalLayers = refDoc.AdditionalImages == null ? new object[0] : refDoc.AdditionalImages.Select(x => new { key = x.ChannelType.ToString(), title = x.Title, url = Url.Action("Image", "ReferenceDocument", new { id = refDoc.Id, layer = "extra_" + x.Id }) }).ToArray()
+                        visUrl = !string.IsNullOrEmpty(refDoc.VisibleImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = refDoc.Id, layer = "vis", ssoToken = Request.QueryString["ssoToken"] }) : null,
+                        uvUrl = !string.IsNullOrEmpty(refDoc.UvImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = refDoc.Id, layer = "uv", ssoToken = Request.QueryString["ssoToken"] }) : null,
+                        irUrl = !string.IsNullOrEmpty(refDoc.IrImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = refDoc.Id, layer = "ir", ssoToken = Request.QueryString["ssoToken"] }) : null,
+                        watermarkUrl = !string.IsNullOrEmpty(refDoc.WatermarkImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = refDoc.Id, layer = "watermark", ssoToken = Request.QueryString["ssoToken"] }) : null,
+                        microUrl = !string.IsNullOrEmpty(refDoc.MicroPrintImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = refDoc.Id, layer = "micro", ssoToken = Request.QueryString["ssoToken"] }) : null
+                        ,additionalLayers = refDoc.AdditionalImages == null ? new object[0] : refDoc.AdditionalImages.Select(x => new { key = x.ChannelType.ToString(), title = x.Title, url = Url.Action("Image", "ReferenceDocument", new { id = refDoc.Id, layer = "extra_" + x.Id, ssoToken = Request.QueryString["ssoToken"] }) }).ToArray()
                     },
                     submitted = new
                     {
-                        visUrl = !string.IsNullOrEmpty(inspection.SubmittedImagePath) ? Url.Action("Image", "Inspection", new { inspectionId = inspection.Id, path = inspection.SubmittedImagePath }) : null,
-                        uvUrl = !string.IsNullOrEmpty(inspection.SubmittedUvImagePath) ? Url.Action("Image", "Inspection", new { inspectionId = inspection.Id, path = inspection.SubmittedUvImagePath }) : null,
-                        irUrl = !string.IsNullOrEmpty(inspection.SubmittedIrImagePath) ? Url.Action("Image", "Inspection", new { inspectionId = inspection.Id, path = inspection.SubmittedIrImagePath }) : null,
-                        watermarkUrl = !string.IsNullOrEmpty(inspection.SubmittedWatermarkImagePath) ? Url.Action("Image", "Inspection", new { inspectionId = inspection.Id, path = inspection.SubmittedWatermarkImagePath }) : null,
-                        microUrl = !string.IsNullOrEmpty(inspection.SubmittedMicroPrintImagePath) ? Url.Action("Image", "Inspection", new { inspectionId = inspection.Id, path = inspection.SubmittedMicroPrintImagePath }) : null
-                        ,additionalLayers = inspection.AdditionalImages == null ? new object[0] : inspection.AdditionalImages.Select(x => new { key = x.LayerKey, title = x.LayerName, url = Url.Action("Image", "Inspection", new { inspectionId = inspection.Id, path = x.ImagePath }) }).ToArray()
+                        visUrl = !string.IsNullOrEmpty(inspection.SubmittedImagePath) ? Url.Action("Image", "Inspection", new { inspectionId = inspection.Id, path = inspection.SubmittedImagePath, ssoToken = Request.QueryString["ssoToken"] }) : null,
+                        uvUrl = !string.IsNullOrEmpty(inspection.SubmittedUvImagePath) ? Url.Action("Image", "Inspection", new { inspectionId = inspection.Id, path = inspection.SubmittedUvImagePath, ssoToken = Request.QueryString["ssoToken"] }) : null,
+                        irUrl = !string.IsNullOrEmpty(inspection.SubmittedIrImagePath) ? Url.Action("Image", "Inspection", new { inspectionId = inspection.Id, path = inspection.SubmittedIrImagePath, ssoToken = Request.QueryString["ssoToken"] }) : null,
+                        watermarkUrl = !string.IsNullOrEmpty(inspection.SubmittedWatermarkImagePath) ? Url.Action("Image", "Inspection", new { inspectionId = inspection.Id, path = inspection.SubmittedWatermarkImagePath, ssoToken = Request.QueryString["ssoToken"] }) : null,
+                        microUrl = !string.IsNullOrEmpty(inspection.SubmittedMicroPrintImagePath) ? Url.Action("Image", "Inspection", new { inspectionId = inspection.Id, path = inspection.SubmittedMicroPrintImagePath, ssoToken = Request.QueryString["ssoToken"] }) : null
+                        ,additionalLayers = inspection.AdditionalImages == null ? new object[0] : inspection.AdditionalImages.Select(x => new { key = x.LayerKey, title = x.LayerName, url = Url.Action("Image", "Inspection", new { inspectionId = inspection.Id, path = x.ImagePath, ssoToken = Request.QueryString["ssoToken"] }) }).ToArray()
                     },
                     verdict = new
                     {
@@ -2495,11 +2495,11 @@ namespace Sahtecilik.Controllers
                     hasIr = !string.IsNullOrEmpty(d.IrImagePath),
                     hasWatermark = !string.IsNullOrEmpty(d.WatermarkImagePath),
                     hasMicro = !string.IsNullOrEmpty(d.MicroPrintImagePath),
-                    visUrl = !string.IsNullOrEmpty(d.VisibleImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = d.Id, layer = "vis" }) : null,
-                    uvUrl = !string.IsNullOrEmpty(d.UvImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = d.Id, layer = "uv" }) : null,
-                    irUrl = !string.IsNullOrEmpty(d.IrImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = d.Id, layer = "ir" }) : null,
-                    watermarkUrl = !string.IsNullOrEmpty(d.WatermarkImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = d.Id, layer = "watermark" }) : null,
-                    microUrl = !string.IsNullOrEmpty(d.MicroPrintImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = d.Id, layer = "microprint" }) : null,
+                    visUrl = !string.IsNullOrEmpty(d.VisibleImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = d.Id, layer = "vis", ssoToken = Request.QueryString["ssoToken"] }) : null,
+                    uvUrl = !string.IsNullOrEmpty(d.UvImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = d.Id, layer = "uv", ssoToken = Request.QueryString["ssoToken"] }) : null,
+                    irUrl = !string.IsNullOrEmpty(d.IrImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = d.Id, layer = "ir", ssoToken = Request.QueryString["ssoToken"] }) : null,
+                    watermarkUrl = !string.IsNullOrEmpty(d.WatermarkImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = d.Id, layer = "watermark", ssoToken = Request.QueryString["ssoToken"] }) : null,
+                    microUrl = !string.IsNullOrEmpty(d.MicroPrintImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = d.Id, layer = "microprint", ssoToken = Request.QueryString["ssoToken"] }) : null,
                     regionCount = d.Regions != null ? d.Regions.Count : 0
                 }).ToList();
 
@@ -2529,11 +2529,11 @@ namespace Sahtecilik.Controllers
                     documentType = doc.DocumentType,
                     country = doc.Country,
                     description = doc.Description,
-                    visUrl = !string.IsNullOrEmpty(doc.VisibleImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = doc.Id, layer = "vis" }) : null,
-                    uvUrl = !string.IsNullOrEmpty(doc.UvImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = doc.Id, layer = "uv" }) : null,
-                    irUrl = !string.IsNullOrEmpty(doc.IrImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = doc.Id, layer = "ir" }) : null,
-                    watermarkUrl = !string.IsNullOrEmpty(doc.WatermarkImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = doc.Id, layer = "watermark" }) : null,
-                    microUrl = !string.IsNullOrEmpty(doc.MicroPrintImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = doc.Id, layer = "micro" }) : null,
+                    visUrl = !string.IsNullOrEmpty(doc.VisibleImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = doc.Id, layer = "vis", ssoToken = Request.QueryString["ssoToken"] }) : null,
+                    uvUrl = !string.IsNullOrEmpty(doc.UvImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = doc.Id, layer = "uv", ssoToken = Request.QueryString["ssoToken"] }) : null,
+                    irUrl = !string.IsNullOrEmpty(doc.IrImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = doc.Id, layer = "ir", ssoToken = Request.QueryString["ssoToken"] }) : null,
+                    watermarkUrl = !string.IsNullOrEmpty(doc.WatermarkImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = doc.Id, layer = "watermark", ssoToken = Request.QueryString["ssoToken"] }) : null,
+                    microUrl = !string.IsNullOrEmpty(doc.MicroPrintImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = doc.Id, layer = "micro", ssoToken = Request.QueryString["ssoToken"] }) : null,
                     regions = (doc.Regions ?? new List<DocumentRegion>()).Select(r => new
                     {
                         id = r.Id,
