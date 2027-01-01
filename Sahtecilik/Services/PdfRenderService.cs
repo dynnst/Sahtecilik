@@ -240,8 +240,13 @@ namespace Sahtecilik.Services
                     || (a == 203 && b == 0 && c == 113) || a >= 224;
             }
 
-            return address.AddressFamily == AddressFamily.InterNetworkV6
-                && (bytes[0] & 0xFE) == 0xFC; // IPv6 unique-local range fc00::/7
+            if (address.AddressFamily == AddressFamily.InterNetworkV6)
+            {
+                bool documentationRange = bytes[0] == 0x20 && bytes[1] == 0x01
+                    && bytes[2] == 0x0D && bytes[3] == 0xB8;
+                return documentationRange || (bytes[0] & 0xFE) == 0xFC; // documentation and unique-local ranges
+            }
+            return false;
         }
 
         /// <summary>
