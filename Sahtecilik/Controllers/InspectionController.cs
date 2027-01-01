@@ -1327,7 +1327,7 @@ namespace Sahtecilik.Controllers
                 Inspection = inspection,
                 ReferenceDocument = refDoc,
                 SubmittedImageUrl = !string.IsNullOrWhiteSpace(inspection.SubmittedImagePath)
-                    ? Url.Action("Image", "Inspection", new { path = inspection.SubmittedImagePath })
+                    ? Url.Action("Image", "Inspection", new { inspectionId = inspection.Id, path = inspection.SubmittedImagePath, ssoToken = Request.QueryString["ssoToken"] })
                     : null,
                 MrzResult = mrzResult
             };
@@ -2499,7 +2499,7 @@ namespace Sahtecilik.Controllers
                     uvUrl = !string.IsNullOrEmpty(d.UvImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = d.Id, layer = "uv", ssoToken = Request.QueryString["ssoToken"] }) : null,
                     irUrl = !string.IsNullOrEmpty(d.IrImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = d.Id, layer = "ir", ssoToken = Request.QueryString["ssoToken"] }) : null,
                     watermarkUrl = !string.IsNullOrEmpty(d.WatermarkImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = d.Id, layer = "watermark", ssoToken = Request.QueryString["ssoToken"] }) : null,
-                    microUrl = !string.IsNullOrEmpty(d.MicroPrintImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = d.Id, layer = "microprint", ssoToken = Request.QueryString["ssoToken"] }) : null,
+                    microUrl = !string.IsNullOrEmpty(d.MicroPrintImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = d.Id, layer = "micro", ssoToken = Request.QueryString["ssoToken"] }) : null,
                     regionCount = d.Regions != null ? d.Regions.Count : 0
                 }).ToList();
 
