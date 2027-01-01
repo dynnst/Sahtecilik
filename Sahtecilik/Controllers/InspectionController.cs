@@ -615,11 +615,11 @@ namespace Sahtecilik.Controllers
                         documentType = refDoc.DocumentType,
                         country = refDoc.Country,
                         description = refDoc.Description,
-                        visUrl = !string.IsNullOrEmpty(refDoc.VisibleImagePath) ? Url.Content(refDoc.VisibleImagePath) : null,
-                        uvUrl = !string.IsNullOrEmpty(refDoc.UvImagePath) ? Url.Content(refDoc.UvImagePath) : null,
-                        irUrl = !string.IsNullOrEmpty(refDoc.IrImagePath) ? Url.Content(refDoc.IrImagePath) : null,
-                        watermarkUrl = !string.IsNullOrEmpty(refDoc.WatermarkImagePath) ? Url.Content(refDoc.WatermarkImagePath) : null,
-                        microUrl = !string.IsNullOrEmpty(refDoc.MicroPrintImagePath) ? Url.Content(refDoc.MicroPrintImagePath) : null
+                        visUrl = !string.IsNullOrEmpty(refDoc.VisibleImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = refDoc.Id, layer = "vis" }) : null,
+                        uvUrl = !string.IsNullOrEmpty(refDoc.UvImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = refDoc.Id, layer = "uv" }) : null,
+                        irUrl = !string.IsNullOrEmpty(refDoc.IrImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = refDoc.Id, layer = "ir" }) : null,
+                        watermarkUrl = !string.IsNullOrEmpty(refDoc.WatermarkImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = refDoc.Id, layer = "watermark" }) : null,
+                        microUrl = !string.IsNullOrEmpty(refDoc.MicroPrintImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = refDoc.Id, layer = "microprint" }) : null
                         ,additionalLayers = refDoc.AdditionalImages == null ? new object[0] : refDoc.AdditionalImages.Select(x => new { key = x.ChannelType.ToString(), title = x.Title, url = Url.Content(x.ImagePath) }).ToArray()
                     },
                     submitted = new
@@ -2488,11 +2488,11 @@ namespace Sahtecilik.Controllers
                     hasIr = !string.IsNullOrEmpty(d.IrImagePath),
                     hasWatermark = !string.IsNullOrEmpty(d.WatermarkImagePath),
                     hasMicro = !string.IsNullOrEmpty(d.MicroPrintImagePath),
-                    visUrl = !string.IsNullOrEmpty(d.VisibleImagePath) ? Url.Content(d.VisibleImagePath) : null,
-                    uvUrl = !string.IsNullOrEmpty(d.UvImagePath) ? Url.Content(d.UvImagePath) : null,
-                    irUrl = !string.IsNullOrEmpty(d.IrImagePath) ? Url.Content(d.IrImagePath) : null,
-                    watermarkUrl = !string.IsNullOrEmpty(d.WatermarkImagePath) ? Url.Content(d.WatermarkImagePath) : null,
-                    microUrl = !string.IsNullOrEmpty(d.MicroPrintImagePath) ? Url.Content(d.MicroPrintImagePath) : null,
+                    visUrl = !string.IsNullOrEmpty(d.VisibleImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = d.Id, layer = "vis" }) : null,
+                    uvUrl = !string.IsNullOrEmpty(d.UvImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = d.Id, layer = "uv" }) : null,
+                    irUrl = !string.IsNullOrEmpty(d.IrImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = d.Id, layer = "ir" }) : null,
+                    watermarkUrl = !string.IsNullOrEmpty(d.WatermarkImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = d.Id, layer = "watermark" }) : null,
+                    microUrl = !string.IsNullOrEmpty(d.MicroPrintImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = d.Id, layer = "microprint" }) : null,
                     regionCount = d.Regions != null ? d.Regions.Count : 0
                 }).ToList();
 
