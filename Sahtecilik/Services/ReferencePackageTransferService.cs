@@ -21,6 +21,10 @@ namespace Sahtecilik.Services
         public const string PackageExtension = ".refpkg";
         public const string ManifestFileName = "manifest.json";
         public const string RegionsFileName = "regions.json";
+        private const long MaxPackageBytes = 50L * 1024 * 1024;
+        private const long MaxEntryBytes = 20L * 1024 * 1024;
+        private const long MaxExpandedBytes = 100L * 1024 * 1024;
+        private const int MaxArchiveEntries = 100;
 
         /// <summary>
         /// Tekil bir referans belgeyi tüm spektral katmanları ve adli inceleme bölgeleriyle birlikte .refpkg olarak paketler.
@@ -170,9 +174,11 @@ namespace Sahtecilik.Services
         {
             if (packageStream == null) throw new ArgumentNullException(nameof(packageStream));
             if (dbContext == null) throw new ArgumentNullException(nameof(dbContext));
+            ValidatePackageStream(packageStream);
 
             using (var archive = new ZipArchive(packageStream, ZipArchiveMode.Read, true, Encoding.UTF8))
             {
+                ValidateArchiveEntries(archive);
                 var manifestEntry = archive.GetEntry(ManifestFileName);
                 if (manifestEntry == null)
                 {
@@ -328,9 +334,11 @@ namespace Sahtecilik.Services
         public static object ExtractPackageForPreview(Stream packageStream)
         {
             if (packageStream == null) throw new ArgumentNullException(nameof(packageStream));
+            ValidatePackageStream(packageStream);
 
             using (var archive = new ZipArchive(packageStream, ZipArchiveMode.Read, true, Encoding.UTF8))
             {
+                ValidateArchiveEntries(archive);
                 var manifestEntry = archive.GetEntry(ManifestFileName);
                 if (manifestEntry == null)
                 {
@@ -394,21 +402,36 @@ namespace Sahtecilik.Services
             if (string.IsNullOrWhiteSpace(entryName)) return null;
 
             var entry = archive.GetEntry(entryName);
-            if (entry == null) return null;
+            if (entry == null || entry.Length <= 0 || entry.Length > MaxEntryBytes) return null;
 
-            string ext = Path.GetExtension(entryName);
-            if (string.IsNullOrWhiteSpace(ext)) ext = ".jpg";
+            string ext = Path.GetExtension(entryName).ToLowerInvariant();
+            string[] allowed = { ".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp" };
+            if (!allowed.Contains(ext))
+                throw new InvalidDataException("Paket içinde izin verilmeyen görsel uzantısı var.");
 
-            string fileName = $"ref_{prefix}_{Guid.NewGuid():N}{ext}";
+            string safePrefix = CleanFileName(prefix);
+            string fileName = $"ref_{safePrefix}_{Guid.NewGuid():N}{ext}";
             string fullPath = Path.Combine(uploadDir, fileName);
 
-            using (var entryStream = entry.Open())
-            using (var fileStream = File.Create(fullPath))
+            try
             {
-                entryStream.CopyTo(fileStream);
-            }
+                using (var entryStream = entry.Open())
+                using (var fileStream = File.Create(fullPath))
+                    CopyBounded(entryStream, fileStream, MaxEntryBytes);
 
-            return UploadStorage.ToUploadsVirtualPath("References", fileName);
+                using (var image = ProtectedReferenceImageService.LoadBitmapSafe(fullPath))
+                {
+                    if (image == null)
+                        throw new InvalidDataException("Paket içindeki dosya geçerli veya güvenli bir görsel değil.");
+                }
+
+                return UploadStorage.ToUploadsVirtualPath("References", fileName);
+            }
+            catch
+            {
+                try { if (File.Exists(fullPath)) File.Delete(fullPath); } catch { }
+                throw;
+            }
         }
 
         private static string ExtractEntryAsBase64(ZipArchive archive, string entryName)
@@ -417,14 +440,54 @@ namespace Sahtecilik.Services
 
             var entry = archive.GetEntry(entryName);
             if (entry == null) return null;
+            if (entry.Length <= 0 || entry.Length > MaxEntryBytes)
+                throw new InvalidDataException("Paket içindeki görsel boyutu izin verilen sınırı aşıyor.");
 
             using (var ms = new MemoryStream())
             {
-                using (var s = entry.Open())
-                {
-                    s.CopyTo(ms);
-                }
+                using (var source = entry.Open())
+                    CopyBounded(source, ms, MaxEntryBytes);
                 return Convert.ToBase64String(ms.ToArray());
+            }
+        }
+
+        private static void ValidatePackageStream(Stream stream)
+        {
+            if (stream.CanSeek && (stream.Length - stream.Position) > MaxPackageBytes)
+                throw new InvalidDataException("Referans paketi 50 MB sınırını aşıyor.");
+        }
+
+        private static void ValidateArchiveEntries(ZipArchive archive)
+        {
+            if (archive.Entries.Count == 0 || archive.Entries.Count > MaxArchiveEntries)
+                throw new InvalidDataException("Paket içindeki dosya sayısı izin verilen sınırın dışında.");
+
+            long expanded = 0;
+            foreach (var entry in archive.Entries)
+            {
+                if (entry.Length < 0 || entry.Length > MaxEntryBytes)
+                    throw new InvalidDataException("Paket içindeki bir dosya 20 MB sınırını aşıyor.");
+                expanded += entry.Length;
+                if (expanded > MaxExpandedBytes)
+                    throw new InvalidDataException("Paketin açılmış toplam boyutu 100 MB sınırını aşıyor.");
+                if (entry.CompressedLength == 0 && entry.Length > 0)
+                    throw new InvalidDataException("Geçersiz sıkıştırılmış dosya girdisi.");
+                if (entry.CompressedLength > 0 && entry.Length / Math.Max(1L, entry.CompressedLength) > 1000)
+                    throw new InvalidDataException("Paketin sıkıştırma oranı güvenli sınırı aşıyor.");
+            }
+        }
+
+        private static void CopyBounded(Stream source, Stream destination, long maxBytes)
+        {
+            byte[] buffer = new byte[81920];
+            long total = 0;
+            int read;
+            while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                total += read;
+                if (total > maxBytes)
+                    throw new InvalidDataException("Açılan dosya izin verilen boyut sınırını aşıyor.");
+                destination.Write(buffer, 0, read);
             }
         }
 
