@@ -287,7 +287,7 @@ namespace Sahtecilik.Services
             {
                 TechniqueId = "UV_FLUORESCENCE",
                 Title = "UV floresans deseni",
-                Description = "UV kanalında parlak alan oranı ve desen tutarlılığı — güvenlik mürekkebi ve floresan özellikler."
+                Description = "UV görüntüsünde parlak piksel oranı için heuristik benzerlik göstergesi. Dalga boyu, pozlama ve kamera profili kalibre edilmeden OBA veya floresan mürekkep doğrulaması değildir."
             };
             double br = BrightFraction(refB, 0.55);
             double bs = BrightFraction(subB, 0.55);
@@ -296,7 +296,7 @@ namespace Sahtecilik.Services
             if (Math.Abs(br - bs) > 0.08)
                 r.Findings.Add($"UV parlak alan oranı farklı (ref %{br * 100:F1}, incelenen %{bs * 100:F1}). Floresan mürekkep eksikliği veya farklı kağıt.");
             if (!r.Findings.Any())
-                r.Findings.Add("UV floresans profili referansla uyumlu.");
+                r.Findings.Add("UV parlaklık vekil ölçümü referansla benzer; floresan özellikler kalibre edilmiş UV kaynağı ve fiziksel kontrolle doğrulanmalıdır.");
             return r;
         }
 
@@ -306,7 +306,7 @@ namespace Sahtecilik.Services
             {
                 TechniqueId = "IR_ABSORPTION",
                 Title = "IR geçirgenlik deseni",
-                Description = "Kızılötesi görünümde emilim blokları — IR mürekkep, güvenlik filamentleri."
+                Description = "IR görüntüsündeki koyu piksel oranı için heuristik benzerlik göstergesi. Sensör ve dalga boyu kalibrasyonu olmadan IR mürekkep veya güvenlik ipliği doğrulaması değildir."
             };
             double dr = DarkFraction(refB, 0.45);
             double ds = DarkFraction(subB, 0.45);
@@ -315,7 +315,7 @@ namespace Sahtecilik.Services
             if (Math.Abs(dr - ds) > 0.08)
                 r.Findings.Add($"IR koyu alan oranı farklı (ref %{dr * 100:F1}, incelenen %{ds * 100:F1}). IR özellikli baskı veya kağıt farkı.");
             if (!r.Findings.Any())
-                r.Findings.Add("IR desen referansla uyumlu.");
+                r.Findings.Add("IR koyuluk vekil ölçümü referansla benzer; IR mürekkep ve güvenlik ipliği fiziksel/kalibre edilmiş incelemeyle doğrulanmalıdır.");
             return r;
         }
 
