@@ -555,4 +555,6 @@
     window.addEventListener('beforeunload', function () {
         if (rafId) window.cancelAnimationFrame(rafId);
     });
+
+    // Eski news slider JS kaldırıldı — artık saf CSS 3D carousel kullanılıyor
 })();

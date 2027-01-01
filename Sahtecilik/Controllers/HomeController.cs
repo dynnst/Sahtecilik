@@ -54,7 +54,72 @@ namespace Sahtecilik.Controllers
                 ViewBag.TotalReferencesCount = 0;
             }
 
+            ViewBag.HomeSlides = LoadPublishedSlides();
             return View();
+        }
+
+        [AllowAnonymous]
+        public ActionResult News(int id)
+        {
+            try
+            {
+                Db.EnsureHomeSlides();
+                var slide = Db.HomeSlides.FirstOrDefault(s => s.Id == id && s.IsPublished);
+                if (slide == null)
+                    return HttpNotFound();
+                return View(slide);
+            }
+            catch
+            {
+                return HttpNotFound();
+            }
+        }
+
+        [AllowAnonymous]
+        public ActionResult SlideImage(int id)
+        {
+            try
+            {
+                Db.EnsureHomeSlides();
+                var slide = Db.HomeSlides.FirstOrDefault(s => s.Id == id);
+                if (slide == null || string.IsNullOrWhiteSpace(slide.ImagePath))
+                    return HttpNotFound();
+                if (!slide.IsPublished && !(User.Identity.IsAuthenticated && User.IsInRole(AppRoles.Admin)))
+                    return HttpNotFound();
+
+                var physicalPath = UploadStorage.TryMapUploadsVirtualPath(
+                    slide.ImagePath,
+                    vp => Server.MapPath("~" + (vp.StartsWith("/") ? vp : "/" + vp)));
+
+                if (string.IsNullOrWhiteSpace(physicalPath))
+                    return HttpNotFound();
+
+                Response.Cache.SetCacheability(System.Web.HttpCacheability.Public);
+                Response.Cache.SetMaxAge(TimeSpan.FromHours(6));
+                return File(physicalPath, UploadStorage.GetContentType(physicalPath));
+            }
+            catch
+            {
+                return HttpNotFound();
+            }
+        }
+
+        private List<HomeSlide> LoadPublishedSlides()
+        {
+            try
+            {
+                Db.EnsureHomeSlides();
+                return Db.HomeSlides
+                    .Where(s => s.IsPublished)
+                    .OrderBy(s => s.SortOrder)
+                    .ThenByDescending(s => s.PublishedAt)
+                    .Take(8)
+                    .ToList();
+            }
+            catch
+            {
+                return new List<HomeSlide>();
+            }
         }
 
         /// <summary>

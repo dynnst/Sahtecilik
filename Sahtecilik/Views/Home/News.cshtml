@@ -1,0 +1,54 @@
+@model Sahtecilik.Models.HomeSlide
+@{
+    ViewBag.Title = Model.Title;
+    Layout = null;
+    var hasImage = !string.IsNullOrWhiteSpace(Model.ImagePath);
+}
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@Model.Title</title>
+    <link rel="stylesheet" href="@Url.Content("~/Content/bootstrap-icons.min.css")" />
+    <link rel="stylesheet" href="@Url.Content("~/Content/home-landing.css")" />
+</head>
+<body class="landing-body">
+    <main class="landing-page">
+        <header class="news-topbar">
+            <a class="news-back" href="@Url.Action("Index", "Home")#duyurular">
+                <i class="bi bi-arrow-left"></i>
+                Anasayfa
+            </a>
+            <time datetime="@Model.PublishedAt.ToString("yyyy-MM-dd")">@Model.PublishedAt.ToString("dd.MM.yyyy")</time>
+        </header>
+        <article class="news-article">
+            @if (hasImage)
+            {
+                <img class="news-article-image" src="@Url.Action("SlideImage", "Home", new { id = Model.Id })" alt="" />
+            }
+            <p class="section-kicker">Duyuru</p>
+            <h1>@Model.Title</h1>
+            <p class="news-article-lead">@Model.Summary</p>
+            @if (!string.IsNullOrWhiteSpace(Model.Body))
+            {
+                <div class="news-article-body">@Model.Body</div>
+            }
+            @if (!string.IsNullOrWhiteSpace(Model.LinkUrl))
+            {
+                var external = Model.LinkUrl.StartsWith("http", System.StringComparison.OrdinalIgnoreCase);
+                <p>
+                    @if (external)
+                    {
+                        <a class="btn-landing-primary news-article-link" href="@Model.LinkUrl" target="_blank" rel="noopener noreferrer">Bağlantıyı aç</a>
+                    }
+                    else
+                    {
+                        <a class="btn-landing-primary news-article-link" href="@Model.LinkUrl">Bağlantıyı aç</a>
+                    }
+                </p>
+            }
+        </article>
+    </main>
+</body>
+</html>

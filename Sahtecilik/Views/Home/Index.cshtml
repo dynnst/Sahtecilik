@@ -1,27 +1,48 @@
+@using System
 @using System.Collections.Generic
 @using System.Linq
 @{
     ViewBag.Title = "Pasaport İnceleme Sistemi";
     Layout = null;
+
     var isAuthenticated = Request.IsAuthenticated;
     var primaryUrl = isAuthenticated
         ? Url.Action("Dashboard", "Home")
         : Url.Action("Login", "Account");
     var primaryText = isAuthenticated ? "Kontrol Paneline Git" : "Sisteme Giriş Yap";
-    var displayName = "Kullanıcı";
-    if (Session["UserFullName"] != null)
+
+    var displayName = Convert.ToString(Session["UserFullName"]);
+    if (String.IsNullOrWhiteSpace(displayName))
     {
-        displayName = Session["UserFullName"].ToString();
+        displayName = "Kullanıcı";
     }
-    var recentRefs = ViewBag.RecentReferences as List<Sahtecilik.Models.ReferenceDocument>;
-    int totalCount = ViewBag.TotalReferencesCount != null ? (int)ViewBag.TotalReferencesCount : (recentRefs != null ? recentRefs.Count : 0);
+
+    var recentRefs = ViewBag.RecentReferences as List<Sahtecilik.Models.ReferenceDocument>
+                     ?? new List<Sahtecilik.Models.ReferenceDocument>();
+
+    var slides = ViewBag.HomeSlides as List<Sahtecilik.Models.HomeSlide>
+                 ?? new List<Sahtecilik.Models.HomeSlide>();
+
+    var totalCount = ViewBag.TotalReferencesCount != null
+        ? Convert.ToInt32(ViewBag.TotalReferencesCount)
+        : recentRefs.Count;
+
+    // Duyuru bağlantılarında yalnızca yerel adreslere veya HTTP/HTTPS dış adreslere izin ver.
+    Func<string, bool> isSafeExternalUrl = value =>
+    {
+        Uri parsed;
+        return Uri.TryCreate(value, UriKind.Absolute, out parsed)
+               && (parsed.Scheme == Uri.UriSchemeHttp || parsed.Scheme == Uri.UriSchemeHttps);
+    };
 }
 <!DOCTYPE html>
 <html lang="tr">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101827" />
     <title>@ViewBag.Title</title>
+
     <link rel="stylesheet" href="@Url.Content("~/Content/bootstrap.min.css")" />
     <link rel="stylesheet" href="@Url.Content("~/Content/bootstrap-icons.min.css")" />
     <link rel="stylesheet" href="@Url.Content("~/Content/home-landing.css")" />
@@ -33,14 +54,17 @@
 
             <nav class="landing-nav" aria-label="Ana menü">
                 <a class="landing-brand" href="@Url.Action("Index", "Home")">
-                    <span class="brand-mark"><i class="bi bi-shield-lock"></i></span>
-                    <span>Pasaport İnceleme Sistemi</span>
+                    <span class="brand-mark">
+                        <i class="bi bi-shield-lock" aria-hidden="true"></i>
+                    </span>
+                    <span>Pasaport ve Belge İnceleme Sistemi</span>
                 </a>
+
                 <div class="landing-nav-actions">
                     @if (isAuthenticated)
                     {
                         <span class="landing-user-pill">
-                            <i class="bi bi-person-check"></i>
+                            <i class="bi bi-person-check" aria-hidden="true"></i>
                             Hoş geldiniz, @displayName
                         </span>
                         <a href="@Url.Action("Dashboard", "Home")" class="nav-link-strong">Kontrol Paneli</a>
@@ -53,94 +77,210 @@
             </nav>
 
             <div class="landing-hero-content">
-                <div class="landing-eyebrow">
-                    <i class="bi bi-hdd-network"></i>
-                    İnternetsiz ortam için yerel çalışma
-                </div>
                 <h1>Pasaport İnceleme Sistemi</h1>
                 <p class="landing-lead">
                     Referans belgeler, şüpheli belge karşılaştırması, MRZ kontrol hanesi doğrulaması ve bulgu yönetimini tek bir kapalı ağ iş istasyonunda toplar.
                 </p>
+
                 <div class="landing-actions">
                     <a href="@primaryUrl" class="btn-landing-primary">
-                        <i class="bi bi-box-arrow-in-right"></i>
+                        <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>
                         @primaryText
                     </a>
                     <a href="#son-referanslar" class="btn-landing-secondary">
-                        <i class="bi bi-collection"></i>
+                        <i class="bi bi-collection" aria-hidden="true"></i>
                         Son Referanslar
                     </a>
                 </div>
+
                 <div class="landing-trust-row" aria-label="Sistem özellikleri">
-                    <span><i class="bi bi-wifi-off"></i> Dış bağlantısız</span>
-                    <span><i class="bi bi-file-earmark-lock"></i> Yerel veri</span>
-                    <span><i class="bi bi-upc-scan"></i> MRZ kontrolü</span>
-                    <span><i class="bi bi-shield-check"></i> 5 Spektral Katman</span>
+                    <span><i class="bi bi-wifi-off" aria-hidden="true"></i> Dış bağlantısız</span>
+                    <span><i class="bi bi-file-earmark-lock" aria-hidden="true"></i> Yerel veri</span>
+                    <span><i class="bi bi-upc-scan" aria-hidden="true"></i> MRZ kontrolü</span>
+                    <span><i class="bi bi-shield-check" aria-hidden="true"></i> 5 Spektral Katman</span>
                 </div>
             </div>
         </section>
 
-        <!-- Son Eklenen Referans Belgeler Vitrini -->
+        @if (slides.Any())
+        {
+            <section class="landing-section news-band" id="duyurular" aria-labelledby="duyuru-baslik">
+                <div class="section-heading-row">
+                    <div class="section-heading-col">
+                        <span class="section-kicker">
+                            <i class="bi bi-newspaper me-1" aria-hidden="true"></i> Duyurular
+                        </span>
+                        <h2 id="duyuru-baslik">Son haberler</h2>
+                    </div>
+
+                    @if (isAuthenticated && User.IsInRole("Admin"))
+                    {
+                        <div class="section-action-col">
+                            <a href="@Url.Action("Slides", "Admin")" class="btn-ref-all">
+                                <span>Duyuruları yönet</span>
+                                <i class="bi bi-pencil" aria-hidden="true"></i>
+                            </a>
+                        </div>
+                    }
+                </div>
+
+                <div class="nc-scene" role="region" aria-label="Duyuru carousel">
+                    <div class="nc-ring" style="--n:@slides.Count" id="nc-ring">
+                        @for (var i = 0; i < slides.Count; i++)
+                        {
+                            var slide = slides[i];
+
+                            var readUrl = (slide.LinkUrl != null && Url.IsLocalUrl(slide.LinkUrl))
+                                ? slide.LinkUrl
+                                : (isSafeExternalUrl(slide.LinkUrl)
+                                    ? slide.LinkUrl
+                                    : (!String.IsNullOrWhiteSpace(slide.Body)
+                                        ? Url.Action("News", "Home", new { id = slide.Id })
+                                        : null));
+
+                            var isExternal = isSafeExternalUrl(readUrl);
+
+                            <article class="nc-card" style="--i:@i" aria-label="Duyuru @(i + 1)">
+                                <div class="nc-card-img @(String.IsNullOrWhiteSpace(slide.ImagePath) ? "nc-card-img--empty" : "")">
+                                    @if (!String.IsNullOrWhiteSpace(slide.ImagePath))
+                                    {
+                                        <img src="@Url.Action("SlideImage", "Home", new { id = slide.Id })"
+                                             alt="@slide.Title"
+                                             loading="lazy" />
+                                    }
+                                    else
+                                    {
+                                        <i class="bi bi-newspaper" aria-hidden="true"></i>
+                                    }
+                                </div>
+
+                                <div class="nc-card-body">
+                                    <time datetime="@slide.PublishedAt.ToString("yyyy-MM-dd")">
+                                        @slide.PublishedAt.ToString("dd.MM.yyyy")
+                                    </time>
+                                    <h3>@slide.Title</h3>
+
+                                    @if (!String.IsNullOrWhiteSpace(slide.Summary))
+                                    {
+                                        <p>@slide.Summary</p>
+                                    }
+
+                                    @if (!String.IsNullOrWhiteSpace(readUrl))
+                                    {
+                                        if (isExternal)
+                                        {
+                                            <a class="nc-read"
+                                               href="@readUrl"
+                                               target="_blank"
+                                               rel="noopener noreferrer">
+                                                Devamını oku <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                                            </a>
+                                        }
+                                        else
+                                        {
+                                            <a class="nc-read" href="@readUrl">
+                                                Devamını oku <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                                            </a>
+                                        }
+                                    }
+                                </div>
+                            </article>
+                        }
+                    </div>
+                </div>
+            </section>
+        }
+
         <section class="landing-section recent-refs-strip" id="son-referanslar">
             <div class="section-heading-row">
                 <div class="section-heading-col">
-                    <span class="section-kicker"><i class="bi bi-stars text-warning me-1"></i> Adli Referans Kütüphanesi</span>
+                    <span class="section-kicker">
+                        <i class="bi bi-stars text-warning me-1" aria-hidden="true"></i>
+                        Adli Referans Kütüphanesi
+                    </span>
                     <h2>Son Eklenen Referans Belgeler</h2>
-                    <p class="section-sub-desc">EdisonTD ve laboratuvar standartlarında 5 spektral adli katmanlı (VIS, UV, IR, Filigran, Mikrobaskı) altın standart orijinal referanslar.</p>
+                    <p class="section-sub-desc">
+                        EdisonTD ve laboratuvar standartlarında 5 spektral adli katmanlı
+                        (VIS, UV, IR, Filigran, Mikrobaskı) referans belgeler.
+                    </p>
                 </div>
+
                 <div class="section-action-col">
-                    <a href="@(isAuthenticated ? Url.Action("Index", "ReferenceDocument") : Url.Action("Login", "Account"))" class="btn-ref-all">
+                    <a href="@(isAuthenticated ? Url.Action("Index", "ReferenceDocument") : Url.Action("Login", "Account"))"
+                       class="btn-ref-all">
                         <span>Tüm Referansları Gör (@totalCount)</span>
-                        <i class="bi bi-arrow-right"></i>
+                        <i class="bi bi-arrow-right" aria-hidden="true"></i>
                     </a>
                 </div>
             </div>
 
             <div class="recent-refs-grid">
-                @if (recentRefs != null && recentRefs.Any())
+                @if (recentRefs.Any())
                 {
                     foreach (var r in recentRefs)
                     {
+                        if (r == null)
+                        {
+                            continue;
+                        }
+
                         var regionCount = r.Regions != null ? r.Regions.Count : 0;
+                        var hasVisibleImage = !String.IsNullOrWhiteSpace(r.VisibleImagePath);
+                        var thumbnailUrl = hasVisibleImage
+                            ? Url.Action("ReferenceThumbnail", "Home", new { id = r.Id })
+                            : Url.Content("~/Content/images/doc-placeholder.png");
+
+                        var description = r.Description ?? String.Empty;
+                        var shortDescription = description.Length > 90
+                            ? description.Substring(0, 90) + "..."
+                            : description;
+
                         <article class="recent-ref-card">
                             <div class="ref-card-thumb-wrap">
-                                <img src="@(!string.IsNullOrWhiteSpace(r.VisibleImagePath) ? Url.Action("ReferenceThumbnail", "Home", new { id = r.Id }) : Url.Content("~/Content/images/doc-placeholder.png"))"
-                                     alt="@r.Country @r.DocumentType"
+                                <img src="@thumbnailUrl"
+                                     alt="@String.Format("{0} {1}", r.Country, r.DocumentType)"
                                      class="ref-card-thumb"
                                      loading="lazy"
-                                     onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'400\' height=\'250\' viewBox=\'0 0 400 250\'><rect width=\'400\' height=\'250\' fill=\'%231a2332\'/><text x=\'50%25\' y=\'50%25\' dominant-baseline=\'middle\' text-anchor=\'middle\' fill=\'%2364748b\' font-size=\'16\'>Referans Belge</text></svg>';" />
+                                     onerror="this.onerror=null;this.src='@Url.Content("~/Content/images/doc-placeholder.png")';" />
+
                                 <div class="ref-card-overlay">
                                     <span class="ref-card-id">#@r.Id</span>
                                     <span class="ref-card-country-badge">
-                                        <i class="bi bi-geo-alt-fill me-1"></i>@r.Country
+                                        <i class="bi bi-geo-alt-fill me-1" aria-hidden="true"></i>@r.Country
                                     </span>
                                 </div>
                             </div>
+
                             <div class="ref-card-body">
                                 <div class="ref-card-header">
                                     <span class="ref-card-doctype">@r.DocumentType</span>
-                                    <span class="ref-card-date"><i class="bi bi-clock me-1"></i>@r.CreatedAt.ToString("dd.MM.yyyy")</span>
+                                    <span class="ref-card-date">
+                                        <i class="bi bi-clock me-1" aria-hidden="true"></i>
+                                        @r.CreatedAt.ToString("dd.MM.yyyy")
+                                    </span>
                                 </div>
-                                <h4 class="ref-card-title" title="@r.Description">
-                                    @(r.Description != null && r.Description.Length > 90 ? r.Description.Substring(0, 90) + "..." : r.Description)
-                                </h4>
-                                
-                                <!-- 5 Spektral Adli Katman Rozetleri -->
-                                <div class="ref-card-spectra">
-                                    <span class="spec-pill @(!string.IsNullOrEmpty(r.VisibleImagePath) ? "on" : "off")" title="Görünür Işık (VIS)">VIS</span>
-                                    <span class="spec-pill @(!string.IsNullOrEmpty(r.UvImagePath) ? "on" : "off")" title="Morötesi (UV 365nm)">UV</span>
-                                    <span class="spec-pill @(!string.IsNullOrEmpty(r.IrImagePath) ? "on" : "off")" title="Kızılötesi (IR B900)">IR</span>
-                                    <span class="spec-pill @(!string.IsNullOrEmpty(r.WatermarkImagePath) ? "on" : "off")" title="Filigran / Şeffaf Pencere">FLG</span>
-                                    <span class="spec-pill @(!string.IsNullOrEmpty(r.MicroPrintImagePath) ? "on" : "off")" title="Mikrobaskı">MİK</span>
+
+                                <h4 class="ref-card-title" title="@description">@shortDescription</h4>
+
+                                <div class="ref-card-spectra" aria-label="Spektral inceleme katmanları">
+                                    <span class="spec-pill @(hasVisibleImage ? "on" : "off")" title="Görünür Işık (VIS)">VIS</span>
+                                    <span class="spec-pill @(!String.IsNullOrWhiteSpace(r.UvImagePath) ? "on" : "off")" title="Morötesi (UV 365nm)">UV</span>
+                                    <span class="spec-pill @(!String.IsNullOrWhiteSpace(r.IrImagePath) ? "on" : "off")" title="Kızılötesi (IR B900)">IR</span>
+                                    <span class="spec-pill @(!String.IsNullOrWhiteSpace(r.WatermarkImagePath) ? "on" : "off")" title="Filigran / Şeffaf Pencere">FLG</span>
+                                    <span class="spec-pill @(!String.IsNullOrWhiteSpace(r.MicroPrintImagePath) ? "on" : "off")" title="Mikrobaskı">MİK</span>
                                     <span class="regions-pill" title="Tanımlı Adli İnceleme Bölgesi">
-                                        <i class="bi bi-bounding-box-circles me-1"></i>@regionCount Bölge
+                                        <i class="bi bi-bounding-box-circles me-1" aria-hidden="true"></i>
+                                        @regionCount Bölge
                                     </span>
                                 </div>
 
                                 <div class="ref-card-footer">
-                                    <a href="@(isAuthenticated ? Url.Action("Details", "ReferenceDocument", new { id = r.Id }) : Url.Action("Login", "Account"))" class="ref-card-action">
+                                    <a href="@(isAuthenticated
+                                                ? Url.Action("Details", "ReferenceDocument", new { id = r.Id })
+                                                : Url.Action("Login", "Account"))"
+                                       class="ref-card-action">
                                         <span>Adli Detay ve Karşılaştır</span>
-                                        <i class="bi bi-chevron-right"></i>
+                                        <i class="bi bi-chevron-right" aria-hidden="true"></i>
                                     </a>
                                 </div>
                             </div>
@@ -150,7 +290,7 @@
                 else
                 {
                     <div class="ref-empty-state">
-                        <i class="bi bi-folder-x"></i>
+                        <i class="bi bi-folder-x" aria-hidden="true"></i>
                         <p>Henüz referans belge eklenmedi.</p>
                     </div>
                 }
@@ -162,27 +302,30 @@
                 <span class="section-kicker">Süreç akışı</span>
                 <h2>Belge incelemesini eğitim ve operasyon için görünür hale getirir.</h2>
             </div>
+
             <div class="workflow-grid">
                 <article class="workflow-card">
-                    <div class="workflow-media media-reference">
+                    <div class="workflow-media media-reference" aria-hidden="true">
                         <span></span><span></span><span></span>
                     </div>
                     <h3>Referans Belge</h3>
-                    <p>Eğitmen veya admin pasaport, kimlik ve kritik bölge kayıtlarını hazırlar.</p>
+                    <p>Eğitmen veya yönetici pasaport, kimlik ve kritik bölge kayıtlarını hazırlar.</p>
                 </article>
+
                 <article class="workflow-card">
-                    <div class="workflow-media media-compare">
+                    <div class="workflow-media media-compare" aria-hidden="true">
                         <span></span><span></span><span></span>
                     </div>
                     <h3>Karşılaştırma</h3>
                     <p>Kullanıcı şüpheli belgeyi referansla yan yana inceler ve seçili alanları analiz eder.</p>
                 </article>
+
                 <article class="workflow-card">
-                    <div class="workflow-media media-report">
+                    <div class="workflow-media media-report" aria-hidden="true">
                         <span></span><span></span><span></span>
                     </div>
                     <h3>Bulgular</h3>
-                    <p>ROI sonuçları, annotation notları ve karar süreci raporlanabilir hale gelir.</p>
+                    <p>ROI sonuçları, açıklama notları ve karar süreci raporlanabilir hale gelir.</p>
                 </article>
             </div>
         </section>
@@ -192,19 +335,33 @@
                 <span class="section-kicker">Kapalı ağ uyumlu</span>
                 <h2>İnternet yokken de tanıtım, giriş ve inceleme akışı çalışır.</h2>
                 <p>
-                    Bu anasayfa uzak video, CDN, online font veya dış görsel çağırmaz. Hareketli tanıtım sahnesi proje içindeki CSS ve JavaScript ile üretilir.
+                    Bu anasayfa uzak video, CDN, çevrimiçi font veya harici görsel çağırmaz.
+                    Hareketli tanıtım sahnesi proje içindeki CSS ve JavaScript ile üretilir.
                 </p>
             </div>
-            <div class="offline-stack" aria-hidden="true">
-                <div class="offline-row active"><i class="bi bi-check-circle"></i><span>Yerel Bootstrap</span></div>
-                <div class="offline-row active"><i class="bi bi-check-circle"></i><span>Yerel ikonlar</span></div>
-                <div class="offline-row active"><i class="bi bi-check-circle"></i><span>Canvas animasyon</span></div>
-                <div class="offline-row muted"><i class="bi bi-x-circle"></i><span>Harici CDN yok</span></div>
+
+            <div class="offline-stack" aria-label="Çevrimdışı bileşenler">
+                <div class="offline-row active">
+                    <i class="bi bi-check-circle" aria-hidden="true"></i>
+                    <span>Yerel Bootstrap</span>
+                </div>
+                <div class="offline-row active">
+                    <i class="bi bi-check-circle" aria-hidden="true"></i>
+                    <span>Yerel ikonlar</span>
+                </div>
+                <div class="offline-row active">
+                    <i class="bi bi-check-circle" aria-hidden="true"></i>
+                    <span>Canvas animasyon</span>
+                </div>
+                <div class="offline-row muted">
+                    <i class="bi bi-x-circle" aria-hidden="true"></i>
+                    <span>Harici CDN yok</span>
+                </div>
             </div>
         </section>
 
         <footer class="landing-footer">
-            <span>Pasaport Belge İnceleme Sistemi</span>
+            <span>Pasaport ve Belge İnceleme Sistemi</span>
             @if (isAuthenticated)
             {
                 <a href="@Url.Action("Dashboard", "Home")">Kontrol paneline dön</a>

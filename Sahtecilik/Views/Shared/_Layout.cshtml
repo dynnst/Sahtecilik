@@ -68,6 +68,7 @@
                             <a class="nav-link dropdown-toggle text-warning fw-semibold text-nowrap" href="#" data-bs-toggle="dropdown"><i class="bi bi-shield-lock me-1"></i>Yönetim</a>
                             <ul class="dropdown-menu shadow border-0 rounded-3">
                                 <li>@Html.ActionLink("Admin Paneli", "Dashboard", "Admin", new { area = "" }, new { @class = "dropdown-item fw-semibold" })</li>
+                                <li>@Html.ActionLink("Anasayfa Duyuruları", "Slides", "Admin", new { area = "" }, new { @class = "dropdown-item" })</li>
                                 <li>@Html.ActionLink("Belge Geçiş Kayıtları", "DocumentNavigation", "Admin", new { area = "" }, new { @class = "dropdown-item" })</li>
                                 <li>@Html.ActionLink("Kullanıcı İşlem İzleri", "AuditLogs", "Admin", new { area = "" }, new { @class = "dropdown-item" })</li>
                             </ul>
