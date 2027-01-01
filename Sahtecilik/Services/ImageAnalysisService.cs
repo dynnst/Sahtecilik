@@ -84,8 +84,8 @@ namespace Sahtecilik.Services
         // Confidence Engine çıktıları
         public double PageRiskScore { get; set; }   // 0-100, yüksek = riskli
         public double OverallRiskScore { get; set; }   // aynı, frontend uyumu için alias
-        public double ConfidenceLevel { get; set; }   // 0-100: analize güven (veri kalitesi)
-        public double ManipulationProb { get; set; }   // 0-100: manipülasyon olasılığı
+        public double ConfidenceLevel { get; set; }   // 0 until statistical calibration is available
+        public double ManipulationProb { get; set; }   // Legacy field: heuristic suspicion index, not a probability
         public string RiskBadge { get; set; }   // success/warning/danger
         public string RiskLabel { get; set; }   // insan okunabilir etiket
 
