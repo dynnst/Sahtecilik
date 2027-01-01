@@ -619,7 +619,7 @@ namespace Sahtecilik.Controllers
                         uvUrl = !string.IsNullOrEmpty(refDoc.UvImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = refDoc.Id, layer = "uv" }) : null,
                         irUrl = !string.IsNullOrEmpty(refDoc.IrImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = refDoc.Id, layer = "ir" }) : null,
                         watermarkUrl = !string.IsNullOrEmpty(refDoc.WatermarkImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = refDoc.Id, layer = "watermark" }) : null,
-                        microUrl = !string.IsNullOrEmpty(refDoc.MicroPrintImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = refDoc.Id, layer = "microprint" }) : null
+                        microUrl = !string.IsNullOrEmpty(refDoc.MicroPrintImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = refDoc.Id, layer = "micro" }) : null
                         ,additionalLayers = refDoc.AdditionalImages == null ? new object[0] : refDoc.AdditionalImages.Select(x => new { key = x.ChannelType.ToString(), title = x.Title, url = Url.Action("Image", "ReferenceDocument", new { id = refDoc.Id, layer = "extra_" + x.Id }) }).ToArray()
                     },
                     submitted = new
@@ -1377,6 +1377,9 @@ namespace Sahtecilik.Controllers
 
             var ext = Path.GetExtension(physicalPath).ToLowerInvariant();
             var mime = GetImageMimeType(ext);
+            Response.Cache.SetCacheability(System.Web.HttpCacheability.Private);
+            Response.Cache.SetNoStore();
+            Response.Headers["X-Content-Type-Options"] = "nosniff";
             return File(physicalPath, mime);
         }
 
