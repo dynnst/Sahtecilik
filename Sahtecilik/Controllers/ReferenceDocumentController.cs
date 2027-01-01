@@ -2648,6 +2648,11 @@ END";
         [Authorize(Roles = "Admin,Teacher")]
         public ActionResult ImportPackage(HttpPostedFileBase packageFile)
         {
+            if (packageFile != null && packageFile.ContentLength > 50 * 1024 * 1024)
+            {
+                TempData["ErrorMessage"] = "Referans paketi 50 MB sınırını aşıyor.";
+                return RedirectToAction("Create");
+            }
             if (packageFile == null || packageFile.ContentLength == 0)
             {
                 TempData["ErrorMessage"] = "Lütfen geçerli bir .refpkg veya .zip paketi seçiniz.";
