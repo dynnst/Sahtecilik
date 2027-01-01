@@ -2315,7 +2315,7 @@ namespace Sahtecilik.Controllers
                     using (var ms = new MemoryStream())
                     {
                         file.InputStream.CopyTo(ms);
-                        info = svc.InitializePdfSessionFromBytes(ms.ToArray());
+                        info = svc.InitializePdfSessionFromBytes(ms.ToArray(), CurrentUserSicil);
                     }
                 }
                 else if (!string.IsNullOrWhiteSpace(pdfUrl))
@@ -2444,7 +2444,7 @@ namespace Sahtecilik.Controllers
                 if (pageIndex < 0 || pageIndex >= info.PageCount)
                     return Json(new { success = false, error = $"Geçersiz sayfa indexi. PDF {info.PageCount} sayfa içeriyor." }, JsonRequestBehavior.AllowGet);
 
-                var base64 = pdfSvc.GetSinglePageBase64(info.SessionId, pageIndex, dpi);
+                var base64 = pdfSvc.GetSinglePageBase64(info.SessionId, pageIndex, dpi, CurrentUserSicil);
                 return Json(new { success = true, page = pageIndex + 1, totalPages = info.PageCount, base64 = base64 }, JsonRequestBehavior.AllowGet);
             }
             catch (Exception ex)
