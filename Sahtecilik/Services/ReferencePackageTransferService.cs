@@ -342,6 +342,8 @@ namespace Sahtecilik.Services
             {
                 ValidateArchiveEntries(archive);
                 var manifestEntry = archive.GetEntry(ManifestFileName);
+                if (manifestEntry != null && manifestEntry.Length > 1024 * 1024)
+                    throw new InvalidDataException("manifest.json 1 MB sınırını aşıyor.");
                 if (manifestEntry == null)
                 {
                     return new { success = false, message = "Geçersiz paket: manifest.json bulunamadı." };
@@ -444,6 +446,10 @@ namespace Sahtecilik.Services
             if (entry == null) return null;
             if (entry.Length <= 0 || entry.Length > MaxEntryBytes)
                 throw new InvalidDataException("Paket içindeki görsel boyutu izin verilen sınırı aşıyor.");
+            string extension = Path.GetExtension(entryName).ToLowerInvariant();
+            string[] allowed = { ".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp" };
+            if (!allowed.Contains(extension))
+                throw new InvalidDataException("Paket içindeki görsel uzantısı izin verilen türde değil.");
 
             using (var ms = new MemoryStream())
             {
