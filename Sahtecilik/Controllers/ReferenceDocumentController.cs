@@ -2693,6 +2693,8 @@ END";
                 }
 
                 var file = Request.Files[0];
+                if (file.ContentLength > 50 * 1024 * 1024)
+                    return Json(new { success = false, message = "Referans paketi 50 MB sınırını aşıyor." });
                 var preview = ReferencePackageTransferService.ExtractPackageForPreview(file.InputStream);
 
                 return JsonLarge(new
