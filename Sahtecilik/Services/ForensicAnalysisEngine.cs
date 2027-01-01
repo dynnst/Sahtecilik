@@ -88,7 +88,14 @@ namespace Sahtecilik.Services
             var bmp = new Bitmap(size, size, PixelFormat.Format24bppRgb);
             using (var g = Graphics.FromImage(bmp))
             {
-                g.Clear(Color.Black);
+                var c1 = src.GetPixel(0, 0);
+                var c2 = src.GetPixel(src.Width - 1, 0);
+                var c3 = src.GetPixel(0, src.Height - 1);
+                var c4 = src.GetPixel(src.Width - 1, src.Height - 1);
+                g.Clear(Color.FromArgb(
+                    (c1.R + c2.R + c3.R + c4.R) / 4,
+                    (c1.G + c2.G + c3.G + c4.G) / 4,
+                    (c1.B + c2.B + c3.B + c4.B) / 4));
                 g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                 g.PixelOffsetMode = PixelOffsetMode.HighQuality;
                 g.SmoothingMode = SmoothingMode.HighQuality;
@@ -136,8 +143,8 @@ namespace Sahtecilik.Services
             var r = new ForensicTechniqueResult
             {
                 TechniqueId = "STRUCTURAL_SSIM",
-                Title = "Yapısal benzerlik (SSIM)",
-                Description = "Parlaklık ve kontrast yapısının korunması; yapıştırma, yeniden ölçekleme veya bulanıklaştırma sinyali."
+                Title = "Global yapısal benzerlik göstergesi",
+                Description = "Görüntünün tamamından hesaplanan global SSIM-benzeri istatistik. Yerel pencere veya ROI tabanlı tahrifat tespiti değildir."
             };
             double ssim = ComputeSsimGray(refB, subB);
             r.ScorePercent = Math.Round(Math.Max(0, Math.Min(100, ssim * 100)), 1);
@@ -630,8 +637,8 @@ namespace Sahtecilik.Services
             var r = new ForensicTechniqueResult
             {
                 TechniqueId = "MICROPRINT_SHARPNESS",
-                Title = "Mikrobaskı ve İnce Detay Keskinliği",
-                Description = "Yüksek çözünürlüklü çizgi ve harf kenar geçiş dikliği; lazer/inkjet mürekkep dağılması tespiti."
+                Title = "Genel ince detay keskinliği (mikrobaskı ROI testi değildir)",
+                Description = "Tam görüntüdeki kenar keskinliği referansla karşılaştırılır. Ayrılmış mikrobaskı ROI alanını veya karakter okunabilirliğini doğrulamaz."
             };
 
             double refSharpness = CalculateStrokeSharpness(refB);
@@ -642,11 +649,11 @@ namespace Sahtecilik.Services
             r.ScorePercent = Math.Round(score, 1);
 
             if (ratio < 0.65)
-                r.Findings.Add($"Çizgi/harf kenar geçişleri referanstan belirgin derecede bulanık (Keskinlik oranı: {ratio:F2}). Mürekkep püskürtmeli (inkjet) veya düşük çözünürlüklü sahte baskı şüphesi.");
+                r.Findings.Add($"Genel kenar keskinliği referanstan belirgin düşük (oran: {ratio:F2}); bu ölçüm tek başına mikrobaskı doğrulaması değildir.");
             else if (ratio > 1.45)
                 r.Findings.Add("Aşırı yapay kenar sertliği — dijital keskinleştirme (sharpening) uygulanmış olabilir.");
             else
-                r.Findings.Add("Mikrobaskı ve ince çizgi keskinliği referansla uyumlu.");
+                r.Findings.Add("Genel ince detay keskinliği referansla uyumlu; mikrobaskı ayrıca bölgesel incelemeyle doğrulanmalıdır.");
 
             return r;
         }
@@ -656,18 +663,20 @@ namespace Sahtecilik.Services
             var r = new ForensicTechniqueResult
             {
                 TechniqueId = "SPLICING_EDGE_DISCONTINUITY",
-                Title = "Montaj / Fotoğraf Değiştirme Tespiti",
-                Description = "Fotoğraf ve kimlik alanı kenarlarında yapıştırma, kesme ve piksel sıçrama izleri."
+                Title = "Referansa göre kenar süreksizliği",
+                Description = "Görsel çerçevesindeki kenar gradyanı referans ile karşılaştırılır. Bu ölçüm tek başına fotoğraf montajı tespiti değildir."
             };
 
-            double edgeDiscontinuity = CalculateEdgeDiscontinuity(subB);
+            double referenceDiscontinuity = CalculateEdgeDiscontinuity(refB);
+            double submittedDiscontinuity = CalculateEdgeDiscontinuity(subB);
+            double edgeDiscontinuity = Math.Abs(submittedDiscontinuity - referenceDiscontinuity);
             double score = Math.Max(0.0, Math.Min(100.0, 100.0 - edgeDiscontinuity * 120.0));
             r.ScorePercent = Math.Round(score, 1);
 
             if (edgeDiscontinuity > 0.45)
-                r.Findings.Add("Bölge sınırlarında anormal gradyan sıçraması — fotoğraf montajı veya sonradan ekleme şüphesi.");
+                r.Findings.Add("Çerçeve kenar gradyanı referanstan farklı; bu bulgu tek başına portre veya fotoğraf montajını kanıtlamaz.");
             else
-                r.Findings.Add("Bölge sınırlarında montaj veya kesme izine rastlanmadı.");
+                r.Findings.Add("Çerçeve kenar gradyanında referansa göre belirgin fark görülmedi; montaj olmadığı sonucunu tek başına desteklemez.");
 
             return r;
         }
