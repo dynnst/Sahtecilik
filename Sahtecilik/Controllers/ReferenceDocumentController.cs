@@ -2773,7 +2773,7 @@ END";
             try
             {
                 string currentUser = CurrentUserFullName;
-                var importedDoc = ReferencePackageTransferService.ImportPackage(packageFile.InputStream, currentUser, _dbContext);
+                var importedDoc = ReferencePackageTransferService.ImportPackage(packageFile.InputStream, currentUser, CurrentUserSicil, CurrentUserGate, _dbContext);
                 TempData["SuccessMessage"] = $"Paket başarıyla içe aktarıldı: {importedDoc.Country} – {importedDoc.DocumentType}";
                 return RedirectToAction("Details", new { id = importedDoc.Id });
             }
