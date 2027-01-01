@@ -26,7 +26,7 @@ namespace Sahtecilik.Services
             var priorityCritical = report.PriorityTechniques.Where(t => t.ScorePercent < 55).OrderBy(t => t.ScorePercent).ToList();
             var score = report.CombinedOverallScore;
 
-            assessment.ConfidencePercent = CalculateConfidence(report, allTechniques.Count);
+            assessment.ConfidencePercent = 0; // No labelled ground-truth corpus is available to calibrate confidence.
             assessment.RiskClass = score >= 80 && !priorityCritical.Any()
                 ? "Dusuk Risk"
                 : score >= 55 && critical.Count <= 2
@@ -74,21 +74,6 @@ namespace Sahtecilik.Services
                 .SelectMany(c => c.Techniques ?? new List<ForensicTechniqueResult>())
                 .Concat(report.SemanticTechniques ?? new List<ForensicTechniqueResult>())
                 .Concat(report.PriorityTechniques ?? new List<ForensicTechniqueResult>());
-        }
-
-        private static double CalculateConfidence(ComprehensiveForensicReport report, int techniqueCount)
-        {
-            double confidence = 35;
-            var availableChannels = (report.ForensicByChannel ?? new List<ChannelForensicBundle>())
-                .Count(c => c.Available && c.Techniques.Any());
-
-            confidence += Math.Min(30, availableChannels * 10);
-            confidence += Math.Min(20, techniqueCount * 1.2);
-            if (report.SemanticTechniques != null && report.SemanticTechniques.Any()) confidence += 8;
-            if (report.PriorityTechniques != null && report.PriorityTechniques.Any()) confidence += 7;
-            if (report.Geometry != null && report.Geometry.AutoAligned) confidence -= 8;
-
-            return Math.Round(Math.Max(0, Math.Min(100, confidence)), 1);
         }
 
         private static string BuildSummary(ComprehensiveForensicReport report, int criticalCount, int warningCount, int priorityCriticalCount)
