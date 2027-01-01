@@ -106,15 +106,8 @@ namespace Sahtecilik.Services
 
         private static Bitmap NormalizeSquare(Bitmap src, int size)
         {
-            var bmp = new Bitmap(size, size, PixelFormat.Format24bppRgb);
-            using (var g = Graphics.FromImage(bmp))
-            {
-                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                g.SmoothingMode = SmoothingMode.HighQuality;
-                g.DrawImage(src, 0, 0, size, size);
-            }
-            return bmp;
+            // Keep the historical method name for callers, but do not distort document geometry.
+            return NormalizePreservingAspect(src, size);
         }
 
         #region Teknik Metodlar
