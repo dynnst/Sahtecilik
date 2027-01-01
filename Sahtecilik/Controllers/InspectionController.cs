@@ -1363,7 +1363,6 @@ namespace Sahtecilik.Controllers
         }
 
         [HttpPost]
-        [AllowAnonymous]
         [ValidateInput(false)]
         public JsonResult ValidateDocumentText(int? inspectionId, string checkType, string input, string checkDigit)
         {
@@ -2531,7 +2530,6 @@ namespace Sahtecilik.Controllers
         }
 
         [HttpPost]
-        [AllowAnonymous]
         public JsonResult AutoDetectDocument(System.Web.HttpPostedFileBase image, string rawMrz)
         {
             try
@@ -2594,35 +2592,31 @@ namespace Sahtecilik.Controllers
         }
 
         [HttpPost]
-        [AllowAnonymous]
         public JsonResult ConnectOpticalReader(string deviceType = "auto")
         {
             return Json(OpticalDeviceManager.ConnectDevice(deviceType));
         }
 
         [HttpGet]
-        [AllowAnonymous]
         public JsonResult GetOpticalReaderStatus()
         {
             return Json(OpticalDeviceManager.GetStatus(), JsonRequestBehavior.AllowGet);
         }
 
         [HttpPost]
-        [AllowAnonymous]
         public JsonResult ProcessOpticalScan(string rawData, string visBase64 = null)
         {
             return Json(OpticalDeviceManager.ProcessScan(rawData, _dbContext, visBase64));
         }
 
         [HttpPost]
-        [AllowAnonymous]
         public JsonResult ScanOpticalReaderWithImages(string deviceType = "auto")
         {
             return LargeJson(OpticalDeviceManager.ScanWithImages(_dbContext, deviceType), JsonRequestBehavior.DenyGet);
         }
 
         [HttpGet]
-        [AllowAnonymous]
+        [Authorize(Roles = "Admin,Teacher")]
         public ActionResult DownloadBridgePackage()
         {
             try
