@@ -56,7 +56,7 @@ namespace Sahtecilik.Services
             try
             {
                 using (var ms = new MemoryStream(bytes))
-                using (var temp = Image.FromStream(ms, false, true))
+                using (var temp = Image.FromStream(ms, false, false))
                 {
                     if (!HasSafeDimensions(temp.Width, temp.Height))
                         return null;
@@ -83,7 +83,7 @@ namespace Sahtecilik.Services
                 var decoder = BitmapDecoder.Create(
                     ms,
                     BitmapCreateOptions.PreservePixelFormat,
-                    BitmapCacheOption.OnLoad);
+                    BitmapCacheOption.Default);
 
                 if (decoder.Frames == null || decoder.Frames.Count == 0)
                     return null;
