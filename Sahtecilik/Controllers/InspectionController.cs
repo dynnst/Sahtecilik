@@ -521,35 +521,49 @@ namespace Sahtecilik.Controllers
                     catch { }
                 }
 
-                double securityTermsScore = termCount > 0 ? Math.Round(termTotal / termCount, 1) : spectralScore;
-                string securityStatus = securityTermsScore >= 80 ? "Güvenlik Unsurları Doğrulandı" : (securityTermsScore >= 55 ? "İnceleme Önerilir" : "Güvenlik Unsuru Hatası");
-                string securityBadge = securityTermsScore >= 80 ? "success" : (securityTermsScore >= 55 ? "warning" : "danger");
+                // Güvenlik terimi ölçümü yoksa spektral skoru ikinci kez kullanma.
+                double securityTermsScore = termCount > 0 ? Math.Round(termTotal / termCount, 1) : 0;
+                string securityStatus = termCount == 0 ? "Bu incelemede ölçülebilir güvenlik unsuru sonucu yok"
+                    : securityTermsScore >= 80 ? "Güvenlik unsuru ölçümleri referansla uyumlu"
+                    : (securityTermsScore >= 55 ? "İnceleme önerilir" : "Güvenlik unsurlarında sapma");
+                string securityBadge = termCount == 0 ? "secondary"
+                    : securityTermsScore >= 80 ? "success" : (securityTermsScore >= 55 ? "warning" : "danger");
 
                 // ==========================================
                 // BOYUT 4 & 5: Konsolide Karar ve Bulgular
+                // Eksik ölçümler 0 kabul edilmez; yalnızca mevcut bileşenler
+                // ağırlıkları normalize edilerek birleştirilir.
                 // ==========================================
-                double compositeScore = 0;
-                if (mrzScore > 0)
-                {
-                    compositeScore = Math.Round((mrzScore * 0.35) + (spectralScore * 0.35) + (securityTermsScore * 0.30), 1);
-                }
-                else
-                {
-                    compositeScore = Math.Round((spectralScore * 0.55) + (securityTermsScore * 0.45), 1);
-                }
+                double weightedScore = 0;
+                double availableWeight = 0;
+                if (mrzScore > 0) { weightedScore += mrzScore * 0.35; availableWeight += 0.35; }
+                if (forensicReport != null && spectralScore > 0) { weightedScore += spectralScore * 0.35; availableWeight += 0.35; }
+                if (termCount > 0) { weightedScore += securityTermsScore * 0.30; availableWeight += 0.30; }
+                double compositeScore = availableWeight > 0
+                    ? Math.Round(weightedScore / availableWeight, 1)
+                    : 0;
 
-                string overallDecision = "GÜVENLİ & DOĞRULANDI";
-                string overallBadge = "success";
-                string riskLevel = "DÜŞÜK RİSK";
+                bool hasIndependentEvidence = mrz != null && mrz.Lines.Any()
+                    && forensicReport != null && spectralScore > 0 && termCount > 0;
+
+                string overallDecision = "TAM DOĞRULAMA YAPILAMADI — MANUEL İNCELEME GEREKLİ";
+                string overallBadge = "warning";
+                string riskLevel = "DOĞRULAMA İÇİN YETERSİZ BULGU";
 
                 bool mrzFailed = (mrz != null && mrz.Lines.Count >= 2 && !mrz.AllChecksPassed && (checkDigitResult == null || !checkDigitResult.IsValid));
-                if (compositeScore < 55 || mrzFailed)
+                if (mrzFailed || (hasIndependentEvidence && compositeScore < 55))
                 {
-                    overallDecision = "YÜKSEK SAHTECİLİK RİSKİ";
+                    overallDecision = "YÜKSEK SAHTECİLİK RİSKİ — FİZİKSEL İNCELEME GEREKLİ";
                     overallBadge = "danger";
                     riskLevel = "YÜKSEK RİSK";
                 }
-                else if (compositeScore < 80)
+                else if (hasIndependentEvidence && compositeScore >= 80)
+                {
+                    overallDecision = "ÖN DEĞERLENDİRME: REFERANSLA UYUMLU — FİZİKSEL KONTROL GEREKLİ";
+                    overallBadge = "success";
+                    riskLevel = "DÜŞÜK GÖRÜNEN RİSK — KESİN DOĞRULAMA DEĞİL";
+                }
+                else if (hasIndependentEvidence)
                 {
                     overallDecision = "ŞÜPHELİ / MANUEL İNCELEME";
                     overallBadge = "warning";
