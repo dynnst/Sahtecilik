@@ -1,22 +1,30 @@
+using System;
 using System.IO;
+using System.Linq;
 using System.Web.Mvc;
 using Sahtecilik.Services;
 
 namespace Sahtecilik.Controllers
 {
+    [Authorize]
     public class UploadsController : Controller
     {
-        [AllowAnonymous]
+        [HttpGet]
         public ActionResult File(string pathInfo)
         {
             if (string.IsNullOrWhiteSpace(pathInfo))
                 return HttpNotFound();
 
-            var normalizedPathInfo = pathInfo.TrimStart('/', '\\').Replace('\\', '/');
-            if (normalizedPathInfo.StartsWith("References/", System.StringComparison.OrdinalIgnoreCase))
+            var normalized = pathInfo.Replace('\\\\', '/').Trim('/');
+            var segments = normalized.Split('/');
+            if (segments.Length == 0 || segments.Any(x => string.IsNullOrWhiteSpace(x) || x == "." || x == ".." || x.IndexOf(':') >= 0))
+                return new HttpStatusCodeResult(400, "Geçersiz dosya yolu.");
+
+            // Referans örnekleri yalnızca yetki denetimli görüntüleyici üzerinden sunulur.
+            if (string.Equals(segments[0], "References", StringComparison.OrdinalIgnoreCase))
                 return new HttpStatusCodeResult(403, "Referans belgeler yalnızca korumalı görüntüleyici üzerinden açılabilir.");
 
-            var virtualPath = UploadStorage.UploadsVirtualRoot + pathInfo.TrimStart('/', '\\');
+            var virtualPath = UploadStorage.UploadsVirtualRoot + string.Join("/", segments);
             var physicalPath = UploadStorage.TryMapUploadsVirtualPath(
                 virtualPath,
                 vp => Server.MapPath("~" + (vp.StartsWith("/") ? vp : "/" + vp)));
@@ -24,6 +32,9 @@ namespace Sahtecilik.Controllers
             if (string.IsNullOrWhiteSpace(physicalPath) || !System.IO.File.Exists(physicalPath))
                 return HttpNotFound();
 
+            // Inspection uploads may contain passport/person data; never cache or expose them anonymously.
+            Response.Cache.SetCacheability(System.Web.HttpCacheability.NoCache);
+            Response.Cache.SetNoStore();
             return File(physicalPath, UploadStorage.GetContentType(physicalPath));
         }
     }
