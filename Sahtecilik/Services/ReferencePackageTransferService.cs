@@ -23,7 +23,7 @@ namespace Sahtecilik.Services
         public const string RegionsFileName = "regions.json";
         private const long MaxPackageBytes = 50L * 1024 * 1024;
         private const long MaxEntryBytes = 20L * 1024 * 1024;
-        private const long MaxExpandedBytes = 100L * 1024 * 1024;
+        private const long MaxExpandedBytes = 50L * 1024 * 1024;
         private const int MaxArchiveEntries = 100;
 
         /// <summary>
@@ -180,6 +180,8 @@ namespace Sahtecilik.Services
             {
                 ValidateArchiveEntries(archive);
                 var manifestEntry = archive.GetEntry(ManifestFileName);
+                if (manifestEntry != null && manifestEntry.Length > 1024 * 1024)
+                    throw new InvalidDataException("manifest.json 1 MB sınırını aşıyor.");
                 if (manifestEntry == null)
                 {
                     throw new InvalidDataException("Geçersiz referans paketi: manifest.json dosyası bulunamadı.");
