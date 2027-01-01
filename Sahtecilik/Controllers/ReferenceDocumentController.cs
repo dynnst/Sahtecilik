@@ -2631,7 +2631,7 @@ END";
         }
 
         [HttpGet]
-        [Authorize(Roles = "Admin,Teacher")]
+        [Authorize(Roles = "Admin")]
         public ActionResult ExportAllPackages()
         {
             var result = ReferencePackageTransferService.ExportAllPackages(_dbContext);
