@@ -2801,6 +2801,10 @@ namespace Sahtecilik.Controllers
                 System.IO.File.WriteAllBytes(rawFilePath, bytes);
 
                 string finalPhysicalPath = DocumentPreprocessingService.PreprocessAndSave(rawFilePath, uploadDir, prefix);
+                if (!string.Equals(Path.GetFullPath(rawFilePath), Path.GetFullPath(finalPhysicalPath), StringComparison.OrdinalIgnoreCase))
+                {
+                    try { System.IO.File.Delete(rawFilePath); } catch { }
+                }
                 string finalFileName = Path.GetFileName(finalPhysicalPath);
                 return UploadStorage.ToUploadsVirtualPath("Inspections", finalFileName);
             }
@@ -2841,6 +2845,10 @@ namespace Sahtecilik.Controllers
 
             // Adli ön işleme: Otomatik eğiklik tespiti, düzeltme ve ışık normalizasyonu
             string finalPhysicalPath = DocumentPreprocessingService.PreprocessAndSave(rawFilePath, uploadDir, prefix);
+            if (!string.Equals(Path.GetFullPath(rawFilePath), Path.GetFullPath(finalPhysicalPath), StringComparison.OrdinalIgnoreCase))
+            {
+                try { System.IO.File.Delete(rawFilePath); } catch { }
+            }
             string finalFileName = Path.GetFileName(finalPhysicalPath);
 
             return UploadStorage.ToUploadsVirtualPath("Inspections", finalFileName);
