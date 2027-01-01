@@ -170,7 +170,7 @@ namespace Sahtecilik.Services
         /// <summary>
         /// Yüklenen .refpkg veya .zip arşivini sisteme yeni bir referans belge olarak içe aktarır.
         /// </summary>
-        public static ReferenceDocument ImportPackage(Stream packageStream, string uploadedBy, AppDbContext dbContext)
+        public static ReferenceDocument ImportPackage(Stream packageStream, string uploadedBy, string uploadedBySicil, string uploadedGate, AppDbContext dbContext)
         {
             if (packageStream == null) throw new ArgumentNullException(nameof(packageStream));
             if (dbContext == null) throw new ArgumentNullException(nameof(dbContext));
@@ -204,17 +204,14 @@ namespace Sahtecilik.Services
                 string desc = (string)manifest["description"] ?? "[CEZAM Referans Paket Transferi]";
                 if (desc.Length > 500) desc = desc.Substring(0, 500);
 
-                string createdBy = uploadedBy ?? (string)manifest["createdBy"] ?? "Sistem";
+                string createdBy = uploadedBy ?? "Sistem";
                 if (createdBy.Length > 200) createdBy = createdBy.Substring(0, 200);
 
-                string createdBySicil = (string)manifest["createdBySicil"];
-                if (createdBySicil != null && createdBySicil.Length > 50) createdBySicil = createdBySicil.Substring(0, 50);
+                string createdBySicil = uploadedBySicil;
 
-                string createdGate = (string)manifest["createdGate"];
-                if (createdGate != null && createdGate.Length > 200) createdGate = createdGate.Substring(0, 200);
+                string createdGate = uploadedGate;
 
-                string sharingScope = (string)manifest["sharingScope"] ?? "GateOnly";
-                if (sharingScope.Length > 50) sharingScope = sharingScope.Substring(0, 50);
+                string sharingScope = "GateOnly"; // Imported package metadata must not grant itself broader visibility.
 
                 var doc = new ReferenceDocument
                 {
