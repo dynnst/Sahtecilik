@@ -208,6 +208,9 @@ namespace Sahtecilik.Services
                 // 1) PDF Dosyası ise sayfaları render et
                 if (isPdf)
                 {
+                    if (responseBytes.Length < 5 || responseBytes[0] != 0x25 || responseBytes[1] != 0x50
+                        || responseBytes[2] != 0x44 || responseBytes[3] != 0x46)
+                        return new { success = false, message = "Uzak kaynak geçerli bir PDF dosyası döndürmedi." };
                     tempPath = Path.Combine(uploadDir, $"preview_{Guid.NewGuid()}_temp.pdf");
                     File.WriteAllBytes(tempPath, responseBytes);
 
@@ -867,6 +870,8 @@ namespace Sahtecilik.Services
 
                 var pageCountProperty = pdfDocType.GetProperty("PageCount");
                 int pageCount = Convert.ToInt32(pageCountProperty.GetValue(pdfDoc, null));
+                if (pageCount <= 0 || pageCount > 50)
+                    throw new InvalidDataException("PDF sayfa sayısı güvenli işleme sınırını aşıyor (1-50).");
 
                 for (int i = 0; i < pageCount; i++)
                 {
@@ -875,6 +880,9 @@ namespace Sahtecilik.Services
                         .Invoke(pdfDoc, new object[] { i, dpi, dpi, true }))
                     using (var ms = new MemoryStream())
                     {
+                        if (img.Width <= 0 || img.Height <= 0 || img.Width > 12000 || img.Height > 12000
+                            || (long)img.Width * img.Height > 40000000L)
+                            throw new InvalidDataException("PDF sayfa boyutları güvenli işleme sınırını aşıyor.");
                 var jpegEncoder = System.Drawing.Imaging.ImageCodecInfo.GetImageEncoders()
                     .FirstOrDefault(c => c.FormatID == System.Drawing.Imaging.ImageFormat.Jpeg.Guid);
                 if (jpegEncoder == null)
