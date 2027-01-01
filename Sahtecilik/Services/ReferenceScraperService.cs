@@ -46,6 +46,20 @@ namespace Sahtecilik.Services
             catch { }
         }
 
+        private static void CopyBounded(Stream source, Stream destination, long maxBytes)
+        {
+            byte[] buffer = new byte[81920];
+            long total = 0;
+            int read;
+            while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                total += read;
+                if (total > maxBytes)
+                    throw new InvalidDataException("Uzak kaynaktan alınan dosya boyut sınırını aşıyor.");
+                destination.Write(buffer, 0, read);
+            }
+        }
+
         private static bool IsPublicHttpUri(Uri uri)
         {
             if (uri == null || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
@@ -166,7 +180,7 @@ namespace Sahtecilik.Services
                     using (var ms = new MemoryStream())
                     {
                         if (rs == null) throw new Exception("URL yanıt akışı boş.");
-                        rs.CopyTo(ms);
+                        CopyBounded(rs, ms, 20L * 1024 * 1024);
                         responseBytes = ms.ToArray();
                     }
                 }
@@ -783,7 +797,7 @@ namespace Sahtecilik.Services
 
             if (imageUrl.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
             {
-                return imageUrl;
+                return imageUrl.Length <= 28 * 1024 * 1024 ? imageUrl : null;
             }
 
             ConfigureSecurityProtocols();
@@ -805,7 +819,7 @@ namespace Sahtecilik.Services
                 using (var ms = new MemoryStream())
                 {
                     if (s == null) return null;
-                    s.CopyTo(ms);
+                    CopyBounded(s, ms, 20L * 1024 * 1024);
                     byte[] data = ms.ToArray();
                     if (data.Length < 600) return null;
 
