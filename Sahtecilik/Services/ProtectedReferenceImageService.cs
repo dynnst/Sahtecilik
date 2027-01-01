@@ -18,6 +18,9 @@ namespace Sahtecilik.Services
             byte[] bytes;
             try
             {
+                var info = new FileInfo(physicalPath);
+                if (info.Length <= 0 || info.Length > 20L * 1024 * 1024)
+                    return null;
                 bytes = File.ReadAllBytes(physicalPath);
             }
             catch
@@ -30,7 +33,7 @@ namespace Sahtecilik.Services
 
         public static Bitmap LoadBitmapSafe(byte[] bytes)
         {
-            if (bytes == null || bytes.Length == 0)
+            if (bytes == null || bytes.Length == 0 || bytes.Length > 20 * 1024 * 1024)
                 return null;
 
             bool isWebp = bytes.Length > 12 &&
@@ -53,8 +56,10 @@ namespace Sahtecilik.Services
             try
             {
                 using (var ms = new MemoryStream(bytes))
-                using (var temp = Image.FromStream(ms))
+                using (var temp = Image.FromStream(ms, false, true))
                 {
+                    if (!HasSafeDimensions(temp.Width, temp.Height))
+                        return null;
                     return new Bitmap(temp);
                 }
             }
@@ -84,6 +89,8 @@ namespace Sahtecilik.Services
                     return null;
 
                 var frame = decoder.Frames[0];
+                if (!HasSafeDimensions(frame.PixelWidth, frame.PixelHeight))
+                    return null;
                 var encoder = new BmpBitmapEncoder();
                 encoder.Frames.Add(frame);
 
@@ -94,6 +101,12 @@ namespace Sahtecilik.Services
                     return new Bitmap(outMs);
                 }
             }
+        }
+
+        private static bool HasSafeDimensions(int width, int height)
+        {
+            return width > 0 && height > 0 && width <= 12000 && height <= 12000
+                && (long)width * height <= 40000000L;
         }
 
         public static byte[] ConvertToJpegBytes(byte[] rawBytes, long quality = 92L)
