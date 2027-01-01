@@ -2347,25 +2347,20 @@ END";
                         return null;
                     }
 
-                    try
+                    byte[] rawBytes = System.IO.File.ReadAllBytes(tempPath);
+                    byte[] jpegBytes = ProtectedReferenceImageService.ConvertToJpegBytes(rawBytes, 92L);
+                    if (jpegBytes == null || jpegBytes.Length == 0)
                     {
-                        byte[] rawBytes = System.IO.File.ReadAllBytes(tempPath);
-                        byte[] jpegBytes = ProtectedReferenceImageService.ConvertToJpegBytes(rawBytes, 92L);
-                        if (jpegBytes == null || jpegBytes.Length == 0)
-                            throw new InvalidDataException("Uzak kaynağın içeriği geçerli bir görsel değil.");
-
-                        string finalNameJpg = $"{prefix}_{Guid.NewGuid()}.jpg";
-                        string finalPathJpg = Path.Combine(uploadDir, finalNameJpg);
-                        System.IO.File.WriteAllBytes(finalPathJpg, jpegBytes);
                         if (System.IO.File.Exists(tempPath)) System.IO.File.Delete(tempPath);
-                        return UploadStorage.ToUploadsVirtualPath("References", finalNameJpg);
+                        error = "Uzak kaynağın içeriği geçerli veya güvenli bir görsel değil.";
+                        return null;
                     }
-                    catch { }
 
-                    string finalName = $"{prefix}_{Guid.NewGuid()}{finalExt}";
-                    string finalPath = Path.Combine(uploadDir, finalName);
-                    System.IO.File.Move(tempPath, finalPath);
-                    return UploadStorage.ToUploadsVirtualPath("References", finalName);
+                    string finalNameJpg = $"{prefix}_{Guid.NewGuid()}.jpg";
+                    string finalPathJpg = Path.Combine(uploadDir, finalNameJpg);
+                    System.IO.File.WriteAllBytes(finalPathJpg, jpegBytes);
+                    if (System.IO.File.Exists(tempPath)) System.IO.File.Delete(tempPath);
+                    return UploadStorage.ToUploadsVirtualPath("References", finalNameJpg);
                 }
             }
             catch (WebException wex)
