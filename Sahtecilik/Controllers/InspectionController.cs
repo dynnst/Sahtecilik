@@ -2777,7 +2777,16 @@ namespace Sahtecilik.Controllers
                 {
                     cleanBase64 = cleanBase64.Substring(commaIdx + 1);
                 }
+                if (cleanBase64.Length > 28 * 1024 * 1024)
+                    throw new InvalidOperationException("Görsel boyutu izin verilen sınırı aşıyor (20 MB).");
                 byte[] bytes = Convert.FromBase64String(cleanBase64);
+                if (bytes.Length == 0 || bytes.Length > 20 * 1024 * 1024)
+                    throw new InvalidOperationException("Görsel boyutu izin verilen sınırı aşıyor (20 MB).");
+                using (var validatedImage = ProtectedReferenceImageService.LoadBitmapSafe(bytes))
+                {
+                    if (validatedImage == null)
+                        throw new InvalidOperationException("Yüklenen dosya geçerli bir görsel değil.");
+                }
                 string uploadDir = UploadStorage.GetUploadDirectory("Inspections");
                 string rawFileName = $"{prefix}_raw_{Guid.NewGuid():N}.jpg";
                 string rawFilePath = Path.Combine(uploadDir, rawFileName);
@@ -2806,9 +2815,21 @@ namespace Sahtecilik.Controllers
             if (!IsAllowedImageExtension(extension))
                 throw new InvalidOperationException("Sadece .jpg, .jpeg, .png, .bmp, .tif veya .tiff dosyaları yüklenebilir.");
 
+            if (file.ContentLength > 20 * 1024 * 1024)
+                throw new InvalidOperationException("Görsel boyutu izin verilen sınırı aşıyor (20 MB).");
+
             var rawFileName = $"{prefix}_raw_{Guid.NewGuid():N}{extension}";
             var rawFilePath = Path.Combine(uploadDir, rawFileName);
             file.SaveAs(rawFilePath);
+
+            using (var validatedImage = ProtectedReferenceImageService.LoadBitmapSafe(rawFilePath))
+            {
+                if (validatedImage == null)
+                {
+                    System.IO.File.Delete(rawFilePath);
+                    throw new InvalidOperationException("Dosya içeriği geçerli bir görsel değil.");
+                }
+            }
 
             // Adli ön işleme: Otomatik eğiklik tespiti, düzeltme ve ışık normalizasyonu
             string finalPhysicalPath = DocumentPreprocessingService.PreprocessAndSave(rawFilePath, uploadDir, prefix);
