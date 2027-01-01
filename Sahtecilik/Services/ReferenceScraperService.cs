@@ -60,7 +60,7 @@ namespace Sahtecilik.Services
             }
         }
 
-        private static bool IsPublicHttpUri(Uri uri)
+        public static bool IsPublicHttpUri(Uri uri)
         {
             if (uri == null || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
                 || !string.IsNullOrEmpty(uri.UserInfo))
