@@ -251,7 +251,6 @@ namespace Sahtecilik.Controllers
 
         // POST: Inspection/RunUnifiedAnalysis
         [HttpPost]
-        [AllowAnonymous]
         [ValidateInput(false)]
         public JsonResult RunUnifiedAnalysis(int? inspectionId, HttpPostedFileBase visImage, HttpPostedFileBase uvImage, HttpPostedFileBase irImage, int? referenceDocumentId, string manualMrz = null, string visBase64 = null, string uvBase64 = null, string irBase64 = null, string photoBase64 = null, string operatorName = null, string operatorSicil = null, HttpPostedFileBase watermarkImage = null, HttpPostedFileBase microImage = null, string watermarkBase64 = null, string microBase64 = null)
         {
@@ -303,12 +302,16 @@ namespace Sahtecilik.Controllers
                         return Json(new { success = false, noReference = true, message = "Bu belge için sisteme kayıtlı bir referans numune bulunamadı veya seçilmedi. Karşılaştırma ve sahtecilik teşhisi ancak ilgili ülkeye ait orijinal referans numune ile yapılabilir. Lütfen bir referans numune seçiniz veya 'Bu Taramayı Referans Olarak Kaydet' butonu ile sisteme ekleyiniz." });
                     }
 
+                    var selectedReference = _referenceDocumentService.GetById(refId);
+                    if (selectedReference == null || !CanViewRefDoc(selectedReference))
+                        return new JsonResult { Data = new { success = false, message = "Seçilen referans belgeye erişim yetkiniz bulunmuyor." }, JsonRequestBehavior = JsonRequestBehavior.DenyGet };
+
                     inspection = new InspectionCase
                     {
                         ReferenceDocumentId = refId,
                         ImageSource = hasVisBase64 ? "optical_reader" : "unified_hub",
-                        OperatorName = !string.IsNullOrWhiteSpace(operatorName) ? operatorName.Trim() : CurrentUserFullName,
-                        OperatorSicil = !string.IsNullOrWhiteSpace(operatorSicil) ? operatorSicil.Trim() : CurrentUserSicil,
+                        OperatorName = CurrentUserFullName,
+                        OperatorSicil = CurrentUserSicil,
                         InspectedAt = DateTime.Now,
                         SubmittedImagePath = subVisPath,
                         SubmittedUvImagePath = subUvPath,
@@ -336,7 +339,7 @@ namespace Sahtecilik.Controllers
 
                 // 2. Referans belgeyi çek
                 var refDoc = _referenceDocumentService.GetByIdWithRegions(inspection.ReferenceDocumentId);
-                if (refDoc == null)
+                if (refDoc == null || !CanViewRefDoc(refDoc) || !CanAccessInspection(inspection))
                 {
                     return Json(new { success = false, noReference = true, message = $"İncelemeye ait referans belge (ID: {inspection.ReferenceDocumentId}) bulunamadı. Lütfen geçerli bir referans belge seçiniz." });
                 }
