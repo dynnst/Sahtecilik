@@ -135,6 +135,8 @@ namespace Sahtecilik.Services
                     message = "URL adresi boş olamaz."
                 };
             }
+            if (mediaUrl.Length > 2048)
+                return new { success = false, message = "URL uzunluğu izin verilen sınırı aşıyor." };
 
             string tempPath = null;
 
