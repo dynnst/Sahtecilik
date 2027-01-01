@@ -129,6 +129,8 @@ namespace Sahtecilik.Services
                 throw new UnauthorizedAccessException("PDF oturumu için kullanıcı kimliği gerekli.");
             if (string.IsNullOrWhiteSpace(url))
                 throw new ArgumentException("PDF URL boş olamaz.");
+            if (url.Length > 2048)
+                throw new ArgumentException("PDF URL uzunluğu izin verilen sınırı aşıyor.");
 
             if (!url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
                 url = "http://" + url;
