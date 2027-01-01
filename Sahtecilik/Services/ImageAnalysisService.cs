@@ -471,9 +471,9 @@ namespace Sahtecilik.Services
             double rawRisk = Clamp(weightedContrib * 200.0, 0, 100);
             double pageRisk = Clamp(rawRisk * correlationMultiplier, 0, 100);
 
-            var contrastM = metrics.FirstOrDefault(m => m.Name.Contains("Kontrast"));
-            double contrast = contrastM?.RawScore ?? 50;
-            double confidence = Clamp(40 + contrast * 0.6, 0, 100);
+            // No labelled validation corpus or calibration model is shipped with this engine.
+            // Do not present image contrast as a statistical confidence estimate.
+            double confidence = 0;
 
             bool hasResamplingSignal = metrics.Any(m => m.Name.Contains("Örnekleme") && m.ManipContrib > 0.25);
             bool hasCompressionSignal = metrics.Any(m => m.Name.Contains("Sikistirma") && m.ManipContrib > 0.3);
@@ -658,7 +658,7 @@ namespace Sahtecilik.Services
                     + string.Join(", ", r.SuspiciousRegions.Select(x => x.RegionType).Distinct()));
 
             if (r.ManipulationProb > 60)
-                findings.Add("UYARI: Manipülasyon olasiligi yüksek (" + r.ManipulationProb.ToString("F1") + "%) — fiziksel inceleme onerilir.");
+                findings.Add("UYARI: Heuristik manipülasyon şüphe puanı yüksek (" + r.ManipulationProb.ToString("F1") + "/100) — bu değer kalibre edilmiş olasılık değildir; fiziksel inceleme önerilir.");
 
             return findings;
         }
@@ -779,9 +779,23 @@ namespace Sahtecilik.Services
             var bmp = new Bitmap(width, height, PixelFormat.Format24bppRgb);
             using (var g = Graphics.FromImage(bmp))
             {
+                var c1 = src.GetPixel(0, 0);
+                var c2 = src.GetPixel(src.Width - 1, 0);
+                var c3 = src.GetPixel(0, src.Height - 1);
+                var c4 = src.GetPixel(src.Width - 1, src.Height - 1);
+                var background = Color.FromArgb(
+                    (c1.R + c2.R + c3.R + c4.R) / 4,
+                    (c1.G + c2.G + c3.G + c4.G) / 4,
+                    (c1.B + c2.B + c3.B + c4.B) / 4);
+                g.Clear(background);
                 g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                 g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                g.DrawImage(src, 0, 0, width, height);
+                double scale = Math.Min((double)width / src.Width, (double)height / src.Height);
+                int scaledWidth = Math.Max(1, (int)Math.Round(src.Width * scale));
+                int scaledHeight = Math.Max(1, (int)Math.Round(src.Height * scale));
+                int x = (width - scaledWidth) / 2;
+                int y = (height - scaledHeight) / 2;
+                g.DrawImage(src, x, y, scaledWidth, scaledHeight);
             }
             return bmp;
         }
