@@ -81,6 +81,11 @@ namespace Sahtecilik.Controllers
             if (string.IsNullOrWhiteSpace(physicalPath) || !System.IO.File.Exists(physicalPath))
                 return HttpNotFound();
 
+            var extension = Path.GetExtension(physicalPath).ToLowerInvariant();
+            var allowedImageExtensions = new[] { ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".tif", ".tiff", ".webp" };
+            if (!allowedImageExtensions.Contains(extension))
+                return HttpNotFound();
+
             // Inspection uploads may contain passport/person data; never cache or expose them anonymously.
             Response.Cache.SetCacheability(System.Web.HttpCacheability.NoCache);
             Response.Cache.SetNoStore();
