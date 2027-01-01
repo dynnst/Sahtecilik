@@ -1683,6 +1683,31 @@ END";
             return (max + 1).ToString();
         }
 
+        private static byte[] ReadUploadedBytes(HttpPostedFileBase file, int maxBytes)
+        {
+            if (file == null || file.InputStream == null)
+                throw new InvalidOperationException("Yüklenen dosya okunamadı.");
+            if (file.ContentLength <= 0 || file.ContentLength > maxBytes)
+                throw new InvalidOperationException("Görsel boyutu izin verilen sınırı aşıyor.");
+
+            if (file.InputStream.CanSeek) file.InputStream.Position = 0;
+            using (var ms = new MemoryStream())
+            {
+                byte[] buffer = new byte[81920];
+                long total = 0;
+                int read;
+                while ((read = file.InputStream.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    total += read;
+                    if (total > maxBytes)
+                        throw new InvalidOperationException("Yüklenen dosya boyutu sınırı aşıyor.");
+                    ms.Write(buffer, 0, read);
+                }
+                if (file.InputStream.CanSeek) file.InputStream.Position = 0;
+                return ms.ToArray();
+            }
+        }
+
         private static string SaveOfflinePackageUpload(string packageDir, HttpPostedFileBase file, string baseName)
         {
             if (file == null || file.ContentLength == 0) return null;
@@ -1691,9 +1716,16 @@ END";
             if (!IsAllowedImageExtension(ext))
                 throw new InvalidOperationException("Offline paket için sadece .jpg, .jpeg, .png, .bmp, .tif veya .tiff görseller kabul edilir.");
 
+            var bytes = ReadUploadedBytes(file, 20 * 1024 * 1024);
+            using (var image = ProtectedReferenceImageService.LoadBitmapSafe(bytes))
+            {
+                if (image == null)
+                    throw new InvalidOperationException("Offline paket görseli geçerli veya güvenli değil.");
+            }
+
             var fileName = baseName + ext;
             var path = Path.Combine(packageDir, fileName);
-            file.SaveAs(path);
+            System.IO.File.WriteAllBytes(path, bytes);
             return fileName;
         }
 
@@ -1723,8 +1755,11 @@ END";
                 if (!IsAllowedImageExtension(ext))
                     throw new InvalidOperationException("Offline paket için sadece .jpg, .jpeg, .png, .bmp, .tif veya .tiff görseller kabul edilir.");
 
-                using (var img = System.Drawing.Image.FromStream(file.InputStream))
+                var imageBytes = ReadUploadedBytes(file, 20 * 1024 * 1024);
+                using (var img = ProtectedReferenceImageService.LoadBitmapSafe(imageBytes))
                 {
+                    if (img == null)
+                        throw new InvalidOperationException("Offline paket görseli geçerli veya güvenli değil.");
                     items.Add(new AutoImageCandidate
                     {
                         File = file,
@@ -1732,12 +1767,11 @@ END";
                         Extension = ext,
                         Width = img.Width,
                         Height = img.Height,
-                        Area = img.Width * img.Height,
+                        Area = (long)img.Width * img.Height,
                         Brightness = EstimateBrightness(img),
                         GreenDominance = EstimateGreenDominance(img)
                     });
                 }
-                file.InputStream.Position = 0;
             }
 
             if (!items.Any()) return roles;
@@ -1873,7 +1907,8 @@ END";
         {
             var fileName = baseName + candidate.Extension;
             var path = Path.Combine(packageDir, fileName);
-            candidate.File.SaveAs(path);
+            var bytes = ReadUploadedBytes(candidate.File, 20 * 1024 * 1024);
+            System.IO.File.WriteAllBytes(path, bytes);
             return fileName;
         }
 
@@ -2659,7 +2694,7 @@ END";
             catch (Exception ex)
             {
                 System.Diagnostics.Trace.WriteLine("Base64 save error: " + ex.Message);
-                return null;
+                throw new InvalidOperationException("Base64 referans görseli kaydedilemedi veya doğrulanamadı.", ex);
             }
         }
 
