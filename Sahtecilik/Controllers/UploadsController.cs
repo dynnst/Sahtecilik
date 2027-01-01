@@ -15,7 +15,7 @@ namespace Sahtecilik.Controllers
             if (string.IsNullOrWhiteSpace(pathInfo))
                 return HttpNotFound();
 
-            var normalized = pathInfo.Replace('\\\\', '/').Trim('/');
+            var normalized = pathInfo.Replace('\\', '/').Trim('/');
             var segments = normalized.Split('/');
             if (segments.Length == 0 || segments.Any(x => string.IsNullOrWhiteSpace(x) || x == "." || x == ".." || x.IndexOf(':') >= 0))
                 return new HttpStatusCodeResult(400, "Geçersiz dosya yolu.");
