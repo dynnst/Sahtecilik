@@ -90,11 +90,9 @@ namespace Sahtecilik.Controllers
                 return string.Equals(inspection.OperatorSicil, CurrentUserSicil,
                     StringComparison.OrdinalIgnoreCase);
 
-            // Geriye dönük uyumluluk: eski kayıtlarda OperatorSicil boş olabilir
-            return string.Equals(inspection.OperatorName, CurrentUserFullName,
-                    StringComparison.OrdinalIgnoreCase)
-                || string.Equals(inspection.OperatorName, CurrentUserSicil,
-                    StringComparison.OrdinalIgnoreCase);
+            // Sicil bilgisi olmayan eski kayıtlar isim alanı güvenilir kimlik kanıtı
+            // olmadığından yalnızca yöneticiler tarafından açılabilir.
+            return false;
         }
 
         private string WorkstationSessionId(int inspectionId) => inspectionId + "_" + (Session?.SessionID ?? "s");
