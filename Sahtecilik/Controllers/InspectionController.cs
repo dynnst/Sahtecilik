@@ -620,16 +620,16 @@ namespace Sahtecilik.Controllers
                         irUrl = !string.IsNullOrEmpty(refDoc.IrImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = refDoc.Id, layer = "ir" }) : null,
                         watermarkUrl = !string.IsNullOrEmpty(refDoc.WatermarkImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = refDoc.Id, layer = "watermark" }) : null,
                         microUrl = !string.IsNullOrEmpty(refDoc.MicroPrintImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = refDoc.Id, layer = "microprint" }) : null
-                        ,additionalLayers = refDoc.AdditionalImages == null ? new object[0] : refDoc.AdditionalImages.Select(x => new { key = x.ChannelType.ToString(), title = x.Title, url = Url.Content(x.ImagePath) }).ToArray()
+                        ,additionalLayers = refDoc.AdditionalImages == null ? new object[0] : refDoc.AdditionalImages.Select(x => new { key = x.ChannelType.ToString(), title = x.Title, url = Url.Action("Image", "ReferenceDocument", new { id = refDoc.Id, layer = "extra_" + x.Id }) }).ToArray()
                     },
                     submitted = new
                     {
-                        visUrl = !string.IsNullOrEmpty(inspection.SubmittedImagePath) ? Url.Content(inspection.SubmittedImagePath) : null,
-                        uvUrl = !string.IsNullOrEmpty(inspection.SubmittedUvImagePath) ? Url.Content(inspection.SubmittedUvImagePath) : null,
-                        irUrl = !string.IsNullOrEmpty(inspection.SubmittedIrImagePath) ? Url.Content(inspection.SubmittedIrImagePath) : null,
-                        watermarkUrl = !string.IsNullOrEmpty(inspection.SubmittedWatermarkImagePath) ? Url.Content(inspection.SubmittedWatermarkImagePath) : null,
-                        microUrl = !string.IsNullOrEmpty(inspection.SubmittedMicroPrintImagePath) ? Url.Content(inspection.SubmittedMicroPrintImagePath) : null
-                        ,additionalLayers = inspection.AdditionalImages == null ? new object[0] : inspection.AdditionalImages.Select(x => new { key = x.LayerKey, title = x.LayerName, url = Url.Content(x.ImagePath) }).ToArray()
+                        visUrl = !string.IsNullOrEmpty(inspection.SubmittedImagePath) ? Url.Action("Image", "Inspection", new { inspectionId = inspection.Id, path = inspection.SubmittedImagePath }) : null,
+                        uvUrl = !string.IsNullOrEmpty(inspection.SubmittedUvImagePath) ? Url.Action("Image", "Inspection", new { inspectionId = inspection.Id, path = inspection.SubmittedUvImagePath }) : null,
+                        irUrl = !string.IsNullOrEmpty(inspection.SubmittedIrImagePath) ? Url.Action("Image", "Inspection", new { inspectionId = inspection.Id, path = inspection.SubmittedIrImagePath }) : null,
+                        watermarkUrl = !string.IsNullOrEmpty(inspection.SubmittedWatermarkImagePath) ? Url.Action("Image", "Inspection", new { inspectionId = inspection.Id, path = inspection.SubmittedWatermarkImagePath }) : null,
+                        microUrl = !string.IsNullOrEmpty(inspection.SubmittedMicroPrintImagePath) ? Url.Action("Image", "Inspection", new { inspectionId = inspection.Id, path = inspection.SubmittedMicroPrintImagePath }) : null
+                        ,additionalLayers = inspection.AdditionalImages == null ? new object[0] : inspection.AdditionalImages.Select(x => new { key = x.LayerKey, title = x.LayerName, url = Url.Action("Image", "Inspection", new { inspectionId = inspection.Id, path = x.ImagePath }) }).ToArray()
                     },
                     verdict = new
                     {
@@ -1363,8 +1363,12 @@ namespace Sahtecilik.Controllers
                 inspection.SubmittedWatermarkImagePath,
                 inspection.SubmittedMicroPrintImagePath
             };
-            if (string.IsNullOrWhiteSpace(path) || !permittedPaths.Any(p =>
-                string.Equals(p, path, StringComparison.OrdinalIgnoreCase)))
+            bool isPrimaryImage = !string.IsNullOrWhiteSpace(path) && permittedPaths.Any(p =>
+                string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
+            bool isAdditionalImage = !string.IsNullOrWhiteSpace(path)
+                && _dbContext.InspectionCaseImages.Any(x => x.InspectionCaseId == inspectionId
+                    && string.Equals(x.ImagePath, path, StringComparison.OrdinalIgnoreCase));
+            if (!isPrimaryImage && !isAdditionalImage)
                 return new HttpStatusCodeResult(403, "Bu inceleme görseline erişim yetkiniz yok.");
 
             var physicalPath = MapVirtualToPhysicalSafe(path);
@@ -2522,11 +2526,11 @@ namespace Sahtecilik.Controllers
                     documentType = doc.DocumentType,
                     country = doc.Country,
                     description = doc.Description,
-                    visUrl = !string.IsNullOrEmpty(doc.VisibleImagePath) ? Url.Content(doc.VisibleImagePath) : null,
-                    uvUrl = !string.IsNullOrEmpty(doc.UvImagePath) ? Url.Content(doc.UvImagePath) : null,
-                    irUrl = !string.IsNullOrEmpty(doc.IrImagePath) ? Url.Content(doc.IrImagePath) : null,
-                    watermarkUrl = !string.IsNullOrEmpty(doc.WatermarkImagePath) ? Url.Content(doc.WatermarkImagePath) : null,
-                    microUrl = !string.IsNullOrEmpty(doc.MicroPrintImagePath) ? Url.Content(doc.MicroPrintImagePath) : null,
+                    visUrl = !string.IsNullOrEmpty(doc.VisibleImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = doc.Id, layer = "vis" }) : null,
+                    uvUrl = !string.IsNullOrEmpty(doc.UvImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = doc.Id, layer = "uv" }) : null,
+                    irUrl = !string.IsNullOrEmpty(doc.IrImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = doc.Id, layer = "ir" }) : null,
+                    watermarkUrl = !string.IsNullOrEmpty(doc.WatermarkImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = doc.Id, layer = "watermark" }) : null,
+                    microUrl = !string.IsNullOrEmpty(doc.MicroPrintImagePath) ? Url.Action("Image", "ReferenceDocument", new { id = doc.Id, layer = "micro" }) : null,
                     regions = (doc.Regions ?? new List<DocumentRegion>()).Select(r => new
                     {
                         id = r.Id,
